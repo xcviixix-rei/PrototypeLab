@@ -2048,3 +2048,21 @@ window.OMP = { get run() { return run; }, get save() { return save; }, autoplay,
   skip: () => skipSeq(), stressCue, SND, MUSIC, get art() { return ART; },
   bench(n = 120, dt = 1 / 60, flush = false) { const ts = []; for (let i = 0; i < n; i++) { const t0 = performance.now(); update(dt); draw(); if (flush) ctx.getImageData(0, 0, 1, 1); ts.push(performance.now() - t0); } ts.sort((a, b) => a - b); return { p50: +ts[n >> 1].toFixed(2), p95: +ts[Math.floor(n * 0.95)].toFixed(2), max: +ts[n - 1].toFixed(2), particles: VIS.particles.length }; },
   fx: { confettiRain, spawnPopFx } };
+
+// ============================================================ PROTOTYPE LAB THUMBNAIL (?capture)
+// The thumbnail shows the first balloon of a run pumped to one step before it pops: biggest and tensest.
+// Seeded, so every capture shows the same run.
+window.labCapture = {
+  async prepare() {
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    const until = async (ok, ms = 6000) => { for (let t = 0; t < ms && !ok(); t += 100) { skipSeq(); await wait(100); } return ok(); };
+    rnd = mulberry32(20260925);
+    if (!run) $('#hubStart').click();
+    await until(() => run && ($('#ovParty').classList.contains('show') || canAct()));
+    if ($('#ovParty').classList.contains('show')) beginParty();
+    if (!await until(() => run && run.cur && canAct())) throw new Error('run did not start');
+    const b = run.cur, target = Math.max(1, effT(b) - 1);
+    while (b.stress < target && !b.done) { pumpAction(); await wait(70); }
+    await wait(900);   // let the balloon's growth animation settle
+  }
+};

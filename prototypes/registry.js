@@ -9,6 +9,9 @@
 //   author      Who to ask about it.
 //   created     Date started, YYYY-MM-DD.
 //   path        Optional. Defaults to prototypes/<id>/index.html.
+//   thumbnail   Optional. 16:9 image in the prototype's folder, shown on the card,
+//               e.g. "thumbnail.webp". Make it with: node tools/capture-thumbnail.mjs <id>
+//               (or open the prototype with ?capture).
 //
 // This is a plain script (not JSON) so the home page also works when opened
 // straight from disk, without a local server.
@@ -22,5 +25,6 @@ window.PROTOTYPES = [
     tags: ["game", "roguelite", "push-your-luck", "vietnamese"],
     author: "xcviixix-rei",
     created: "2026-09-25",
+    thumbnail: "thumbnail.webp",
   },
 ];
