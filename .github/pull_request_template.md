@@ -11,3 +11,4 @@
 - [ ] Entry added to `prototypes/registry.js`
 - [ ] README has the question filled in
 - [ ] Opens and works from the home page
+- [ ] `node tools/check-lab.mjs` reports 0 errors

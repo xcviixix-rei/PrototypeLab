@@ -29,7 +29,10 @@ That drives every choice below: no install step, no build step, nothing to keep 
 │   └── 001-click-counter/      One folder per prototype, self-contained
 ├── templates/
 │   └── prototype-template/     Copy this to start a new prototype
+├── tools/check-lab.mjs         Structural checker (Node 18+, no dependencies)
+├── .claude/                    Claude Code agents, commands, hooks
 ├── docs/TECH_STACK.md          This file
+├── docs/claude/                Claude Code setup and model pricing
 └── CONTRIBUTING.md             How to add a prototype
 ```
 
@@ -44,6 +47,10 @@ That drives every choice below: no install step, no build step, nothing to keep 
 4. **No secrets.** The site is public. Never commit API keys, tokens or passwords — not even "test" ones.
 5. **Keep it small.** A GitHub file can't exceed 100 MB, and the whole Pages site should stay well
    under 1 GB. Compress images and video; don't commit raw assets you don't serve.
+6. **No Git LFS for served files.** GitHub Pages serves LFS pointer files, not their content.
+
+`node tools/check-lab.mjs` checks the rules a script can see (registry entries, folders, absolute
+paths, storage prefixes, leftover template placeholders, file sizes).
 
 ## When plain JS isn't enough
 

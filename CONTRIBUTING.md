@@ -47,6 +47,15 @@ Add an entry to [`prototypes/registry.js`](prototypes/registry.js):
 
 Open the home page (`index.html` at the repo root) and check that your card shows up and opens.
 
+If you have Node.js 18+, run the checker from the repo root; it must report 0 errors:
+
+```powershell
+node tools/check-lab.mjs
+```
+
+Using Claude Code? `/new-prototype <idea>` does steps 1–4 for you; see
+[docs/claude/README.md](docs/claude/README.md).
+
 ## 5. Open a pull request
 
 Branch, commit, push, open a PR. Once it's merged to `main`, GitHub Pages publishes it within a minute or two.
@@ -71,3 +80,4 @@ Keep the status in `registry.js` and the badge in the prototype's top bar in syn
 - [ ] Entry added to `prototypes/registry.js`
 - [ ] README has the question filled in
 - [ ] Opens and works from the home page
+- [ ] `node tools/check-lab.mjs` reports 0 errors
