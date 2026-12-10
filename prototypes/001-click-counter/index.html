@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Click Counter · Prototype Lab</title>
+  <link rel="stylesheet" href="../../assets/lab.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav class="lab-bar">
+    <a href="../../index.html">← Prototype Lab</a>
+    <span aria-hidden="true">/</span>
+    <span class="lab-bar__title">001 · Click Counter</span>
+    <span class="lab-bar__spacer"></span>
+    <span class="lab-status" data-status="testing">testing</span>
+  </nav>
+
+  <main class="stage">
+    <p class="count" aria-live="polite">
+      <span id="count">0</span>
+      <span class="count__label" id="count-label">presses</span>
+    </p>
+
+    <button id="press" class="lab-btn press" type="button">Press me</button>
+
+    <button id="reset" class="lab-btn lab-btn--ghost reset" type="button">Reset count</button>
+  </main>
+
+  <script src="main.js"></script>
+</body>
+</html>

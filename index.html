@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prototype Lab</title>
+  <meta name="description" content="Our team's playground for small, fast, throwaway prototypes.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧪</text></svg>">
+  <link rel="stylesheet" href="assets/lab.css">
+  <link rel="stylesheet" href="assets/home.css">
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <p class="hero__eyebrow">🧪 Team Prototype Lab</p>
+      <h1 class="hero__title">Try ideas fast. Keep what works.</h1>
+      <p class="hero__lead">
+        Every prototype here is a small, self-contained experiment you can open in the browser.
+        Pick one below, or start a new one from the template.
+      </p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="toolbar">
+      <label class="search">
+        <span class="visually-hidden">Search prototypes</span>
+        <input id="search" type="search" placeholder="Search by name, tag or author…" autocomplete="off">
+      </label>
+      <div class="filters" id="filters" role="group" aria-label="Filter by status">
+        <button type="button" class="filter is-active" data-status="all">All</button>
+        <button type="button" class="filter" data-status="exploring">Exploring</button>
+        <button type="button" class="filter" data-status="testing">Testing</button>
+        <button type="button" class="filter" data-status="done">Done</button>
+        <button type="button" class="filter" data-status="archived">Archived</button>
+      </div>
+    </div>
+
+    <p class="count" id="count" aria-live="polite"></p>
+
+    <ul class="grid" id="grid"></ul>
+
+    <div class="empty" id="empty" hidden>
+      <p>No prototypes match.</p>
+    </div>
+
+    <section class="howto">
+      <h2>Add a prototype</h2>
+      <ol>
+        <li>Copy <code>templates/prototype-template/</code> to <code>prototypes/&lt;NNN-short-name&gt;/</code>.</li>
+        <li>Build your idea in that folder. Keep everything it needs inside it.</li>
+        <li>Add an entry to <code>prototypes/registry.js</code>.</li>
+        <li>Open a pull request. Once merged, it shows up here.</li>
+      </ol>
+      <p>Full guide: <a href="https://github.com/xcviixix-rei/PrototypeLab/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a> ·
+         Stack: <a href="https://github.com/xcviixix-rei/PrototypeLab/blob/main/docs/TECH_STACK.md">TECH_STACK.md</a></p>
+    </section>
+  </main>
+
+  <footer class="footer wrap">
+    <a href="https://github.com/xcviixix-rei/PrototypeLab">View on GitHub</a>
+  </footer>
+
+  <template id="card-template">
+    <li class="card">
+      <a class="card__link">
+        <div class="card__top">
+          <span class="card__id"></span>
+          <span class="lab-status"></span>
+        </div>
+        <h3 class="card__title"></h3>
+        <p class="card__desc"></p>
+        <div class="card__tags"></div>
+        <p class="card__meta"></p>
+      </a>
+    </li>
+  </template>
+
+  <!-- The list of prototypes. Edit this file to add yours. -->
+  <script src="prototypes/registry.js"></script>
+  <script src="assets/home.js"></script>
+</body>
+</html>
