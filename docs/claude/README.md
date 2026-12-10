@@ -14,6 +14,7 @@ building prototypes. It follows the same pattern as the team's Unity game setup
 | `.claude/hooks/` + `.claude/settings.json` | Safety hooks (see below) |
 | `.claude/launch.json` | The `lab` local preview server (`python -m http.server 8000`) |
 | `tools/check-lab.mjs` | Structural checker for the registry and prototype folders |
+| `tools/capture-thumbnail.mjs` + `assets/lab-capture.js` | Built-in card thumbnails (headless, or `?capture` in a browser) |
 | `docs/claude/model-pricing.md` | Claude token prices and the model tier per agent |
 
 ## Agents
@@ -64,6 +65,8 @@ Both need **Node.js 18+** on the machine running Claude Code.
   into sessions.
 - Or just ask; the main session delegates using the table in `CLAUDE.md`.
 - `node tools/check-lab.mjs` any time to check structure (also run by the agents).
+- `node tools/capture-thumbnail.mjs <id>` to (re)capture a card thumbnail; or open a prototype with
+  `?capture` and press **Capture**.
 
 ## Sessions
 

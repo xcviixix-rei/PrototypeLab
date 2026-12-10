@@ -33,6 +33,15 @@ matter more than architecture: a prototype answers one question and may be throw
   `lab.css` variables such as `var(--text)`, `var(--accent)`).
 - No secrets, no tracking, no external requests beyond pinned CDN libraries.
 
+## Thumbnail
+
+- Keep `<script src="../../assets/lab-capture.js"></script>` last in `index.html`.
+- Fill in `window.labCapture.prepare()` in `main.js` so the shot shows the prototype at its most
+  telling moment (a level in progress, the key panel open), deterministically (seed any randomness).
+- Run `node tools/capture-thumbnail.mjs <id>`, then **read the saved `thumbnail.webp`** to check it.
+  A loading screen, blank page or error means prepare() needs fixing. Report the thumbnail path so
+  the lead can register it.
+
 ## Check before you report
 
 - Run `node tools/check-lab.mjs` (it must pass once the registry entry exists).

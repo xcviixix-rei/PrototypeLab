@@ -64,14 +64,20 @@
   <template id="card-template">
     <li class="card">
       <a class="card__link">
-        <div class="card__top">
-          <span class="card__id"></span>
-          <span class="lab-status"></span>
+        <div class="card__thumb">
+          <img alt="" loading="lazy" decoding="async" hidden>
+          <span class="card__thumb-ph" aria-hidden="true"></span>
         </div>
-        <h3 class="card__title"></h3>
-        <p class="card__desc"></p>
-        <div class="card__tags"></div>
-        <p class="card__meta"></p>
+        <div class="card__body">
+          <div class="card__top">
+            <span class="card__id"></span>
+            <span class="lab-status"></span>
+          </div>
+          <h3 class="card__title"></h3>
+          <p class="card__desc"></p>
+          <div class="card__tags"></div>
+          <p class="card__meta"></p>
+        </div>
       </a>
     </li>
   </template>

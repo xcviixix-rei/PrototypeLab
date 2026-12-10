@@ -45,6 +45,18 @@ Add an entry to [`prototypes/registry.js`](prototypes/registry.js):
 },
 ```
 
+### Thumbnail
+
+Every prototype gets a 16:9 thumbnail for its card. The template already includes the capture script
+(`../../assets/lab-capture.js`). Either:
+
+- run `node tools/capture-thumbnail.mjs 002-drag-to-reorder` (Node 22+ and Chrome or Edge installed), or
+- open the prototype with `?capture` at the end of its address, press **Capture**, and save
+  `thumbnail.webp` into the prototype folder.
+
+To capture a better moment than the first screen, fill in `window.labCapture.prepare()` in `main.js`
+(start the level, open the interesting panel). Then add `thumbnail: "thumbnail.webp"` to the entry.
+
 Open the home page (`index.html` at the repo root) and check that your card shows up and opens.
 
 If you have Node.js 18+, run the checker from the repo root; it must report 0 errors:
@@ -77,7 +89,7 @@ Keep the status in `registry.js` and the badge in the prototype's top bar in syn
 - [ ] All links and asset paths are relative (no leading `/`)
 - [ ] `localStorage` keys use the `prototype-lab:<id>:` prefix
 - [ ] No secrets, keys or tokens committed
-- [ ] Entry added to `prototypes/registry.js`
+- [ ] Entry added to `prototypes/registry.js`, with a thumbnail
 - [ ] README has the question filled in
 - [ ] Opens and works from the home page
 - [ ] `node tools/check-lab.mjs` reports 0 errors

@@ -11,4 +11,12 @@
 
   // Your code here.
   console.log("Prototype ready", { app, STORAGE_PREFIX });
+
+  // Thumbnail for the lab home page (assets/lab-capture.js). Optional: get the prototype to its
+  // most telling moment before the shot. Runs only when the page is opened with ?capture.
+  window.labCapture = {
+    async prepare() {
+      // e.g. start the level, open the interesting panel, fill in sample data.
+    },
+  };
 })();

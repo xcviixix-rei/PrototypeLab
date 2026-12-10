@@ -30,7 +30,10 @@ project itself lives in its own repository; only the build output comes here.
    user which Unity setting to change and to rebuild. Do not try to decompress or patch the build.
 4. Copy the build into `prototypes/<id>/` so its `index.html` is at the top of the folder.
 5. Add the lab back link to the build's `index.html` (a small fixed `<a href="../../index.html">`
-   or the `lab-bar` with `../../assets/lab.css`), without breaking the canvas sizing.
+   or the `lab-bar` with `../../assets/lab.css`), without breaking the canvas sizing, and
+   `<script src="../../assets/lab-capture.js"></script>` as its last script. Then run
+   `node tools/capture-thumbnail.mjs <id> --wait 5000` (Unity needs time after loading) and read the
+   image; if it shows the loading bar, raise `--wait`.
 6. Write the prototype's `README.md` from the template: Unity version, build settings used, how to
    rebuild, where the Unity project lives.
 7. Never hand-edit files under `Build/` (a hook blocks it). Changes there mean a rebuild in Unity.

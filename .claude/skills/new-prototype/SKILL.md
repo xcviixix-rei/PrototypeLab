@@ -18,7 +18,8 @@ Follow these steps in order, delegating as described in `CLAUDE.md`.
 3. **Build.** Give the approved brief and id to `prototype-builder` (or `unity-webgl-integrator` if
    the brief calls for a Unity build). It copies the template into `prototypes/<id>/` and builds it.
 4. **Register.** Add the entry to `prototypes/registry.js` yourself (status `exploring` unless the
-   user said otherwise), then run `node tools/check-lab.mjs` until it passes.
+   user said otherwise) with `thumbnail: "thumbnail.webp"` once the builder has captured and checked
+   it (`node tools/capture-thumbnail.mjs <id>`), then run `node tools/check-lab.mjs` until it passes.
 5. **Test.** Have `qa-tester` check every success criterion plus console, mobile, keyboard and the
    home page card. Route failures back to the builder.
 6. **Review.** Send the diff to `code-reviewer`. Route blockers and should-fix items back to the

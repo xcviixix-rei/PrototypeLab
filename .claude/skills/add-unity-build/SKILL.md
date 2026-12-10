@@ -15,8 +15,8 @@ Add this Unity WebGL build to the lab: **$ARGUMENTS**
 3. **Integrate.** Have `unity-webgl-integrator` inspect the build (size, compression, decompression
    fallback) and copy it into `prototypes/<id>/`. If the build needs different Unity settings, stop and
    give the user the exact settings to change and ask them to rebuild.
-4. **Register.** Add or update the entry in `prototypes/registry.js` (tags include `unity`), then run
-   `node tools/check-lab.mjs` until it passes.
+4. **Register.** Add or update the entry in `prototypes/registry.js` (tags include `unity`) with the
+   thumbnail the integrator captured, then run `node tools/check-lab.mjs` until it passes.
 5. **Test.** Have `qa-tester` load it from the home page: loading finishes, no console errors, input
    works, back link works, mobile behaviour noted.
 6. **Review.** Send the diff to `code-reviewer` (build size, LFS, compression, paths).

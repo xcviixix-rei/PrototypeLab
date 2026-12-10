@@ -18,6 +18,8 @@ const SKIP_DIRS = new Set(["node_modules", ".git"]);
 // Generated Unity output and build-tool sources: size-checked only, not parsed.
 const SIZE_ONLY_DIRS = new Set(["Build", "src"]);
 const MB = 1024 * 1024;
+const KB = 1024;
+const THUMB_EXT = new Set([".webp", ".png", ".jpg", ".jpeg", ".avif"]);
 
 const errors = [];
 const warnings = [];
@@ -158,6 +160,25 @@ for (const [i, p] of prototypes.entries()) {
 
   if (!fs.existsSync(path.join(folder, "README.md"))) warn(where, "no README.md (question and findings)");
 
+  // Thumbnail shown on the home page card.
+  if (p.thumbnail !== undefined) {
+    if (typeof p.thumbnail !== "string" || !p.thumbnail || /(^\/|\.\.|^[a-z]+:)/i.test(p.thumbnail)) {
+      error(where, `"thumbnail" must be a file name inside the prototype folder, e.g. "thumbnail.webp"`);
+    } else if (!THUMB_EXT.has(path.extname(p.thumbnail).toLowerCase())) {
+      error(where, `"thumbnail" must be one of ${[...THUMB_EXT].join(", ")}`);
+    } else {
+      const thumb = path.join(PROTO_DIR, p.id, p.thumbnail);   // always in prototypes/<id>/, like the home page
+      if (!fs.existsSync(thumb)) error(where, `thumbnail ${rel(thumb)} does not exist`);
+      else if (fs.statSync(thumb).size > 300 * KB) {
+        warn(where, `thumbnail is ${Math.round(fs.statSync(thumb).size / KB)} KB; keep it under 300 KB (capture-thumbnail.mjs makes ~50 KB WebP)`);
+      }
+    }
+  } else {
+    const stray = fs.readdirSync(folder).find((f) => /^thumbnail\.(webp|png|jpe?g|avif)$/i.test(f));
+    if (stray) warn(where, `has ${stray} but no "thumbnail" in its registry entry, so the card shows a placeholder`);
+    else warn(where, "no thumbnail; run node tools/capture-thumbnail.mjs " + p.id);
+  }
+
   // Status badge in the prototype's top bar should match the registry.
   const indexFile = path.join(folder, "index.html");
   if (fs.existsSync(indexFile)) {
@@ -170,6 +191,9 @@ for (const [i, p] of prototypes.entries()) {
     }
     if (!html.includes("../../index.html") && !html.includes('href="../../"')) {
       warn(where, "index.html has no link back to the lab (../../index.html)");
+    }
+    if (!html.includes("../../assets/lab-capture.js")) {
+      warn(where, "index.html does not include ../../assets/lab-capture.js (built-in thumbnail capture)");
     }
   }
 

@@ -23,7 +23,7 @@ You test prototypes in the team's Prototype Lab. You report; you never change fi
 1. **Success criteria** from the prototype's README, one by one: pass / fail / not testable, with what
    you did and saw.
 2. **Console**: no errors or failed requests on load and during use.
-3. **Home page**: the card shows, its status matches the badge in the prototype's top bar, the card
+3. **Home page**: the card shows with its thumbnail (not the placeholder number), its status matches the badge in the prototype's top bar, the card
    opens the prototype and the back link returns to the home page.
 4. **Persistence** if the prototype stores anything: reload and confirm the state is kept or reset as
    intended.

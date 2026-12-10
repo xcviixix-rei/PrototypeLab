@@ -13,6 +13,7 @@ That drives every choice below: no install step, no build step, nothing to keep 
 | Package manager | **None** by default | Libraries come from a CDN or are copied into the prototype folder. |
 | Shared look | `assets/lab.css` | Colors, light/dark theme, buttons, top bar, status badges. |
 | Prototype list | `prototypes/registry.js` | One entry per prototype; the home page reads it. |
+| Thumbnails | `assets/lab-capture.js` + `tools/capture-thumbnail.mjs` | Every prototype can capture its own 16:9 card image (`?capture`, or headless Chrome/Edge). |
 | Data | `localStorage`, with a per-prototype key prefix | Enough for prototypes; no backend needed. |
 | Browsers | Latest Chrome, Edge, Firefox, Safari | Prototypes are not production; don't spend time on old browsers. |
 
@@ -23,6 +24,7 @@ That drives every choice below: no install step, no build step, nothing to keep 
 ├── index.html                  Home page (lists all prototypes)
 ├── assets/
 │   ├── lab.css                 Shared styles, usable by every prototype
+│   ├── lab-capture.js          Built-in thumbnail capture, included by every prototype
 │   ├── home.css, home.js       Home page only
 ├── prototypes/
 │   ├── registry.js             The list the home page shows
@@ -30,6 +32,7 @@ That drives every choice below: no install step, no build step, nothing to keep 
 ├── templates/
 │   └── prototype-template/     Copy this to start a new prototype
 ├── tools/check-lab.mjs         Structural checker (Node 18+, no dependencies)
+├── tools/capture-thumbnail.mjs Headless thumbnail capture (Node 22+, Chrome or Edge)
 ├── .claude/                    Claude Code agents, commands, hooks
 ├── docs/TECH_STACK.md          This file
 ├── docs/claude/                Claude Code setup and model pricing
@@ -96,7 +99,8 @@ project itself (keep that in its own repo).
    or keep Gzip/Brotli and tick **Decompression Fallback**. GitHub Pages can't send the
    headers that compressed Unity builds need, so without one of these the build won't load.
 3. Build into `prototypes/NNN-name/`, so its `index.html` sits at the top of the folder.
-4. Add the lab's back link to the generated `index.html` if you want (optional).
+4. Add the lab's back link and `<script src="../../assets/lab-capture.js"></script>` to the generated
+   `index.html`, then capture a thumbnail.
 5. Mind the size limits above; strip unused assets and use texture compression.
 
 ## Previewing locally

@@ -22,6 +22,7 @@ prototypes/registry.js         The list of prototypes shown on the home page
 prototypes/NNN-name/           One folder per prototype
 templates/prototype-template/  Starting point for new prototypes
 tools/check-lab.mjs            Checks registry and prototype folders: node tools/check-lab.mjs
+tools/capture-thumbnail.mjs    Captures a prototype's card thumbnail: node tools/capture-thumbnail.mjs <id>
 .claude/                       Claude Code agents, commands and hooks (see docs/claude/README.md)
 ```
 

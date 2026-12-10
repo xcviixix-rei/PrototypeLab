@@ -34,6 +34,9 @@ Delegation rules:
   `prototype-designer`, and the user's OK on it.
 - Every change touching more than one file goes through `code-reviewer` before you report it done.
 - Run `node tools/check-lab.mjs` after any change to `prototypes/` or the registry; it must pass.
+- Every prototype has a thumbnail: `node tools/capture-thumbnail.mjs <id>`, then `thumbnail:` in the
+  registry. Look at the image before registering it; if it shows a loading or empty screen, add or fix
+  `window.labCapture.prepare()` in the prototype and capture again.
 - Model costs and the reason for each tier: `docs/claude/model-pricing.md`. Do not move an agent to a
   more expensive model without asking the user.
 
@@ -89,11 +92,12 @@ first time a track is used).
 
 ```
 index.html                     Home page
-assets/                        lab.css (shared, used by prototypes), home.css, home.js
+assets/                        lab.css (shared), lab-capture.js (thumbnail capture), home.css, home.js
 prototypes/registry.js         The list the home page shows (one entry per prototype)
 prototypes/NNN-short-name/     One self-contained folder per prototype
 templates/prototype-template/  Copied to start a new prototype
 tools/check-lab.mjs            Validates registry and prototype folders (Node, no dependencies)
+tools/capture-thumbnail.mjs    Captures prototypes/<id>/thumbnail.webp with headless Chrome/Edge (Node 22+)
 docs/                          TECH_STACK.md, claude/ (this setup, model pricing)
 .claude/                       agents, skills, hooks, launch.json (local preview server)
 ```
@@ -109,6 +113,8 @@ Prototype ids are `NNN-short-name`: the next free 3-digit number, then kebab-cas
 - Insert user or registry text with `textContent`, not `innerHTML`.
 - No secrets, keys or tokens, not even test ones: the site is public.
 - Keep the top `lab-bar` (back link + status badge) and keep its status in sync with the registry.
+- Include `../../assets/lab-capture.js` last in `index.html` (built-in thumbnail capture); put the
+  setup for a good shot in `window.labCapture.prepare()`.
 - Keep the prototype's README current: **Question** before building, **Findings** after.
 - Git LFS files are not served by GitHub Pages; never put a served file in LFS.
 - Never hand-edit Unity WebGL output in `prototypes/*/Build/`; a hook blocks it. Rebuild in Unity.

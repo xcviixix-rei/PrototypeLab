@@ -18,6 +18,9 @@ prototype, so keep them backward compatible.
 - `prototypes/registry.js` **format** (fields and their meaning). Individual entries belong to the
   prototype that owns them.
 - `templates/prototype-template/`: keep it in step with the rules in `docs/TECH_STACK.md`.
+- `assets/lab-capture.js` and `tools/capture-thumbnail.mjs`: the built-in thumbnail capture. Keep the
+  `?capture`, `?capture=auto`, `window.labCapture.prepare()` and `data-lab-capture` contract stable;
+  every prototype depends on it.
 - `tools/check-lab.mjs`: the structural checker. When you add a rule to the docs that a script can
   check, add the check here too.
 - `README.md`, `CONTRIBUTING.md`, `docs/TECH_STACK.md`, `.github/`.

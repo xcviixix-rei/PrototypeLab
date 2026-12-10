@@ -31,8 +31,19 @@
     const node = cardTemplate.content.firstElementChild.cloneNode(true);
     const status = STATUSES.includes(p.status) ? p.status : "exploring";
 
-    node.querySelector(".card__link").href = p.path || `prototypes/${p.id}/index.html`;
+    const href = p.path || `prototypes/${p.id}/index.html`;
+    node.querySelector(".card__link").href = href;
     node.querySelector(".card__id").textContent = p.id;
+
+    // Thumbnail: an image in the prototype's folder (see assets/lab-capture.js); placeholder otherwise.
+    node.querySelector(".card__thumb-ph").textContent = p.id.slice(0, 3);
+    if (p.thumbnail) {
+      const img = node.querySelector(".card__thumb img");
+      img.addEventListener("load", () => node.querySelector(".card__thumb").classList.add("has-img"));
+      img.addEventListener("error", () => img.remove());
+      img.src = `prototypes/${p.id}/${p.thumbnail}`;   // always in the prototype's own folder
+      img.hidden = false;
+    }
 
     const badge = node.querySelector(".lab-status");
     badge.dataset.status = status;
