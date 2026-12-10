@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="One More Pump: bơm bóng bay và dừng đúng lúc trước khi nó nổ. Bản chơi thử roguelite incremental, chơi ngay trên trình duyệt.">
+<meta name="theme-color" content="#1b1530">
+<meta property="og:type" content="website">
+<meta property="og:title" content="One More Pump · bản chơi thử">
+<meta property="og:description" content="Bơm thêm một nhát nữa… hay dừng lại? Buộc bóng trước khi nó nổ. Chơi ngay trên trình duyệt, không cần cài đặt.">
+<meta property="og:locale" content="vi_VN">
+<meta name="twitter:card" content="summary">
+<title>One More Pump · bản chơi thử</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cellipse cx='50' cy='42' rx='32' ry='38' fill='%23ff4d6d'/%3E%3Cpath d='M44 80h12l-6 9z' fill='%23c22d4a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- Prototype Lab: back link and status (hidden during a run so it never covers the HUD) -->
+<nav class="lab-chip" aria-label="Prototype Lab">
+  <a href="../../index.html" aria-label="Back to Prototype Lab">← <span class="lab-chip__long">Prototype </span>Lab</a>
+  <span class="lab-status" data-status="testing">testing</span>
+</nav>
+<div id="viewport">
+<div id="stage" class="norun">
+  <canvas id="cv"></canvas>
+  <div id="partyBadge" class="hudp run-only" data-tip="party"><span id="pbIc"></span><div><div id="tbParty"></div><div id="tbWorld"></div></div></div>
+  <div id="quota" class="run-only" data-tip="quota"><div class="hud-label">Chỉ tiêu bữa tiệc</div><div class="qbar"><div id="qFill"></div><div id="qText"></div></div></div>
+  <div id="tbBoss" class="run-only"></div>
+  <div id="res">
+    <div id="tbTickets" class="chip run-only" data-tip="tickets"></div>
+    <div id="tbBalloons" class="chip run-only" data-tip="balloons"></div>
+    <div id="menuBtns">
+      <button class="btn small icon" id="btnSound" title="Bật/tắt âm thanh">Âm</button>
+      <button class="btn small icon" id="btnSet" title="Cài đặt">Cài đặt</button>
+      <button class="btn small icon" id="btnHelp" title="Cách chơi">?</button>
+      <button class="btn small icon" id="btnHub" title="Về xưởng (bỏ lượt hiện tại)">Xưởng</button>
+      <button class="btn small icon" id="btnDev" title="Công cụ cho dev (phím `)">DEV</button>
+    </div>
+  </div>
+  <div id="relicRow" class="run-only"><div class="hud-label">Bảo vật</div><div id="relicBar" class="hudg"></div></div>
+  <div id="queueCol" class="run-only"><div class="hud-label">Tiếp theo</div><div id="queueBox" class="hudg"><div id="queue"></div><button class="btn small" id="bagBtn" title="Túi bóng và nhật ký">Túi</button></div></div>
+  <div id="bagPanel" class="hudp"><button class="btn small icon x" id="bagClose" title="Đóng">×</button><h4>Túi bóng</h4><div id="bagInfo"></div><h4>Nhật ký</h4><div id="log"></div></div>
+  <div id="hud" class="hudp run-only">
+    <div id="bName">—</div>
+    <div id="bDesc"></div>
+    <div id="bValue"><span id="bNum">0</span> <small id="bSub">Air</small><span id="bDelta"></span></div>
+    <div class="gauge"><div id="gFill"></div><div id="gBand"></div><div id="gWin"></div><div id="gExact"></div><div id="gReveal"></div></div>
+    <div id="gInfo"></div>
+    <div id="timer"></div>
+  </div>
+  <div id="deckLeft" class="hudg run-only"><div class="hud-label">Dụng cụ</div><div id="pumpInfo"></div><div class="sep"></div><div id="patchBar"></div></div>
+  <div id="actions" class="run-only">
+    <button id="pumpBtn" class="btn primary big">Bơm<small>giữ chuột / Space</small></button>
+    <button id="tieBtn" class="btn green big">Buộc lại<small>Enter</small></button>
+  </div>
+  <div id="scoreStack"><div class="ss-lines"></div><div class="ss-val"></div></div>
+  <div id="banner"></div>
+  <div id="ovHub" class="overlay screen"><div class="card bare" id="hubCard"></div></div>
+  <div id="ovParty" class="overlay"><div class="card" id="partyCard"></div></div>
+  <div id="ovShop" class="overlay"><div class="card" id="shopCard"></div></div>
+  <div id="ovEnd" class="overlay"><div class="card" id="endCard"></div></div>
+  <div id="ovHelp" class="overlay"><div class="card" id="helpCard"></div></div>
+  <div id="ovDev" class="overlay"><div class="card" id="devCard"></div></div>
+  <div id="ovSet" class="overlay"><div class="card" id="setCard"></div></div>
+  <div id="toast"></div>
+  <div id="tip"></div>
+</div>
+<div id="boot"><div class="boot-bal"></div><div class="boot-t">One More Pump</div><div class="boot-s">Đang tải trò chơi… Toàn bộ hình ảnh và âm thanh nằm trong trang (khoảng 5 MB), nên lần đầu có thể mất vài giây.</div></div>
+<noscript><div id="nojs">One More Pump cần bật JavaScript để chơi.</div></noscript>
+</div>
+<script src="data/game-data.js"></script>
+<script src="data/audio-pack.js"></script>
+<script src="data/art-pack.js"></script>
+<script src="main.js"></script>
+</body>
+</html>

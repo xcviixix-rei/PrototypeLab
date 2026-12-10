@@ -29,7 +29,7 @@ tools/check-lab.mjs            Checks registry and prototype folders: node tools
 
 | # | Name | Status |
 |---|---|---|
-| 001 | [Click Counter](prototypes/001-click-counter/) — pipeline smoke test | testing |
+| 001 | [One More Pump](prototypes/001-one-more-pump/) — push-your-luck balloon roguelite | testing |
 
 ## Publishing (one-time setup)
 

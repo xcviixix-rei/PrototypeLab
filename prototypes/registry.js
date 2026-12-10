@@ -15,12 +15,12 @@
 
 window.PROTOTYPES = [
   {
-    id: "001-click-counter",
-    title: "Click Counter",
-    description: "Test prototype: one button that counts presses, with a reset. Checks the lab pipeline end to end.",
+    id: "001-one-more-pump",
+    title: "One More Pump",
+    description: "Push-your-luck balloon roguelite: pump for Air, tie it off before it pops, and meet each party's quota.",
     status: "testing",
-    tags: ["test", "ui"],
-    author: "Prototype Lab",
-    created: "2026-12-10",
+    tags: ["game", "roguelite", "push-your-luck", "vietnamese"],
+    author: "xcviixix-rei",
+    created: "2026-09-25",
   },
 ];

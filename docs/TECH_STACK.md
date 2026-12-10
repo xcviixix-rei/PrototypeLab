@@ -26,7 +26,7 @@ That drives every choice below: no install step, no build step, nothing to keep 
 │   ├── home.css, home.js       Home page only
 ├── prototypes/
 │   ├── registry.js             The list the home page shows
-│   └── 001-click-counter/      One folder per prototype, self-contained
+│   └── 001-one-more-pump/      One folder per prototype, self-contained
 ├── templates/
 │   └── prototype-template/     Copy this to start a new prototype
 ├── tools/check-lab.mjs         Structural checker (Node 18+, no dependencies)
