@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spin the Bottle · Prototype Lab</title>
+  <link rel="stylesheet" href="../../assets/lab.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav class="lab-bar">
+    <a href="../../index.html">← Prototype Lab</a>
+    <span aria-hidden="true">/</span>
+    <span class="lab-bar__title">002 · Spin the Bottle</span>
+    <span class="lab-bar__spacer"></span>
+    <span class="lab-status" data-status="exploring">exploring</span>
+  </nav>
+
+  <main class="game" id="app">
+    <p class="pcnote" id="pcnote" hidden>Best played on a PC with mouse and keyboard</p>
+    <div class="stage" id="stage">
+      <!-- the WebGL canvas goes first; #layers holds the focus buttons, tooltip and floaters (added by engine.js) -->
+      <div id="layers"></div>
+
+      <button class="plaque" id="plaque" type="button" aria-label="Your cash">
+        <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="#e8b838" stroke="#6a4a10" stroke-width="2"/><circle cx="16" cy="16" r="8" fill="none" stroke="#a87a18" stroke-width="1.6"/></svg>
+        <span id="cash">$100</span>
+      </button>
+
+      <button class="board" id="board" type="button" aria-label="Night">
+        <svg class="moon" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path d="M21 4a12 12 0 1 0 8 17 10 10 0 0 1-8-17z" fill="#ecece4"/></svg>
+        <span class="nightnum" id="nightnum">1</span>
+        <svg class="tally" id="tally" viewBox="0 0 96 36" width="96" height="36" aria-hidden="true"></svg>
+        <svg class="star" id="star" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true" hidden><path d="M16 2l4.2 9 9.8 1.2-7.2 6.8 1.9 9.7L16 23.8 7.3 28.7l1.9-9.7L2 12.2 11.8 11z" fill="#f6c93a" stroke="#a87a18" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 12l4-5 1 5z" fill="#fff3b0" opacity="0.8"/></svg>
+      </button>
+
+      <div class="corner">
+        <button class="ibtn" id="snd" type="button" aria-label="Sound" aria-pressed="true">
+          <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path d="M5 12v8h5l7 6V6l-7 6z" fill="currentColor"/><path d="M21 11a7 7 0 0 1 0 10M24 8a11 11 0 0 1 0 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path class="slash" d="M4 4l24 24" stroke="#ff7b6e" stroke-width="3" stroke-linecap="round"/></svg>
+        </button>
+        <button class="ibtn" id="how" type="button" aria-label="How to play"><span aria-hidden="true">?</span></button>
+      </div>
+
+      <p class="prompt" id="prompt"></p>
+
+      <section class="endcard" id="end" hidden role="dialog" aria-modal="true" aria-label="Run over">
+        <div class="chalkbig" id="endN">0</div>
+        <div class="endrow">
+          <svg class="star big" id="endStar" viewBox="0 0 32 32" width="40" height="40" aria-hidden="true" hidden><path d="M16 2l4.2 9 9.8 1.2-7.2 6.8 1.9 9.7L16 23.8 7.3 28.7l1.9-9.7L2 12.2 11.8 11z" fill="#f2cf5a" stroke="#a87a18" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          <span class="endcash" id="endCash">$0</span>
+        </div>
+        <button class="lab-btn big" id="again" type="button">New run</button>
+      </section>
+
+      <p class="nogl" id="nogl" hidden>This prototype needs WebGL, which this browser has turned off.</p>
+      <p class="sr" id="sr" aria-live="polite"></p>
+    </div>
+  </main>
+
+  <dialog id="howto" aria-labelledby="howto-title">
+    <h2 id="howto-title" class="sr">How to play</h2>
+    <ul class="howlist">
+      <li><svg data-ic="coin" width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"></svg><span>Hover anything for details (or Tab through it).</span></li>
+      <li><svg data-ic="chipped" width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"></svg><span>A bigger wedge means that seat is likelier to pay. Click the bottle (or Space) to spin.</span></li>
+      <li><svg data-ic="magnet" width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"></svg><span>Items reshape the wedges: click one (keys 1-4), then a rival.</span></li>
+      <li><svg data-ic="penny" width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"></svg><span>Landed on you? Pay (P) or use a reaction item. Can't cover the bill: the run is over.</span></li>
+      <li><svg data-ic="showdoor" width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"></svg><span>Shop: click to buy, ring the bell (R) to reroll, the sign (L) leaves. The cover climbs every night.</span></li>
+    </ul>
+    <form method="dialog"><button class="lab-btn big">Got it</button></form>
+  </dialog>
+
+  <script src="data.js"></script>
+  <script src="art.js"></script>
+  <script type="module" src="main.js"></script>
+  <script src="../../assets/lab-capture.js"></script>
+</body>
+</html>

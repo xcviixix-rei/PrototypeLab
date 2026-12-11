@@ -28,6 +28,16 @@ window.PROTOTYPES = [
     thumbnail: "thumbnail.webp",
   },
   {
+    id: "002-spin-the-bottle",
+    title: "Spin the Bottle",
+    description: "Endless bar-tab roguelite at a lamp-lit 3D table: can one Spin plus items that visibly reshape each seat's odds stay readable with a minimal screen and details on hover?",
+    status: "exploring",
+    tags: ["game", "roguelite", "luck-manipulation", "one-button", "endless", "3d"],
+    author: "xcviixix-rei",
+    created: "2026-12-10",
+    thumbnail: "thumbnail.webp",
+  },
+  {
     id: "003-stay-or-switch",
     title: "Stay or Switch",
     description: "Three-door game show roguelite: can Stay or Switch, plus charms and hosts that bend the famous 2-in-3 odds, give readable, tense calls?",
