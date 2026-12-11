@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mole Whacker Roguelite · Prototype Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<!-- Prototype Lab bar: back link + status. Styled to match the game (css/style.css), lab.css is not used. -->
+<nav class="lab-bar" aria-label="Prototype Lab">
+  <a href="../../index.html">← Prototype Lab</a>
+  <span class="lab-bar__sep" aria-hidden="true">/</span>
+  <span class="lab-bar__title">004 · Mole Whacker Roguelite</span>
+  <span class="lab-bar__spacer"></span>
+  <!-- exploring | testing | done | archived (keep in sync with registry.js) -->
+  <span class="lab-status" data-status="testing">testing</span>
+</nav>
+<div id="stage">
+  <div id="scene"></div>
+
+  <!-- ===================== GAMEPLAY SCREEN ===================== -->
+  <div id="game-screen">
+    <div class="topbar">
+      <div class="tb-left">
+        <div id="hud-floor">FLOOR 1</div>
+        <div id="hud-match">MATCH 1 / 3</div>
+      </div>
+      <div class="tb-center">
+        <div class="tb-label"><span>MATCH SCORE</span><span id="hud-matchscore">0 / 300</span></div>
+        <div class="progress" id="hud-match-progress"><div class="fill live" id="hud-bar-live"></div><div class="fill banked" id="hud-bar-banked"></div></div>
+      </div>
+      <div class="tb-right">
+        <div id="hud-tickets">🎟 0</div>
+        <div id="hud-round">ROUND 1 / 3</div>
+      </div>
+    </div>
+
+    <div class="side left">
+      <div class="panel-title">RELICS <span id="hud-relic-count">0/5</span></div>
+      <div id="hud-relics" class="relic-list"></div>
+      <div class="panel-title">BUFFS</div>
+      <div id="hud-buffs" class="buff-icons"></div>
+      <div class="panel-title">STATS</div>
+      <div id="hud-stats" class="stat-chips"></div>
+    </div>
+
+    <div class="center">
+      <div class="round-head">
+        <div class="stamina-wrap" data-tip="<b>Stamina</b><br>The round ends when it runs out.<br>Whack: <b>-1 ⚡</b> · Whiff: <b>-2 ⚡</b><br>A mole escapes: <b>-1 ⚡</b>">
+          <div class="lbl">⚡ STAMINA</div>
+          <div class="stamina-num"><span id="hud-stamina">50</span><small id="hud-stamina-max">/ 50</small></div>
+          <div class="stamina-bar"><div id="hud-stamina-fill"></div></div>
+        </div>
+        <button id="bank-btn" class="hidden" data-tip="The match target is reached. End this round now and turn leftover stamina into tickets (<b>1 🎟 per 10 ⚡</b>, max 5).">✔ TARGET MET · END ROUND<small>Enter · leftover ⚡ → 🎟</small></button>
+        <div class="round-score">
+          <div class="lbl">ROUND SCORE</div>
+          <div id="hud-score">0</div>
+          <div id="hud-par">PAR 100</div>
+          <div id="hud-acc" data-tip="Accuracy">🎯 <b>100%</b></div>
+        </div>
+      </div>
+      <div id="board-wrap">
+        <div class="cab-sign">★ MOLE WHACKER ★</div>
+        <div id="board"></div>
+        <div id="blackout"></div>
+        <div id="banner"></div>
+      </div>
+    </div>
+
+    <div class="side right">
+      <div id="combo-box">
+        <div class="lbl">COMBO</div>
+        <div id="hud-combo">0</div>
+        <div class="mult-row"><span class="lbl">MULT</span><span id="hud-mult">x1.00</span></div>
+        <div class="combo-bar"><div id="hud-combo-fill"></div></div>
+        <div id="hud-combo-next">next tier in 5</div>
+      </div>
+      <div class="panel-title">CONSUMABLES</div>
+      <div id="hud-cons" class="cons-slots"></div>
+      <div id="hud-effects"></div>
+      <div id="hud-bounty"></div>
+      <div class="panel-title">MOLE POOL</div>
+      <div id="hud-pool" class="pool-row"></div>
+      <div id="hud-radar"></div>
+    </div>
+  </div>
+
+  <!-- ===================== MENUS / SHOP / RESULTS ===================== -->
+  <div id="overlay" class="hidden"></div>
+  <div id="hammer-cursor"></div>
+  <button id="mute-btn" title="Mute (M)">🔊</button>
+</div>
+
+<div id="tooltip"></div>
+<div id="dev-panel" class="hidden"></div>
+
+<script src="js/data.js"></script>
+<script src="js/art.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/scene.js"></script>
+<script src="js/game.js"></script>
+<script src="js/screens.js"></script>
+<script src="js/sim.js"></script>
+<!-- Prototype Lab thumbnail capture (?capture); the shot is set up in window.labCapture at the end of js/screens.js. Keep it last. -->
+<script src="../../assets/lab-capture.js"></script>
+</body>
+</html>

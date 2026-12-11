@@ -47,4 +47,14 @@ window.PROTOTYPES = [
     created: "2026-12-10",
     thumbnail: "thumbnail.webp",
   },
+  {
+    id: "004-mole-whacker",
+    title: "Mole Whacker Roguelite",
+    description: "Arcade whack-a-mole roguelite: can stamina-limited rounds, relic builds and a big star-bought Skill Tree turn a reflex game into a 'one more run' loop?",
+    status: "testing",
+    tags: ["game", "roguelite", "arcade", "whack-a-mole", "stamina", "meta-progression"],
+    author: "xcviixix-rei",
+    created: "2026-12-11",
+    thumbnail: "thumbnail.webp",
+  },
 ];
