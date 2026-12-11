@@ -88,6 +88,7 @@ Keep the status in `registry.js` and the badge in the prototype's top bar in syn
 - [ ] Everything the prototype needs is inside its own folder
 - [ ] All links and asset paths are relative (no leading `/`)
 - [ ] `localStorage` keys use the `prototype-lab:<id>:` prefix
+- [ ] Progress auto-saves locally and a reload resumes it (games and anything with state to lose)
 - [ ] No secrets, keys or tokens committed
 - [ ] Entry added to `prototypes/registry.js`, with a thumbnail
 - [ ] README has the question filled in

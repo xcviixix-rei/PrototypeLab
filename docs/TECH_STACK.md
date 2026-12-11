@@ -47,6 +47,10 @@ That drives every choice below: no install step, no build step, nothing to keep 
    domain root, so a link like `/assets/lab.css` breaks. Use `../../assets/lab.css`.
 3. **Prefix your storage keys.** All prototypes share one origin, so they share `localStorage`.
    Use `prototype-lab:<id>:<key>` (the template already sets this up).
+   Games and anything with progress **auto-save locally**: one `prototype-lab:<id>:save-v1` key
+   holding `{ v, savedAt, state }`, written at stable points and when the tab is hidden, never in
+   `?capture` mode. Save the random generator's state with it, so a reload can't reroll an outcome.
+   The template's `save` helper in `main.js` does this.
 4. **No secrets.** The site is public. Never commit API keys, tokens or passwords — not even "test" ones.
 5. **Keep it small.** A GitHub file can't exceed 100 MB, and the whole Pages site should stay well
    under 1 GB. Compress images and video; don't commit raw assets you don't serve.

@@ -7,10 +7,72 @@
   // so prototypes never overwrite each other's data.
   const STORAGE_PREFIX = "prototype-lab:NNN-short-name:";
 
+  // ---------------------------------------------------------------------------
+  // Local auto-save: the player's progress is kept in this browser, so a reload
+  // or a closed tab picks up where they left off. Nothing leaves the device.
+  // Bump SAVE_VERSION when the shape of `state` changes; older saves are dropped (the key stays the same).
+  // Saving is off in ?capture mode, so taking a thumbnail never touches a real save.
+  // ---------------------------------------------------------------------------
+  const SAVE_KEY = STORAGE_PREFIX + "save-v1";
+  const SAVE_VERSION = 1;
+  const SAVE_ENABLED = !new URLSearchParams(location.search).has("capture");
+
+  const save = {
+    load() {
+      if (!SAVE_ENABLED) return null;
+      try {
+        const data = JSON.parse(localStorage.getItem(SAVE_KEY));
+        return data && data.v === SAVE_VERSION ? data.state : null;
+      } catch {
+        return null; // missing, unreadable or blocked storage: start fresh
+      }
+    },
+    write(snapshot) {
+      if (!SAVE_ENABLED) return;
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify({ v: SAVE_VERSION, savedAt: Date.now(), state: snapshot }));
+      } catch {
+        // private mode or full storage: keep playing without saving
+      }
+    },
+    clear() {
+      if (!SAVE_ENABLED) return;
+      try {
+        localStorage.removeItem(SAVE_KEY);
+      } catch {}
+    },
+  };
+
+  // Everything needed to resume. Keep it plain JSON (no DOM nodes, functions or Maps).
+  // For games, include the random generator's state too, so a reload can't reroll an outcome.
+  function freshState() {
+    return { /* e.g. level: 1, score: 0, items: [] */ };
+  }
+  let state = save.load() || freshState();
+
+  // Call after each meaningful step (end of a turn, a purchase, a level change),
+  // not in the middle of an animation. The tab can be hidden at any moment, so change `state`
+  // only at those commit points and keep animation or in-between values outside it.
+  function autosave() {
+    save.write(state);
+  }
+  // Also save when the tab is hidden or closed.
+  addEventListener("pagehide", autosave);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") autosave();
+  });
+
+  // Starting over: clear the save and reset.
+  function newRun() {
+    save.clear();
+    state = freshState();
+    autosave();
+  }
+
   const app = document.getElementById("app");
 
   // Your code here.
-  console.log("Prototype ready", { app, STORAGE_PREFIX });
+  console.log("Prototype ready", { app, state, newRun });
 
   // Thumbnail for the lab home page (assets/lab-capture.js). Optional: get the prototype to its
   // most telling moment before the shot. Runs only when the page is opened with ?capture.

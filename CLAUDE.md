@@ -110,6 +110,8 @@ Prototype ids are `NNN-short-name`: the next free 3-digit number, then kebab-cas
 - Self-contained: a prototype only reaches outside its folder for `../../assets/lab.css` (optional).
 - Relative paths only. The site is served from `/PrototypeLab/`, so a leading `/` breaks on Pages.
 - `localStorage` keys start with `prototype-lab:<id>:`. All prototypes share one origin.
+- Games (and anything with progress) auto-save locally with the template's `save` helper: key
+  `prototype-lab:<id>:save-v1`, saved at stable points and on tab hide, RNG state included, off in `?capture`.
 - Insert user or registry text with `textContent`, not `innerHTML`.
 - No secrets, keys or tokens, not even test ones: the site is public.
 - Keep the top `lab-bar` (back link + status badge) and keep its status in sync with the registry.

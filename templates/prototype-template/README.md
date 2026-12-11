@@ -11,6 +11,14 @@ A prototype without a question is hard to call "done".
 
 - Bullet the interactions someone can try.
 
+## Saving
+
+Progress auto-saves in this browser (`localStorage` key `prototype-lab:NNN-short-name:save-v1`), so a
+reload or a closed tab picks up where the player left off. Nothing leaves the device. Use the
+`save` helper in `main.js`: put everything needed to resume in `state`, call `autosave()` after each
+meaningful step, and `newRun()` to start over. Bump `SAVE_VERSION` when the shape of `state` changes (the key name stays the same).
+Saving is off in `?capture` mode.
+
 ## Thumbnail
 
 `node tools/capture-thumbnail.mjs NNN-short-name` (or open the page with `?capture`), then add
