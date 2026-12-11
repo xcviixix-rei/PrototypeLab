@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stay or Switch · Prototype Lab</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Prototype Lab: compact chip with the back link and status (same idea as 001). -->
+  <nav class="lab-chip" aria-label="Prototype Lab">
+    <a href="../../index.html" aria-label="Back to Prototype Lab">← Lab</a>
+    <!-- exploring | testing | done | archived (keep in sync with registry.js) -->
+    <span class="lab-status" data-status="exploring">exploring</span>
+  </nav>
+
+  <!-- Shared glyphs (constant markup). Stay and Switch keep the same glyph everywhere: buttons, Dot's sign, tally, help. -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="g-stay" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M24 7 V30"/><path d="M13 21 L24 32 L35 21"/><path d="M11 40 H37"/></g></symbol>
+      <symbol id="g-swap" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 16 H39"/><path d="M31 8 L39 16 L31 24"/><path d="M39 32 H9"/><path d="M17 24 L9 32 L17 40"/></g></symbol>
+      <symbol id="g-go" viewBox="0 0 48 48"><path d="M13 7 L41 24 L13 41 Z" fill="currentColor" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></symbol>
+      <symbol id="g-ptr" viewBox="0 0 48 48"><path d="M12 5 V37 L20 30 L26 43 L32 40 L26 28 L37 28 Z" fill="currentColor" stroke="#2a1233" stroke-width="2" stroke-linejoin="round"/></symbol>
+      <symbol id="g-door" viewBox="0 0 48 48"><rect x="7" y="4" width="34" height="42" rx="4" fill="currentColor"/><circle cx="34" cy="26" r="3" fill="#2a1233"/></symbol>
+      <symbol id="g-again" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M38 24 A14 14 0 1 1 33 13"/><path d="M34 5 V14 H25"/></g></symbol>
+      <symbol id="g-clip" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="10" y="9" width="28" height="35" rx="3"/><rect x="18" y="4" width="12" height="9" rx="2" fill="currentColor"/><path d="M16 23 H32 M16 31 H32 M16 38 H26"/></g></symbol>
+    </defs>
+  </svg>
+
+  <div id="viewport">
+    <div id="stage" tabindex="-1">
+      <div id="world">
+        <div id="scene"><div id="camera"><div id="dolly"></div></div></div>
+        <div id="vignette"></div>
+
+        <div id="dark"></div>
+        <div id="confetti"></div>
+        <button type="button" id="marquee" aria-label="Goat or Glory!"></button>
+        <button type="button" id="roundSign" class="hudbox"></button>
+        <div id="menu">
+          <button type="button" class="icon-btn" id="btn-sound" aria-pressed="false" aria-label="Sound">&#9834;</button>
+          <button type="button" class="icon-btn" id="btn-help" aria-label="How to play">?</button>
+        </div>
+
+        <div id="bubble" class="sig" aria-hidden="true"></div>
+        <p id="sr" class="sr" aria-live="polite"></p>
+        <p id="hint" hidden><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#g-ptr" width="48" height="48"/></svg><span>Hover for details</span></p>
+
+        <div id="podium">
+          <div class="pod-top"></div>
+          <div class="pod-front"></div>
+          <div id="podCharms"></div>
+          <button type="button" id="btn-stay" class="pbtn pbtn--stay" aria-disabled="true"><svg class="glyph" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#g-stay" width="48" height="48"/></svg><span class="pbtn__win"></span><span class="pbtn__key" aria-hidden="true">A</span></button>
+          <button type="button" id="btn-switch" class="pbtn pbtn--switch" aria-disabled="true"><svg class="glyph" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#g-swap" width="48" height="48"/></svg><span class="pbtn__win"></span><span class="pbtn__key" aria-hidden="true">D</span></button>
+          <button type="button" id="btn-go" class="lamp" aria-label="Continue" hidden><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#g-go" width="48" height="48"/></svg></button>
+          <button type="button" id="btn-again" class="pbtn endbtn endbtn--again" aria-label="Play again" hidden><svg class="glyph" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#g-again" width="48" height="48"/></svg></button>
+          <button type="button" id="btn-log" class="pbtn endbtn endbtn--log" aria-label="Round log" hidden><svg class="glyph" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#g-clip" width="48" height="48"/></svg></button>
+          <button type="button" id="best" class="best" hidden></button>
+          <button type="button" id="display" class="display"></button>
+        </div>
+      </div>
+      <div id="tip" role="tooltip" hidden></div>
+      <div id="overlay"></div>
+    </div>
+  </div>
+
+  <div id="pcnote" hidden>
+    <div class="pccard" role="dialog" aria-modal="true" aria-labelledby="pctitle">
+      <h2 id="pctitle">Best on a PC</h2>
+      <p>Stay or Switch is made for a PC window, 1024 px wide or more.</p>
+      <button type="button" id="pcplay">Play anyway</button>
+    </div>
+  </div>
+
+  <div id="dev"></div>
+
+  <script src="main.js"></script>
+  <!-- Built-in thumbnail capture: open this page with ?capture, or run
+       node tools/capture-thumbnail.mjs <id>. Keep it last. -->
+  <script src="../../assets/lab-capture.js"></script>
+</body>
+</html>

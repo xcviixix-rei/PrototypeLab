@@ -27,4 +27,14 @@ window.PROTOTYPES = [
     created: "2026-09-25",
     thumbnail: "thumbnail.webp",
   },
+  {
+    id: "003-stay-or-switch",
+    title: "Stay or Switch",
+    description: "Three-door game show roguelite: can Stay or Switch, plus charms and hosts that bend the famous 2-in-3 odds, give readable, tense calls?",
+    status: "exploring",
+    tags: ["game", "roguelite", "luck-manipulation", "two-button", "probability"],
+    author: "xcviixix-rei",
+    created: "2026-12-10",
+    thumbnail: "thumbnail.webp",
+  },
 ];
