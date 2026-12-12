@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Nat20 d20 die">
+  <title>Nat20</title>
+  <!-- A d20 seen face-on: outer hexagon, centre face with the 20, nine side faces. -->
+  <g stroke="#2a0d14" stroke-width="2.6" stroke-linejoin="round">
+    <polygon points="50,4 10,27 50,24" fill="#ff8a66"/>
+    <polygon points="50,4 90,27 50,24" fill="#ff6247"/>
+    <polygon points="10,27 50,24 27,64" fill="#f2412f"/>
+    <polygon points="90,27 50,24 73,64" fill="#d42c22"/>
+    <polygon points="10,27 10,73 27,64" fill="#c9271f"/>
+    <polygon points="90,27 90,73 73,64" fill="#a81c17"/>
+    <polygon points="10,73 50,96 27,64" fill="#b2201a"/>
+    <polygon points="90,73 50,96 73,64" fill="#8a1411"/>
+    <polygon points="27,64 73,64 50,96" fill="#9c1814"/>
+    <polygon points="50,24 27,64 73,64" fill="#ff3d2e"/>
+  </g>
+  <polygon points="50,4 90,27 90,73 50,96 10,73 10,27" fill="none" stroke="#2a0d14" stroke-width="4.5" stroke-linejoin="round"/>
+  <!-- The "20", drawn as strokes so it looks the same without any font. -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#2a0d14" stroke-width="6.4">
+      <path d="M40.9 48.6Q40.9 45 44.6 45Q48.3 45 48.3 48.5Q48.3 51 45.6 53.8L41 60.8H48.5"/>
+      <ellipse cx="55.6" cy="52.9" rx="3.7" ry="7.9"/>
+    </g>
+    <g stroke="#ffe08a" stroke-width="3.2">
+      <path d="M40.9 48.6Q40.9 45 44.6 45Q48.3 45 48.3 48.5Q48.3 51 45.6 53.8L41 60.8H48.5"/>
+      <ellipse cx="55.6" cy="52.9" rx="3.7" ry="7.9"/>
+    </g>
+  </g>
+</svg>

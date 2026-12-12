@@ -11,7 +11,7 @@ That drives every choice below: no install step, no build step, nothing to keep 
 | Language | **Plain HTML + CSS + JavaScript** (modern, ES2020+) | Runs in any browser as-is. Anyone can read and change it. |
 | Build tools | **None** by default | Nothing to install, nothing to break. |
 | Package manager | **None** by default | Libraries come from a CDN or are copied into the prototype folder. |
-| Shared look | `assets/lab.css` | Colors, light/dark theme, buttons, top bar, status badges. |
+| Shared look | `assets/lab.css` | Colors, light/dark theme, buttons, top bar, status badges, opt-in Nat20 brand colors. |
 | Prototype list | `prototypes/registry.js` | One entry per prototype; the home page reads it. |
 | Thumbnails | `assets/lab-capture.js` + `tools/capture-thumbnail.mjs` | Every prototype can capture its own 16:9 card image (`?capture`, or headless Chrome/Edge). |
 | Data | `localStorage`, with a per-prototype key prefix | Enough for prototypes; no backend needed. |
@@ -26,6 +26,7 @@ That drives every choice below: no install step, no build step, nothing to keep 
 │   ├── lab.css                 Shared styles, usable by every prototype
 │   ├── lab-capture.js          Built-in thumbnail capture, included by every prototype
 │   ├── home.css, home.js       Home page only
+│   ├── nat20-d20.svg           Nat20 studio logo and favicon
 ├── prototypes/
 │   ├── registry.js             The list the home page shows
 │   └── 001-one-more-pump/      One folder per prototype, self-contained

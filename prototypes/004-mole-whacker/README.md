@@ -1,6 +1,6 @@
 # 004 · Mole Whacker Roguelite
 
-**Status:** testing · **Author:** xcviixix-rei · **Started:** 2026-12-11
+**Status:** testing · **Author:** AugustAurelien · **Started:** 2026-12-11
 
 ## Question
 

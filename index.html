@@ -3,40 +3,122 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Prototype Lab</title>
-  <meta name="description" content="Our team's playground for small, fast, throwaway prototypes.">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧪</text></svg>">
+  <title>Nat20 Prototype Lab · Playable game ideas from an indie studio</title>
+  <meta name="description" content="Nat20's prototype lab: small, playable game experiments from a passionate indie studio. Open one in your browser and play.">
+  <meta name="theme-color" content="#fff5e6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#150e20" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="assets/nat20-d20.svg" type="image/svg+xml">
+  <!-- Display font (one variable family). The page falls back to system fonts offline. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&amp;display=swap">
   <link rel="stylesheet" href="assets/lab.css">
   <link rel="stylesheet" href="assets/home.css">
 </head>
 <body>
-  <header class="hero">
-    <div class="wrap">
-      <p class="hero__eyebrow">🧪 Team Prototype Lab</p>
-      <h1 class="hero__title">Try ideas fast. Keep what works.</h1>
-      <p class="hero__lead">
-        Every prototype here is a small, self-contained experiment you can open in the browser.
-        Pick one below, or start a new one from the template.
-      </p>
+  <a class="skip" href="#prototypes">Skip to the prototypes</a>
+
+  <header class="topbar">
+    <div class="wrap topbar__inner">
+      <a class="brand" href="index.html" aria-label="Nat20 Prototype Lab, home">
+        <img class="brand__logo" src="assets/nat20-d20.svg" alt="" width="36" height="36">
+        <span class="brand__name">Nat20</span>
+        <span class="brand__lab">Prototype Lab</span>
+      </a>
+      <nav class="topbar__nav" aria-label="Site">
+        <a href="#prototypes">Play</a>
+        <a href="#howto">Make one</a>
+        <a href="https://github.com/xcviixix-rei/PrototypeLab">GitHub</a>
+      </nav>
     </div>
   </header>
 
-  <main class="wrap">
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="wrap hero__inner">
+      <div class="hero__copy">
+        <p class="hero__eyebrow"><span class="spark" aria-hidden="true">✦</span> Nat20 · indie game studio</p>
+        <h1 class="hero__title" id="hero-title">
+          Rolling the dice on <span class="hl">wild little games.</span>
+        </h1>
+        <p class="hero__lead">
+          Every card below is a tiny, playable experiment we built to chase one question and find the fun fast.
+          Open one in your browser, play a run, and tell us when it crits!
+        </p>
+        <div class="hero__cta">
+          <a class="btn btn--primary" href="#prototypes">Play the prototypes <span aria-hidden="true">↓</span></a>
+          <a class="btn btn--ghost" href="#howto">Roll your own</a>
+        </div>
+        <dl class="stats">
+          <div class="stat stat--total"><dt>prototypes rolled</dt><dd id="stat-total">0</dd></div>
+          <div class="stat stat--testing"><dt>in playtest</dt><dd id="stat-testing">0</dd></div>
+          <div class="stat stat--exploring"><dt>still exploring</dt><dd id="stat-exploring">0</dd></div>
+        </dl>
+      </div>
+
+      <div class="hero__die">
+        <!-- Easter egg: click the die to roll it (see assets/home.js). -->
+        <button class="die" id="die" type="button" aria-describedby="roll-hint">
+          <span class="visually-hidden">Roll the Nat20 die</span>
+          <span class="die__glow" aria-hidden="true"></span>
+          <span class="die__body" aria-hidden="true">
+            <svg class="die__svg" viewBox="0 0 100 100" focusable="false">
+              <g stroke="#2a0d14" stroke-width="2.6" stroke-linejoin="round">
+                <polygon points="50,4 10,27 50,24" fill="#ff8a66"/>
+                <polygon points="50,4 90,27 50,24" fill="#ff6247"/>
+                <polygon points="10,27 50,24 27,64" fill="#f2412f"/>
+                <polygon points="90,27 50,24 73,64" fill="#d42c22"/>
+                <polygon points="10,27 10,73 27,64" fill="#c9271f"/>
+                <polygon points="90,27 90,73 73,64" fill="#a81c17"/>
+                <polygon points="10,73 50,96 27,64" fill="#b2201a"/>
+                <polygon points="90,73 50,96 73,64" fill="#8a1411"/>
+                <polygon points="27,64 73,64 50,96" fill="#9c1814"/>
+                <polygon class="die__face" points="50,24 27,64 73,64" fill="#ff3d2e"/>
+              </g>
+              <polygon points="50,4 90,27 90,73 50,96 10,73 10,27" fill="none" stroke="#2a0d14" stroke-width="4.5" stroke-linejoin="round"/>
+            </svg>
+            <span class="die__num" id="die-num">20</span>
+          </span>
+        </button>
+        <p class="die__hint" id="roll-hint">Psst, click the die to roll for initiative.</p>
+        <p class="die__result" id="roll-result" aria-live="polite"></p>
+      </div>
+    </div>
+  </section>
+
+  <div class="ticker" aria-hidden="true">
+    <div class="ticker__track">
+      <!-- Two identical halves: the marquee scrolls by -50%. -->
+      <span>Play it</span><span>Break it</span><span>Find the fun</span><span>Roll again</span>
+      <span>Play it</span><span>Break it</span><span>Find the fun</span><span>Roll again</span>
+      <span>Play it</span><span>Break it</span><span>Find the fun</span><span>Roll again</span>
+      <span>Play it</span><span>Break it</span><span>Find the fun</span><span>Roll again</span>
+      <span>Play it</span><span>Break it</span><span>Find the fun</span><span>Roll again</span>
+      <span>Play it</span><span>Break it</span><span>Find the fun</span><span>Roll again</span>
+      <span>Play it</span><span>Break it</span><span>Find the fun</span><span>Roll again</span>
+      <span>Play it</span><span>Break it</span><span>Find the fun</span><span>Roll again</span>
+    </div>
+  </div>
+
+  <main class="wrap" id="prototypes" tabindex="-1">
+    <div class="section-head">
+      <h2 class="section-title">Fresh from the dice tray</h2>
+      <p class="count" id="count" aria-live="polite"></p>
+    </div>
+
     <div class="toolbar">
       <label class="search">
         <span class="visually-hidden">Search prototypes</span>
+        <span class="search__icon" aria-hidden="true">⌕</span>
         <input id="search" type="search" placeholder="Search by name, tag or author…" autocomplete="off">
       </label>
       <div class="filters" id="filters" role="group" aria-label="Filter by status">
-        <button type="button" class="filter is-active" data-status="all">All</button>
-        <button type="button" class="filter" data-status="exploring">Exploring</button>
-        <button type="button" class="filter" data-status="testing">Testing</button>
-        <button type="button" class="filter" data-status="done">Done</button>
-        <button type="button" class="filter" data-status="archived">Archived</button>
+        <button type="button" class="filter is-active" data-status="all" aria-pressed="true">All</button>
+        <button type="button" class="filter" data-status="exploring" aria-pressed="false">Exploring</button>
+        <button type="button" class="filter" data-status="testing" aria-pressed="false">Testing</button>
+        <button type="button" class="filter" data-status="done" aria-pressed="false">Done</button>
+        <button type="button" class="filter" data-status="archived" aria-pressed="false">Archived</button>
       </div>
     </div>
-
-    <p class="count" id="count" aria-live="polite"></p>
 
     <ul class="grid" id="grid"></ul>
 
@@ -44,21 +126,47 @@
       <p>No prototypes match.</p>
     </div>
 
-    <section class="howto">
-      <h2>Add a prototype</h2>
-      <ol>
-        <li>Copy <code>templates/prototype-template/</code> to <code>prototypes/&lt;NNN-short-name&gt;/</code>.</li>
-        <li>Build your idea in that folder. Keep everything it needs inside it.</li>
-        <li>Add an entry to <code>prototypes/registry.js</code>.</li>
-        <li>Open a pull request. Once merged, it shows up here.</li>
+    <section class="howto" id="howto" aria-labelledby="howto-title">
+      <div class="howto__head">
+        <h2 class="section-title" id="howto-title">Got an idea? Roll it in.</h2>
+        <p>Four steps from "what if…?" to a card on this page.</p>
+      </div>
+      <ol class="steps">
+        <li class="step">
+          <span class="pips pips--1" aria-hidden="true"></span>
+          <p>Copy <code>templates/prototype-template/</code> to <code>prototypes/&lt;NNN-short-name&gt;/</code>.</p>
+        </li>
+        <li class="step">
+          <span class="pips pips--2" aria-hidden="true"></span>
+          <p>Build your idea in that folder. Keep everything it needs inside it.</p>
+        </li>
+        <li class="step">
+          <span class="pips pips--3" aria-hidden="true"></span>
+          <p>Add an entry to <code>prototypes/registry.js</code>.</p>
+        </li>
+        <li class="step">
+          <span class="pips pips--4" aria-hidden="true"></span>
+          <p>Open a pull request. Once merged, it shows up here.</p>
+        </li>
       </ol>
-      <p>Full guide: <a href="https://github.com/xcviixix-rei/PrototypeLab/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a> ·
+      <p class="howto__links">Full guide: <a href="https://github.com/xcviixix-rei/PrototypeLab/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a> ·
          Stack: <a href="https://github.com/xcviixix-rei/PrototypeLab/blob/main/docs/TECH_STACK.md">TECH_STACK.md</a></p>
     </section>
   </main>
 
-  <footer class="footer wrap">
-    <a href="https://github.com/xcviixix-rei/PrototypeLab">View on GitHub</a>
+  <footer class="footer">
+    <div class="wrap footer__inner">
+      <img class="footer__logo" src="assets/nat20-d20.svg" alt="" width="56" height="56">
+      <div class="footer__text">
+        <p class="footer__brand">Nat20</p>
+        <p>An indie game studio that prototypes like every roll is a natural 20.
+           Made with lucky dice, late nights and a lot of playtesting.</p>
+      </div>
+      <nav class="footer__links" aria-label="Footer">
+        <a href="https://github.com/xcviixix-rei/PrototypeLab">View on GitHub</a>
+        <a href="https://github.com/xcviixix-rei/PrototypeLab/blob/main/CONTRIBUTING.md">Contribute</a>
+      </nav>
+    </div>
   </footer>
 
   <template id="card-template">
@@ -67,17 +175,16 @@
         <div class="card__thumb">
           <img alt="" loading="lazy" decoding="async" hidden>
           <span class="card__thumb-ph" aria-hidden="true"></span>
+          <span class="card__play" aria-hidden="true">▶ Play</span>
         </div>
         <div class="card__body">
-          <div class="card__top">
-            <span class="card__id"></span>
-            <span class="lab-status"></span>
-          </div>
+          <span class="card__id"></span>
           <h3 class="card__title"></h3>
           <p class="card__desc"></p>
           <div class="card__tags"></div>
           <p class="card__meta"></p>
         </div>
+        <span class="lab-status"></span>
       </a>
     </li>
   </template>

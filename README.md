@@ -1,7 +1,8 @@
-# 🧪 Prototype Lab
+# <img src="assets/nat20-d20.svg" alt="" width="40" height="40" align="top"> Nat20 Prototype Lab
 
-Our team's home for small, fast, throwaway prototypes. Each prototype is a self-contained
-folder that runs in the browser; the home page lists them all.
+The prototype lab of **Nat20**, an indie game studio: small, fast, playable experiments, each
+chasing one question. Each prototype is a self-contained folder that runs in the browser; the home
+page lists them all.
 
 **Live site:** <https://xcviixix-rei.github.io/PrototypeLab/>
 
@@ -17,7 +18,7 @@ folder that runs in the browser; the home page lists them all.
 
 ```
 index.html                     Home page
-assets/                        Shared styles (lab.css) and home page code
+assets/                        Shared styles (lab.css), the Nat20 d20 logo and home page code
 prototypes/registry.js         The list of prototypes shown on the home page
 prototypes/NNN-name/           One folder per prototype
 templates/prototype-template/  Starting point for new prototypes
