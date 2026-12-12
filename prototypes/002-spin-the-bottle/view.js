@@ -761,6 +761,7 @@ V.slide = function (c1, c2) {
   if (E.reduce) return;
   [[c1, c2], [c2, c1]].forEach(([a, b]) => { seats[a].slide = { from: seats[b].pos.clone().sub(seats[a].pos), t0: performance.now(), dur: 450 }; });
 };
+V.settleSeats = function () { seats.forEach((s) => { s.out = s.outT; }); E.dirty = true; };
 V.resetSeats = function () { seats.forEach((s) => { s.out = s.outT = 0; s.slide = null; s.sig = ""; s.key = ""; }); };
 V.seatWorld = (c, y) => { const p = seats[c].pos; return new V3(p.x, y == null ? 5 : y, p.z); };
 V.worldOf = (v) => v.clone().add(E.rooms.table.origin);

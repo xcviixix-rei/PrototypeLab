@@ -117,6 +117,30 @@ grow with it.
 **Odds.** Each open chair starts at weight 1; the multipliers below (items, tricks, boss) multiply it; the result
 is scaled to fill the circle. One uniform random angle decides the payer. No hidden weighting anywhere.
 
+### Auto-save
+
+The run saves itself in this browser (`localStorage` key `prototype-lab:002-spin-the-bottle:save-v1`, JSON
+`{ v, savedAt, state }`; a different `v` or malformed data is discarded). It saves only at stable points: the door
+shown, entering the shop and every purchase, sale or reroll, the moment a spin starts (the angle is rolled and committed, with the table as it was at the click), the start of each turn, a landing on
+you (the choice still pending) and after an item is spent. Leaving the page (`pagehide`, tab hidden) writes the last
+committed snapshot, never a fresh read of a half-finished step. A reload during a spin (or a respin) is locked: items
+cannot change the wedges, and the spin replays to the committed angle and lands exactly as it would have. One More Spin
+is committed the same way, so a reload cannot refund it or re-pick its angle. Reloading resumes straight into the scene at the saved
+phase, with no card. The random stream (a seedable mulberry32) is part of the save, so a reload cannot reroll a spin,
+the Wobbly tilt, shop offers or boss order. The save is cleared when the run ends (bust, turned away at the door) and
+when a new run starts; `?capture` never reads, writes or clears it. The best result keeps its own key.
+
+### Settings
+
+The gear icon (top right, left of the sound icon) opens a small panel with one control, **Delete save** (trash icon
+and two words, because the action is destructive). It asks "Delete save?" with Delete and Cancel inside the panel
+(no browser dialog); focus starts on Cancel, Esc steps back, a second Esc closes, and a held key or a double click
+cannot confirm. Delete removes every key starting with `prototype-lab:002-spin-the-bottle:` (run save, best, `seen`),
+drops the in-memory snapshot, and starts a fresh Night 1 at the door with a "Deleted" floater; the `?` pulses again.
+No run data is written until the cover is paid (opening the `?` stores `seen` earlier), so delete then reload simply shows a fresh run. The panel is a modal
+`dialog` (the scene and game keys are inert while it is open); the gear also works on the end screen. In `?capture`
+mode the button does nothing.
+
 ### Items (13)
 
 Rules unchanged from v2. You hold up to **4 passives** and up to **4 one-shots** (slots 1–4). Passives are unique
@@ -207,7 +231,7 @@ one-line note above it says "Best played on a PC with mouse and keyboard". No ho
   input is not obvious: the first spin of a run ("Click the bottle to spin"), targeting ("Pick a rival · Esc
   cancels"), and landing on you with a reaction item held ("Use an item or pay"). It replaces v2's message panel.
   Results are shown in the scene, not in text (see Juice).
-- **Corner icons:** sound toggle and How to play (top right), icons only, with a hover label.
+- **Corner icons:** settings (gear), sound toggle and How to play (top right), icons only, with a hover label.
 - **Cards:** only the end screen and How to play. Door, Closing and the milestone happen in the scene (see A run).
 
 ### Screen: always visible vs. on hover
@@ -557,6 +581,25 @@ Build notes (v3):
 - **Rendering:** the loop draws when something changed or moves; the idle standee sway keeps it drawing on the table unless
   reduced motion is on (then it idles at 0 renders), and it also rests while the end card or How to play is open. Only the number and slate textures are capped at 60. Widow seal and Morrow anchor are hover stops.
   How to play opens on demand (the `?` pulses on a first visit).
+- **Auto-save:** `main.js` holds `saveStable()` (commit points), `writeSnap()` (pagehide), `validSave()`, `loadSave()` and
+  `resume()`. Saved: night, phase, cash and every wallet, chairs and seat swaps, tricks and tokens, boss order and
+  bosses, magnets, spill, bribe, tilt, kitty, shelf and bag with paid prices, the used-item flag, shop offers with
+  sold flags and the reroll count, the star, the bottle angle and the RNG state. The night data (bills, wallets by
+  night) is derived from `data.js`. Spin turns and duration use `Math.random` (cosmetic), so only the landing angle
+  draws from the saved stream. `pendingSpin { theta, kind }` and `pendingMore` in the save make a reload replay a
+  committed spin or One More Spin; the Wobbly tilt, shop offers and rerolls are committed at their own save points.
+  Paying, Lucky Penny, Show the Door that ends the night and the closing shares are commit points too (`pendingNext`,
+  `pendingClose`, and a door snapshot for the next night), so a reload cannot undo them; your own bust clears the save at
+  once. Loading is strict: every field is range-checked (integers, seat permutations, known ids) and anything off is
+  discarded, and an uncaught error within 5 s of a resume also drops the save. Dev settings (`forceBoss`, `dev.force`,
+  `dev.fast`) are never saved. Known limits: with two tabs open the second can resume and spin to see the next angle,
+  and the tabs overwrite each other's save; dev runs are saved; `?seed=N` with an existing save resumes the save (use
+  New run or a fresh browser profile to reproduce a seed).
+- **Settings panel:** native `<dialog id="settings">` opened by the `gear` hotspot (blocked during a camera turn).
+  `deleteSave()` removes the prefixed keys, nulls `lastSnap`, sets `saveHold` (cleared by the first `payCover`, also
+  held after a fresh boot and New run) and calls `freshRun()`; old timers are dropped by the `gen` guard, and the
+  door-opening promise checks `gen` too. Keys pressed inside the panel never reach the game handler; Space on a
+  focused gear, sound or ? button presses only that button (Space spins from nowhere, the bottle's own stop, or a scene stop that is not clickable right now).
 - **Rooms:** table, door and shop are three groups far apart in one scene; the camera and lamp lerp between them
   with a dark fade. Reduced motion cuts instantly and keeps only the bottle spin.
 - **Rule changes versus v2:** none, apart from the landing on you auto-paying when you hold no reaction item.

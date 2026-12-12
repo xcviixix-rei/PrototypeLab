@@ -19,9 +19,26 @@ import { V } from "./view.js";
 
   // ---------------------------------------------------------------- tiny helpers
   const $ = (id) => document.getElementById(id);
-  let rand = Math.random;
-  const mulberry32 = A.mulberry32;
-  if (params.has("seed")) rand = mulberry32(parseInt(params.get("seed"), 10) || 1);
+  // The game's one random stream: mulberry32 with a readable 32-bit state. It is saved with the run, so a reload
+  // replays exactly the same outcomes (spin angle, tilt, shop rolls, boss order). Pure cosmetics use Math.random.
+  let rngState = 1, rngFixed = false, rngSeeded = false;
+  function rand() {
+    rngState = (rngState + 0x6D2B79F5) >>> 0;
+    let t = rngState;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  function seedRng(n) { rngState = n >>> 0; }
+  function randomSeed() {
+    try { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0]; } catch (e) { return (Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0; }
+  }
+  // New run: a fresh seed from crypto, or ?seed=N for the first run (later runs continue that stream).
+  function seedForNewRun() {
+    if (rngFixed) return;
+    if (params.has("seed")) { if (!rngSeeded) seedRng(parseInt(params.get("seed"), 10) || 1); } else seedRng(randomSeed());
+    rngSeeded = true;
+  }
 
   function h(tag, props, ...kids) {
     const e = document.createElement(tag);
@@ -49,6 +66,120 @@ import { V } from "./view.js";
 
   function store(key, val) { try { localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(val)); } catch (e) { /* ignore */ } }
   function load(key) { try { const v = localStorage.getItem(STORAGE_PREFIX + key); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+
+  // ---------------------------------------------------------------- auto-save (one key, versioned, stable points only)
+  const SAVE_KEY = "save-v1", SAVE_VERSION = 1;
+  let capturing = false, resumedAt = 0;
+  let saveHold = false; // after Delete save: nothing is written until the player's first real action
+  let lastSnap = null; // the most recent stable snapshot; pagehide writes this, never a mid-animation state
+  const canSave = () => !params.has("capture") && !capturing;
+  function clearSave() {
+    lastSnap = null;
+    if (!canSave()) return;
+    try { localStorage.removeItem(STORAGE_PREFIX + SAVE_KEY); } catch (e) { /* storage blocked */ }
+  }
+  function snapshot() {
+    return {
+      rng: rngState,
+      S: { night: S.night, phase: S.phase, shelf: S.shelf.slice(), paid: Object.assign({}, S.paid), bag: S.bag.slice(), bagPaid: S.bagPaid.slice(),
+        offers: S.offers.map((o) => ({ id: o.id, sold: !!o.sold })), rerolls: S.rerolls, nightsDone: S.nightsDone, closingCash: S.closingCash,
+        bossOrder: S.bossOrder.slice(), bosses: Object.assign({}, S.bosses), star: !!S.star, spun: !!S.spun },
+      pl: pl.map((p) => ({ wallet: p.wallet, out: !!p.out, chair: p.chair, trick: p.trick, respins: p.respins, respinMax: p.respinMax, boss: p.boss })),
+      chairs: chairs.map((c) => ({ occ: c.occ, closed: !!c.closed, magnets: c.magnets })),
+      N: N ? { n: N.n, boss: N.boss, round: N.round, kitty: N.kitty, tilt: N.tilt, bribed: N.bribed, spilled: N.spilled, used: !!N.used, bill: N.bill } : null,
+      angle: norm(bottleAngle),
+    };
+  }
+  // The moment a spin starts the angle is rolled: commit it, with the table exactly as it was at the click, so a
+  // reload replays this landing (items are locked) instead of letting the player change the wedges first.
+  function commitSpin(theta, kind) {
+    if (!canSave() || !S) return;
+    try {
+      const st = snapshot();
+      st.S.phase = "turn";
+      st.pendingSpin = { theta, kind };
+      lastSnap = { v: SAVE_VERSION, savedAt: Date.now(), state: st };
+    } catch (e) { return; }
+    writeSnap();
+  }
+  // One More Spin: the item is spent before the new angle is drawn; commit that so a reload cannot refund it.
+  function commitFlag(flag) {
+    if (!canSave() || !S || !N) return;
+    try {
+      const st = snapshot();
+      st.S.phase = "turn";
+      st[flag] = true;
+      lastSnap = { v: SAVE_VERSION, savedAt: Date.now(), state: st };
+    } catch (e) { return; }
+    writeSnap();
+  }
+  // Closing is final once the shares are applied: commit the next night's door (a reload lands there).
+  function commitDoorNext(night) {
+    if (!canSave() || !S) return;
+    try {
+      const st = snapshot();
+      st.S.phase = "door"; st.S.night = night + 1; st.S.star = !!S.star || night === DATA.milestoneNight;
+      st.N = null;
+      lastSnap = { v: SAVE_VERSION, savedAt: Date.now(), state: st };
+    } catch (e) { return; }
+    writeSnap();
+  }
+  function saveStable() {
+    if (!canSave() || !S || S.phase === "over") return;
+    try { lastSnap = { v: SAVE_VERSION, savedAt: Date.now(), state: snapshot() }; } catch (e) { return; }
+    writeSnap();
+  }
+  function writeSnap() {
+    if (!canSave() || !lastSnap || saveHold) return;
+    lastSnap.savedAt = Date.now();
+    store(SAVE_KEY, lastSnap);
+  }
+  const finiteN = (x) => typeof x === "number" && Number.isFinite(x);
+  // A save is only trusted after strict checks: integers in range, matching seat permutations, known ids. Anything else
+  // (a hand-edited or corrupt value) is discarded so it can neither hang nor crash the page.
+  const intIn = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
+  const moneyOk = (x) => finiteN(x) && x >= 0 && x <= 1e9;
+  function validSave(sv) {
+    try {
+      if (!sv || sv.v !== SAVE_VERSION || !sv.state || typeof sv.state !== "object") return false;
+      const s = sv.state, q = s.S;
+      if (!intIn(s.rng, 0, 4294967295) || !q || typeof q !== "object") return false;
+      if (!Array.isArray(s.pl) || s.pl.length !== 5 || !Array.isArray(s.chairs) || s.chairs.length !== 5) return false;
+      if (!intIn(q.night, 1, 999) || !["door", "shop", "turn", "landedMe"].includes(q.phase)) return false;
+      if (!intIn(q.rerolls, 0, 999) || !intIn(q.nightsDone, 0, 999) || !moneyOk(q.closingCash)) return false;
+      if (!Array.isArray(q.shelf) || q.shelf.length > DATA.shelfSize || !q.shelf.every((i) => typeof i === "string" && ITEMS[i])) return false;
+      if (!Array.isArray(q.bag) || q.bag.length !== DATA.bagSize || !q.bag.every((i) => i === null || (typeof i === "string" && ITEMS[i]))) return false;
+      if (!Array.isArray(q.bagPaid) || q.bagPaid.length !== DATA.bagSize || !q.bagPaid.every(moneyOk)) return false;
+      if (!q.paid || typeof q.paid !== "object" || !Object.values(q.paid).every(moneyOk)) return false;
+      if (!Array.isArray(q.offers) || q.offers.length > DATA.shopOffers || !q.offers.every((o) => o && typeof o.id === "string" && ITEMS[o.id])) return false;
+      if (!Array.isArray(q.bossOrder) || q.bossOrder.length !== 3 || !q.bossOrder.every((b) => typeof b === "string" && BOSSES[b])) return false;
+      if (!q.bosses || typeof q.bosses !== "object" || !Object.values(q.bosses).every((b) => typeof b === "string" && BOSSES[b])) return false;
+      if (!s.pl.every((p) => p && moneyOk(p.wallet) && intIn(p.chair, 0, 4) && intIn(p.respins, 0, 3) && intIn(p.respinMax, 0, 3) &&
+        (p.trick === null || p.trick === "coaster") && (p.boss === null || (typeof p.boss === "string" && BOSSES[p.boss])))) return false;
+      if (!s.chairs.every((c) => c && intIn(c.occ, 0, 4) && intIn(c.magnets, 0, 99))) return false;
+      if (new Set(s.pl.map((p) => p.chair)).size !== 5 || new Set(s.chairs.map((c) => c.occ)).size !== 5) return false;
+      if (!s.pl.every((p, i) => s.chairs[p.chair].occ === i)) return false;
+      // a closed chair is exactly a busted player's chair, and you are never out in a live save
+      if (s.pl[0].out || !s.chairs.every((c) => !!c.closed === !!s.pl[c.occ].out)) return false;
+      const pend = s.pendingSpin || s.pendingMore || s.pendingNext || s.pendingClose;
+      if (s.pendingSpin && !finiteN(s.pendingSpin.theta)) return false;
+      if (pend && q.phase !== "turn") return false;
+      if (q.phase === "turn" || q.phase === "landedMe") {
+        const n = s.N;
+        if (!n || n.n !== q.night || !intIn(n.round, 0, DATA.rounds - 1) || !moneyOk(n.kitty) || !intIn(n.tilt, -1, 4) || !intIn(n.bribed, -1, 4) || !intIn(n.spilled, -1, 4) || !moneyOk(n.bill)) return false;
+        if (n.boss !== null && !(typeof n.boss === "string" && BOSSES[n.boss])) return false;
+        if (!finiteN(s.angle)) return false;
+      }
+      return true;
+    } catch (e) { return false; }
+  }
+  function loadSave() {
+    let sv = null;
+    try { const raw = localStorage.getItem(STORAGE_PREFIX + SAVE_KEY); sv = raw ? JSON.parse(raw) : null; } catch (e) { sv = null; }
+    if (!sv) return null;
+    if (!validSave(sv)) { try { localStorage.removeItem(STORAGE_PREFIX + SAVE_KEY); } catch (e) { /* ignore */ } return null; }
+    return sv;
+  }
 
   // ---------------------------------------------------------------- sound (optional ticks)
   let sound = true;
@@ -112,13 +243,18 @@ import { V } from "./view.js";
   function newPlayers() {
     return PLAYERS.map((p, i) => ({ wallet: i === 0 ? DATA.startCash : 0, out: false, chair: i, trick: null, respins: 0, respinMax: 0, boss: null }));
   }
-  function freshRun() {
+  function freshRun(keepSave) {
     gen++;
+    closeProceed = null; wobTok++;
+    seedForNewRun();
+    if (!keepSave) clearSave();
     S = { night: 1, phase: "door", shelf: [], paid: {}, bag: [null, null, null, null], bagPaid: [0, 0, 0, 0], offers: [], rerolls: 0,
       nightsDone: 0, closingCash: 0, bossOrder: shuffle(["morrow", "widow", "grimsby"]), bosses: {}, forceBoss: null, flip: null, star: false, spun: false };
     pl = newPlayers();
+    chairs = [0, 1, 2, 3, 4].map((i) => ({ occ: i, closed: false, magnets: 0 })); // a fresh run has fresh chairs, so Night 1 door and shop saves are valid
     N = null;
     V.clearCoins();
+    V.setSpinning(false); setBottle(bottleAngle, 0); // no spin state or motion ghosts left from an abandoned run
   }
 
   // ---------------------------------------------------------------- table geometry (same angles as v2)
@@ -368,6 +504,7 @@ import { V } from "./view.js";
       }
       case "snd": return { title: sound ? "Sound on" : "Sound off", lines: [] };
       case "how": return { title: "How to play", lines: [] };
+      case "gear": return { title: "Settings", lines: [] };
       case "door": return { title: "Pay the $" + fmt(D.coverFor(S.night)) + " cover", meta: "Enter", lines: [pl[0].wallet >= D.coverFor(S.night) ? "The door opens" : "You can't afford it"] };
       case "bell": return { title: "Reroll", meta: "R", lines: ["$" + fmt(rerollCost()) + ": swap all four offers"] };
       case "leave": return { title: "Back to the table", meta: "L", lines: [] };
@@ -415,6 +552,7 @@ import { V } from "./view.js";
     let m;
     if (id === "snd") { sound = !sound; updateHud(); if (hot.shown === "snd") showTipAgain("snd"); return; }
     if (id === "how") { openHowto(); return; }
+    if (id === "gear") { openSettings(); return; }
     if (performance.now() < lockUntil && /^(door|off|smat|strk|bell|leave)/.test(id)) return;
     if (id === "bottle" || id === "slate") { onSpin(); return; }
     if ((m = /^mat(\d)$/.exec(id))) { onSlot(+m[1]); return; }
@@ -475,7 +613,7 @@ import { V } from "./view.js";
   const labelOf = (t) => (t ? [t.title, t.meta, ...(t.lines || []).map((l) => (typeof l === "string" ? l : l.text))].filter(Boolean).join(". ") : "");
   function refreshLabels() {
     refreshSceneLabels();
-    for (const id of ["plaque", "board", "snd", "how"]) { const t = S && tip(id); if (t) $(id).setAttribute("aria-label", labelOf(t)); }
+    for (const id of ["plaque", "board", "gear", "snd", "how"]) { const t = S && tip(id); if (t) $(id).setAttribute("aria-label", labelOf(t)); }
   }
   function say(t) { $("sr").textContent = t; } // visually hidden live region for screen readers (results are shown in the scene)
 
@@ -565,11 +703,13 @@ import { V } from "./view.js";
     if (id === "showdoor" && rivalsLeft() === 0) { // nobody left to spin for: straight to closing
       S.phase = "wait";
       refreshAll();
+      commitFlag("pendingClose"); // the item is spent and the night is over
       later(closing, 1200);
       return;
     }
     refreshAll();
     if (swapped) V.slide(swapped[0], swapped[1]);
+    if (S.phase === "turn") saveStable(); // the item is spent and its effect applied: a stable moment
   }
   // Wobbly Leg: the table tips again before every respin. Iron Filings aims it at the most magnets.
   function pickTilt() {
@@ -594,15 +734,17 @@ import { V } from "./view.js";
     if (i < 0 || S.phase !== "landedMe") return;
     S.bag[i] = null;
     S.phase = "wait";
+    commitFlag("pendingMore");
     say("One More Spin: you spin again. The bill is still $" + fmt(N.bill) + ".");
     pop("Again", -1, "word");
     refreshAll();
-    later(() => {
-      setLit(-1);
-      const t = rerollTilt();
-      if (t) { say("One More Spin: you spin again." + t); refreshAll(); }
-      later(startSpin, t ? 750 : 150);
-    }, 450);
+    later(moreContinue, 450);
+  }
+  function moreContinue() {
+    setLit(-1);
+    const t = rerollTilt();
+    if (t) { say("One More Spin: you spin again." + t); refreshAll(); }
+    later(startSpin, t ? 750 : 150);
   }
   function usePenny() {
     const i = S.bag.indexOf("penny");
@@ -632,7 +774,8 @@ import { V } from "./view.js";
     N.targeting = -1;
     startSpin();
   }
-  function startSpin() {
+  function startSpin(pending) {
+    const kind = S.phase === "turn" ? "spin" : "respin";
     wobTok++; // a landing wobble in progress must not fight the new spin
     S.phase = "spinning";
     S.spun = true;
@@ -642,16 +785,17 @@ import { V } from "./view.js";
     V.setSpinning(true);
     hideTip();
     const to = weights(), off = offsetFor(to), L = layoutOf(to, off);
-    let theta = rand() * 360; // the one and only roll: uniform angle
-    if (dev.force >= 0) {
+    let theta = pending ? pending.theta : rand() * 360; // the one and only roll: uniform angle (or the committed one after a reload)
+    if (dev.force >= 0 && !pending) {
       const it = L.find((i) => i.c === dev.force);
       if (it) theta = norm(it.a0 + (it.a1 - it.a0) * (0.25 + rand() * 0.5));
       dev.force = -1;
     }
+    if (!pending) commitSpin(theta, kind); // commit point: from here on a reload replays this exact landing
     const a0 = norm(bottleAngle);
-    const turns = E.reduce ? 1 : 3 + Math.floor(rand() * 3);
+    const turns = E.reduce ? 1 : 3 + Math.floor(Math.random() * 3); // cosmetic: not part of the saved stream
     const delta = norm(theta - a0) + 360 * turns;
-    let dur = E.reduce ? 900 : 2500 + rand() * 1500;
+    let dur = E.reduce ? 900 : 2500 + Math.random() * 1500;
     if (dev.fast) dur = 350;
     const t0 = performance.now();
     let done = false, pushed = false;
@@ -741,6 +885,7 @@ import { V } from "./view.js";
       S.phase = "landedMe";
       say("The bottle stops on YOU. The bill is $" + fmt(dueFor(0)) + (bossActive("widow") ? " (Double Tab)" : "") + "." + closeNote);
       refreshAll();
+      saveStable(); // commit point: the landing is resolved and the choice is pending
       // no reaction item: you pay automatically; with one, it glows and you choose (click it, or the plaque / P to pay)
       if (!holdsReaction()) later(() => { if (S.phase === "landedMe" && !holdsReaction()) settle(0); }, 900);
     } else {
@@ -798,7 +943,8 @@ import { V } from "./view.js";
     setLit(-1);
     retarget(true);
     refreshAll();
-    if (p === 0 && q.out) { later(() => endRun("bust"), delay); return; }
+    if (p === 0 && q.out) { clearSave(); later(() => endRun("bust"), delay); return; } // your own bust ends the run now
+    commitFlag("pendingNext"); // commit point: the payment is final, so a reload cannot undo it
     later(nextRound, delay);
   }
 
@@ -814,6 +960,7 @@ import { V } from "./view.js";
     say(t);
     retarget(true);
     refreshAll();
+    saveStable(); // commit point: start of a turn, before the spin
   }
   function nextRound() {
     N.round++;
@@ -839,16 +986,19 @@ import { V } from "./view.js";
       V.setDoorEnabled(false);
       say("The door stays shut: you can't pay the $" + fmt(cover) + " cover.");
       later(() => V.rattleDoor(), 500);
+      clearSave(); // turned away at the door: the run is over
       later(() => endRun("door"), 1700);
       return;
     }
     say("Night " + n + ". The cover is $" + fmt(cover) + ". Click the door to pay.");
     refreshLabels();
+    saveStable(); // commit point: the door is shown
   }
   function payCover() {
     if (S.phase !== "door" || performance.now() < lockUntil) return;
     const cover = D.coverFor(S.night);
     if (pl[0].wallet < cover) return;
+    saveHold = false; // the first real action after a Delete save
     S.phase = "paying";
     V.setDoorEnabled(false);
     pl[0].wallet -= cover;
@@ -856,7 +1006,8 @@ import { V } from "./view.js";
     V.coinsFromPlaqueTo(V.doorPoint(), Math.min(9, 5 + Math.floor(cover / 40)), "door");
     blip(1100, 0.07, 0.03, "triangle");
     say("You pay the $" + fmt(cover) + " cover and the door swings open.");
-    V.openDoor().then(() => later(() => showShop(true), 150));
+    const g = gen;
+    V.openDoor().then(() => { if (g === gen) later(() => showShop(true), 150); }); // a Delete save during the door opening must not continue the old run
   }
 
   // ---------------------------------------------------------------- shop
@@ -877,12 +1028,12 @@ import { V } from "./view.js";
     }
     return offers;
   }
-  function showShop(fresh) {
+  function showShop(fresh, instant) {
     S.phase = "shop";
     lockUntil = performance.now() + 350;
     if (fresh) { S.offers = rollOffers(); S.rerolls = 0; S.flip = null; }
     renderShop();
-    V.setRoom("shop").then(() => { refreshLabels(); });
+    V.setRoom("shop", instant).then(() => { refreshLabels(); });
   }
   const rerollCost = () => (DATA.reroll.base + DATA.reroll.step * S.rerolls) * D.tier(S.night);
   function offerBlock(o) {
@@ -967,6 +1118,7 @@ import { V } from "./view.js";
     refreshLabels();
     E.dirty = true;
     refreshTip();
+    if (S.phase === "shop") saveStable(); // commit point: entering the shop, a purchase, a sale, a reroll
   }
 
   // ---------------------------------------------------------------- nights
@@ -1028,6 +1180,7 @@ import { V } from "./view.js";
     S.nightsDone = night;
     S.closingCash = pl[0].wallet; // this run's score: cash at its last closing
     recordBest(night, pl[0].wallet);
+    commitDoorNext(night);
     say("Closing time. The kitty holds $" + fmt(kitty) + "; each share is $" + fmt(share) + (tip ? " and you take two" : "") + (house ? " (the odd $" + fmt(house) + " stays with the house)." : "."));
     lockUntil = performance.now() + 700;
     setLit(-1);
@@ -1070,6 +1223,7 @@ import { V } from "./view.js";
     const nights = S.nightsDone;
     const cash = S.closingCash;
     const shown = nights > 0 ? recordBest(nights, cash) : loadBest();
+    clearSave();
     N = null;
     V.setDoorEnabled(false);
     $("endN").textContent = String(nights);
@@ -1081,12 +1235,13 @@ import { V } from "./view.js";
     say("Run over. You survived " + nights + " night" + (nights === 1 ? "" : "s") + " with $" + fmt(cash) + ".");
     E.tipOn = false; hideTip();
     updateHud();
-    setTimeout(() => $("again").focus({ preventScroll: true }), 30);
+    setTimeout(() => { if (S && S.phase === "over") $("again").focus({ preventScroll: true }); }, 30);
   }
   function newRun() {
     if (performance.now() < lockUntil) return;
     setEnd(false);
     freshRun();
+    saveHold = true;
     boardKey = "";
     if (E.kbd) E.arrive = true; // a door bust leaves the camera at the door: still move keyboard focus to the door
     showDoor();
@@ -1105,7 +1260,7 @@ import { V } from "./view.js";
   }
   function focusOrder() {
     const scene = [...document.querySelectorAll("#layers .focus")].filter((b) => !b.hidden);
-    return scene.concat(["plaque", "board", "snd", "how"].map($).filter((b) => b && !b.hidden && !b.disabled));
+    return scene.concat(["plaque", "board", "gear", "snd", "how"].map($).filter((b) => b && !b.hidden && !b.disabled));
   }
   function cycleFocus(dir) {
     const list = focusOrder();
@@ -1116,7 +1271,7 @@ import { V } from "./view.js";
   }
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || !S) return;
-    if ($("howto").open) return;
+    if ($("howto").open || $("settings").open) return;
     if (E.move) { if (e.key !== "Tab") e.preventDefault(); return; } // the camera is turning: no actions
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       if (S.phase === "over") return;
@@ -1153,7 +1308,12 @@ import { V } from "./view.js";
       if (S.phase === "landedMe" && d <= DATA.bagSize) onSlot(d - 1);
       return;
     }
-    if (e.key === " " && S.phase === "turn" && N && !$("howto").open) { e.preventDefault(); onSpin(); return; }
+    if (e.key === " " && S.phase === "turn" && N) {
+      // Space spins from nowhere, the bottle's own stop or a scene stop that is not clickable; on any other control it only presses that control
+      const hid = e.target && e.target.dataset ? e.target.dataset.hot : "";
+      if (onControl && hid !== "bottle" && hid !== "slate" && !(hid && !clickable(hid))) return; // a scene stop that is not clickable right now lets Space spin
+      e.preventDefault(); onSpin(); return;
+    }
     if (e.key === " " && S.phase === "shop" && !onControl) { e.preventDefault(); return; } // only Enter or L leave the shop
     if ((e.key === " " || e.key === "Enter") && !onControl) {
       if (S.phase === "landedMe" && holdsReaction()) { e.preventDefault(); return; } // must choose Pay or a reaction item on purpose
@@ -1161,14 +1321,64 @@ import { V } from "./view.js";
       primaryAction();
     }
   });
+  // leaving the page writes the last committed snapshot, never a fresh read of live (maybe half-applied) state
+  // safety net: an uncaught error right after a resume means the save is bad; drop it so the next load is fresh
+  const dropBadResume = () => { if (resumedAt && performance.now() - resumedAt < 5000) { resumedAt = 0; clearSave(); } };
+  window.addEventListener("error", dropBadResume);
+  window.addEventListener("unhandledrejection", dropBadResume);
+  window.addEventListener("pagehide", writeSnap);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") writeSnap(); });
   window.addEventListener("pointerdown", (e) => { if (e.target === E.renderer.domElement && S && S.phase === "shop" && S.flip) { /* handled in hot.handlers.pointer */ } });
+
+  // ---------------------------------------------------------------- resume from a save
+  function resume(sv) {
+    const s = sv.state;
+    gen++;
+    seedRng(s.rng); rngSeeded = true;
+    V.clearCoins();
+    const q = s.S;
+    S = { night: q.night, phase: q.phase, shelf: q.shelf.slice(), paid: Object.assign({}, q.paid), bag: q.bag.slice(), bagPaid: q.bagPaid.slice(),
+      offers: q.offers.map((o) => ({ id: o.id, sold: !!o.sold })), rerolls: q.rerolls, nightsDone: q.nightsDone, closingCash: q.closingCash,
+      bossOrder: q.bossOrder.slice(), bosses: Object.assign({}, q.bosses), forceBoss: null, flip: null, star: !!q.star, spun: !!q.spun, starNew: false };
+    pl = s.pl.map((p) => ({ wallet: p.wallet, out: !!p.out, chair: p.chair, trick: p.trick, respins: p.respins, respinMax: p.respinMax, boss: p.boss }));
+    chairs = s.chairs.map((c) => ({ occ: c.occ, closed: !!c.closed, magnets: c.magnets }));
+    resumedAt = performance.now();
+    N = null;
+    boardKey = "";
+    const phase = q.phase;
+    if (phase === "door") { showDoor(); booted = true; return; }
+    if (phase === "shop") { V.setDoorEnabled(false); showShop(false, true); booted = true; return; }
+    const n = s.N;
+    N = { n: n.n, data: D.night(n.n), boss: n.boss || null, round: n.round, kitty: n.kitty, tilt: n.tilt, bribed: n.bribed, spilled: n.spilled, used: !!n.used,
+      targeting: -1, lit: -1, close: -1, bill: n.bill };
+    V.setDoorEnabled(false);
+    V.resetSeats();
+    S.phase = (s.pendingSpin || s.pendingMore || s.pendingNext || s.pendingClose) ? "wait" : phase;
+    lastSnap = sv; // a hide right after the load rewrites this committed snapshot, not a new one
+    setBottle(s.angle || 0, 0);
+    retarget(false);
+    setLit(phase === "landedMe" ? pl[0].chair : -1);
+    refreshAll();
+    V.setRoom("table", true);
+    refreshAll();
+    V.settleSeats(); // busted standees come back already gone, no replay of the tip-back
+    setLit(phase === "landedMe" ? pl[0].chair : -1);
+    booted = true;
+    lockUntil = performance.now() + 350;
+    if (s.pendingSpin) { later(() => startSpin({ theta: norm(s.pendingSpin.theta) }), 350); return; }
+    if (s.pendingMore) { later(moreContinue, 450); return; }
+    if (s.pendingNext) { later(nextRound, 700); return; }
+    if (s.pendingClose) { later(closing, 700); return; }
+    if (phase === "landedMe" && !holdsReaction()) later(() => { if (S.phase === "landedMe" && !holdsReaction()) settle(0); }, 900);
+  }
 
   // ---------------------------------------------------------------- how to play, corner icons, end card
   // the end card is modal: everything behind it is inert so Tab cannot reach invisible controls
   function setEnd(on) {
     $("end").hidden = !on;
     for (const id of ["layers", "plaque", "board"]) $(id).inert = on;
-    document.querySelector(".corner").inert = on;
+    $("snd").inert = on; $("how").inert = on; // the gear stays usable on the end screen
+    $("stage").classList.toggle("ended", on);
     E.dirty = true;
   }
   function openHowto() {
@@ -1191,12 +1401,73 @@ import { V } from "./view.js";
   });
   $("again").addEventListener("click", newRun);
 
+  // ---------------------------------------------------------------- settings panel (one control: Delete save)
+  let confirmAt = 0;
+  function setView(name) {
+    $("setMain").hidden = name !== "main";
+    $("setConfirm").hidden = name !== "confirm";
+  }
+  function openSettings() {
+    const d = $("settings");
+    if (d.open || E.move) return;
+    setView("main");
+    hideTip();
+    E.tipOn = false;
+    d.showModal();
+    $("gear").setAttribute("aria-expanded", "true");
+    $("delSave").focus({ preventScroll: true });
+  }
+  $("settings").addEventListener("close", () => {
+    $("gear").setAttribute("aria-expanded", "false");
+    E.tipOn = !!S && S.phase !== "over" && S.phase !== "spinning";
+    $("gear").focus({ preventScroll: true });
+  });
+  $("settings").addEventListener("cancel", (e) => { // Esc: first step back from the confirm, then close
+    if (!$("setConfirm").hidden) { e.preventDefault(); setView("main"); $("delSave").focus({ preventScroll: true }); }
+  });
+  $("settings").addEventListener("click", (e) => { // a click outside the panel closes it
+    if (e.target !== $("settings")) return;
+    const r = $("settings").getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) $("settings").close();
+  });
+  $("settings").addEventListener("keydown", (e) => { if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault(); });
+  $("delSave").addEventListener("click", () => {
+    setView("confirm");
+    confirmAt = performance.now();
+    $("delNo").focus({ preventScroll: true });
+  });
+  $("delNo").addEventListener("click", () => { setView("main"); $("delSave").focus({ preventScroll: true }); });
+  $("delYes").addEventListener("click", () => {
+    if (performance.now() - confirmAt < 500) return; // a held key or a double click must not confirm
+    deleteSave();
+  });
+  function deleteSave() {
+    const d = $("settings");
+    if (!canSave()) { d.close(); return; } // ?capture: nothing is touched
+    try {
+      const keys = [];
+      for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf(STORAGE_PREFIX) === 0) keys.push(k); }
+      keys.forEach((k) => localStorage.removeItem(k));
+    } catch (err) { /* storage blocked */ }
+    lastSnap = null;
+    saveHold = true;
+    d.close();
+    setEnd(false);
+    freshRun();
+    boardKey = "";
+    showDoor();
+    $("how").classList.add("hint");
+    pop("Deleted", -1, "word");
+  }
+
   // the two corner icons and the HUD tooltips are DOM hotspots
   function hudHot(id, el, order) { addHot({ id, el, room: null, order, active: () => true }); }
 
   // ---------------------------------------------------------------- dev helper (?dev)
   function jump(night, round, boss) {
     gen++;
+    saveHold = false;
+    clearSave();
     setEnd(false);
     if (S.phase === "over" || S.phase === "howto") { const keep = S.nightsDone; freshRun(); S.nightsDone = keep; }
     S.night = night; S.forceBoss = boss || null;
@@ -1221,7 +1492,7 @@ import { V } from "./view.js";
       h("button", { type: "button", onclick: () => { dev.fast = !dev.fast; } }, "fast"),
       ...[0, 1, 2, 3, 4].map((c) => h("button", { type: "button", onclick: () => { dev.force = c; } }, "->" + c)));
     $("app").before(box);
-    window.__sb = { get S() { return S; }, get N() { return N; }, get pl() { return pl; }, get chairs() { return chairs; }, jump, give, weights, dev, showDoor, showShop, closing, get layout() { return curLayout; }, get angle() { return bottleAngle; }, norm, findWedge, layoutOf, E, V, hot, startSpin, settle, buy, applyItem, onSlot, refreshAll };
+    window.__sb = { get S() { return S; }, get N() { return N; }, get pl() { return pl; }, get chairs() { return chairs; }, jump, give, weights, dev, showDoor, showShop, closing, rng: () => rngState, loadSave, validSave, saveStable, get lastSnap() { return lastSnap; }, get layout() { return curLayout; }, get angle() { return bottleAngle; }, norm, findWedge, layoutOf, E, V, hot, startSpin, settle, buy, applyItem, onSlot, refreshAll };
   }
 
   // ---------------------------------------------------------------- thumbnail scene
@@ -1230,7 +1501,7 @@ import { V } from "./view.js";
   // iron-grey tilt arrow aimed at him; the bottle has just landed on Hank (short of the bill, so his wedge shows the
   // red mark); coins are frozen mid-flight to the kitty jar. HUD only: no tooltip, no card.
   async function captureScene() {
-    rand = mulberry32(7);
+    capturing = true; rngFixed = true; seedRng(7);
     $("howto").open && $("howto").close();
     setEnd(false);
     freshRun();
@@ -1271,6 +1542,7 @@ import { V } from "./view.js";
     stage.style.width = Math.floor(w) + "px"; stage.style.height = Math.floor(hh) + "px";
     stage.style.setProperty("--u", String(w / 1280));
     $("pcnote").hidden = !(w < 1024 || hh < 576);
+    document.documentElement.style.setProperty("--ud", String(Math.max(0.85, Math.min(2, w / 1200)))); // scales the dialogs with the stage
   }
   new ResizeObserver(fit).observe($("app"));
   window.addEventListener("resize", fit);
@@ -1278,7 +1550,7 @@ import { V } from "./view.js";
 
   if (!initEngine($("stage"))) {
     $("nogl").hidden = false;
-    $("plaque").hidden = $("board").hidden = $("snd").hidden = $("how").hidden = true;
+    $("plaque").hidden = $("board").hidden = $("snd").hidden = $("how").hidden = $("gear").hidden = true;
     return;
   }
   { // shared gradient defs for the inline icons (tooltips, How to play)
@@ -1290,18 +1562,23 @@ import { V } from "./view.js";
   V.init();
   hudHot("plaque", $("plaque"), 20);
   hudHot("board", $("board"), 21);
+  hudHot("gear", $("gear"), 21.5);
   hudHot("snd", $("snd"), 22);
   hudHot("how", $("how"), 23);
   if (DEV) setupDev();
-  freshRun();
+  freshRun(true); // boot: the saved run (if any) is loaded below
   S.phase = "howto";
   setBottle(20, 0);
   updateHud();
   if (params.has("capture")) {
     if (params.get("capture") !== "auto") { showDoor(); }
   } else {
-    freshRun();
-    showDoor();
+    const sv = loadSave();
+    let resumed = false;
+    if (sv) {
+      try { resume(sv); resumed = true; } catch (err) { resumed = false; }
+    }
+    if (!resumed) { clearSave(); freshRun(); saveHold = true; showDoor(); } // a fresh run writes nothing until the cover is paid
     let seen = false;
     seen = load("seen") === 1;
     if (!seen) $("how").classList.add("hint"); // a gentle pulse on the ? until it is opened once
