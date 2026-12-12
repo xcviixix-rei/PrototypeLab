@@ -69,13 +69,16 @@
 
   function makeRng(seed) {
     let a = seed >>> 0;
-    return function () {
+    const f = function () {
       a = (a + 0x6d2b79f5) >>> 0;
       let t = a;
       t = Math.imul(t ^ (t >>> 15), t | 1);
       t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
+    f.get = () => a;          // the whole PRNG state is one 32-bit number (saved with the run)
+    f.set = (v) => { a = v >>> 0; };
+    return f;
   }
   const seedParam = params.get("seed");
   let rng = makeRng(seedParam != null && seedParam !== "" ? Number(seedParam) || 1 : Math.floor(Math.random() * 4294967296));
@@ -397,13 +400,14 @@
     phase: "title", ep: 0, rd: 0, win: 0, total: 0, cash: 0, owned: [], streak: 0,
     sweetMap: {}, chips: [], tStay: 0, tSwitch: 0, ctx: null, round: null,
     log: [], offer: [], passed: 0, busy: false, token: 0, fast: false, nextAt: 0,
-    gateAt: 0, gateMs: 250, best: null, epOk: false, champion: false,
+    gateAt: 0, gateMs: 250, save: null, snapStr: null, restoring: false, last: null, best: null, epOk: false, champion: false,
   };
   { let ph = S.phase; Object.defineProperty(S, "phase", { get() { return ph; }, set(v) { ph = v; stageEl.dataset.phase = v; }, enumerable: true }); stageEl.dataset.phase = ph; }
   const forces = { prize: null, sweet: "", tease: "", sign: "" };
   const CANCEL = { cancelled: true };
   let instant = false;
   let hintUsed = false; // the one-time hover hint belongs to round 1 of the first run
+  let hintTimer = 0;
 
   function wait(ms) {
     const tok = S.token;
@@ -418,6 +422,102 @@
     return null;
   }
   function saveBest(v) { try { localStorage.setItem(BEST_KEY, JSON.stringify(v)); } catch (e) { /* ignore */ } }
+
+  // ---------------------------------------------------------------- auto-save (lab pattern)
+  // One key, { v, savedAt, state }. Written only at stable points (never mid-animation) and never in
+  // ?dev, ?seed= or ?capture modes, so tests and thumbnails cannot touch a player's run. The prize door
+  // lives in storage only; the DOM is rebuilt from public state.
+  const SAVE_KEY = STORAGE_PREFIX + "save-v1";
+  const SAVE_V = 1;
+  const SAVE_ON = !DEV && !params.has("seed") && params.get("capture") === null;
+  const SAVE_PHASES = ["pick", "decide", "next", "ending", "shop"];
+  function writeSaveRaw(str) { try { localStorage.setItem(SAVE_KEY, str); } catch (e) { /* private mode or full quota */ } }
+  function clearSave() {
+    S.save = null; S.snapStr = null;
+    if (!SAVE_ON) return;
+    try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ }
+  }
+  // `over` carries values that are committed to storage before the live game applies them (the reveal outcome).
+  function persist(ph, over) {
+    if (!SAVE_ON || S.restoring) return;
+    try {
+      const st = {
+        phase: ph || S.phase, ep: S.ep, rd: S.rd, win: S.win, total: S.total, cash: S.cash, owned: S.owned.slice(),
+        streak: S.streak, sweetMap: S.sweetMap, chips: S.chips, tStay: S.tStay, tSwitch: S.tSwitch, log: S.log,
+        offer: S.offer, passed: S.passed, last: S.last, round: S.round, rng: rng.get(),
+      };
+      if (over) Object.assign(st, over);
+      S.snapStr = JSON.stringify({ v: SAVE_V, savedAt: Date.now(), state: st });
+      writeSaveRaw(S.snapStr);
+    } catch (e) { /* ignore */ }
+  }
+  function validSave(s) {
+    const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+    const int = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
+    const num = (x) => typeof x === "number" && isFinite(x) && x >= 0 && x < 1e9;
+    const isObj = (x) => x && typeof x === "object" && !Array.isArray(x);
+    const charmOk = (id) => typeof id === "string" && has(DATA.charms, id);
+    if (!isObj(s) || SAVE_PHASES.indexOf(s.phase) < 0) return false;
+    if (!int(s.ep, 1, 3) || !int(s.rd, 0, DATA.rounds) || !int(s.streak, 0, DATA.streakMult.length - 1) || !int(s.passed, 0, 3)) return false;
+    if (![s.win, s.total, s.cash].every(num) || !int(s.tStay, 0, DATA.rounds) || !int(s.tSwitch, 0, DATA.rounds) || !int(s.rng, 0, 4294967295)) return false;
+    if (!Array.isArray(s.owned) || s.owned.length > 6 || s.owned.some((id, i) => !charmOk(id) || s.owned.indexOf(id) !== i)) return false;
+    if (!Array.isArray(s.chips) || s.chips.length > DATA.rounds || s.chips.some((c) => !isObj(c) || (c.would !== "stay" && c.would !== "switch") || typeof c.won !== "boolean" || typeof c.tease !== "boolean")) return false;
+    if (s.tStay + s.tSwitch !== s.chips.length && s.phase !== "decide" && s.phase !== "pick") return false;
+    if (!isObj(s.sweetMap) || Object.keys(s.sweetMap).some((k) => !/^[2-8]$/.test(k) || (s.sweetMap[k] !== 1.5 && s.sweetMap[k] !== 4))) return false;
+    if (!Array.isArray(s.log) || s.log.length > 24 || s.log.some((l) => !isObj(l) || !int(l.ep, 1, 3) || !int(l.rd, 1, DATA.rounds) ||
+      !Array.isArray(l.signals) || l.signals.some((x) => typeof x !== "string" || x.length > 60) ||
+      (l.choice !== "stay" && l.choice !== "switch") || (l.result !== "won" && l.result !== "goat") || !num(l.amount))) return false;
+    const n = s.owned.indexOf("extradoor") >= 0 ? 4 : 3;
+    const r = s.round;
+    const needsRound = s.phase === "pick" || s.phase === "decide" || s.phase === "next";
+    if (needsRound) {
+      if (!isObj(r) || s.rd < 1 || !int(r.prize, 0, n - 1) || !int(r.star, -1, n - 1) || !Array.isArray(r.opened)) return false;
+      if (s.owned.indexOf("goldstar") < 0 && r.star !== -1) return false;
+      if (s.phase === "pick") {
+        if (r.pick !== -1 || r.opened.length) return false;
+      } else {
+        if (!int(r.pick, 0, n - 1) || !int(r.other, 0, n - 1) || r.other === r.pick) return false;
+        if (r.opened.length !== n - 2 || r.opened.some((x, i) => !int(x, 0, n - 1) || x === r.pick || x === r.prize || x === r.other || r.opened.indexOf(x) !== i)) return false;
+        if (r.sweet !== 1 && r.sweet !== 1.5 && r.sweet !== 4) return false;
+        if (typeof r.tease !== "boolean" || (r.sign !== null && r.sign !== "stay" && r.sign !== "switch")) return false;
+        if (r.peek !== null && ["prize", "goat-open", "goat-shut"].indexOf(r.peek) < 0) return false;
+      }
+    }
+    if (s.phase === "next") {
+      const L = s.last;
+      if (!isObj(L) || (L.choice !== "stay" && L.choice !== "switch") || typeof L.win !== "boolean" || !num(L.amount)) return false;
+      if (L.fin !== (L.choice === "stay" ? r.pick : r.other) || L.win !== (L.fin === r.prize)) return false;
+    }
+    if (s.phase === "shop") {
+      if (s.ep > 2 || !Array.isArray(s.offer) || s.offer.length > 3) return false;
+      const ids = s.offer.map((o) => o && o.id);
+      if (s.offer.some((o, i) => !isObj(o) || !charmOk(o.id) || typeof o.bought !== "boolean" || ids.indexOf(o.id) !== i)) return false;
+      if (s.offer.some((o) => o.bought !== (s.owned.indexOf(o.id) >= 0))) return false;
+    }
+    return true;
+  }
+  function loadSave() {
+    if (!SAVE_ON) return null;
+    let raw = null;
+    try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { return null; }
+    if (!raw) return null;
+    try {
+      const d = JSON.parse(raw);
+      if (d && d.v === SAVE_V && validSave(d.state)) return d.state;
+    } catch (e) { /* corrupt */ }
+    clearSave();   // wrong version or corrupt: discard
+    return null;
+  }
+  // The last stable snapshot is written again when the page is hidden or closed (never half-animated state).
+  function flushSave() { if (SAVE_ON && S.snapStr) writeSaveRaw(S.snapStr); }
+  window.addEventListener("pagehide", flushSave);
+  // The save was deleted in another tab: drop this tab's snapshot, so closing it cannot write the old run back.
+  window.addEventListener("storage", (e) => {
+    if (!SAVE_ON || e.newValue !== null || (e.key !== null && e.key.indexOf(STORAGE_PREFIX) !== 0)) return;
+    if (e.key === SAVE_KEY || e.key === null) S.snapStr = null;
+    if (S.phase === "title" && (S.save || S.best)) showTitle();   // no stale Continue or best result
+  });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushSave(); });
   function neutralFocus() {
     if (card || !$("pcnote").hidden) return;
     if (document.activeElement && document.activeElement !== document.body && document.activeElement !== stageEl) document.activeElement.blur();
@@ -601,7 +701,7 @@
     }
     $("podCharms").querySelectorAll(".pcharm").forEach((e) => out.push(e));
     if (!shop) { out.push(hostEl); const dot = audEl.querySelector(".is-dot"); if (dot) out.push(dot); out.push(tallyEl); }
-    out.push($("roundSign"), $("display"), $("marquee"), $("best"), $("btn-go"), $("btn-again"), $("btn-log"), $("btn-sound"), $("btn-help"));
+    out.push($("roundSign"), $("display"), $("marquee"), $("best"), $("btn-go"), $("btn-again"), $("btn-log"), $("btn-settings"), $("btn-help"));
     return out.filter((e) => e && e.isConnected && !e.hidden);
   }
   function stepTip(dir) {
@@ -624,10 +724,12 @@
     c.tabIndex = -1;
     opts.build(c);
     back.appendChild(c);
-    if (opts.dismissable) back.addEventListener("click", (e) => { if (e.target === back) closeCard(true); });
+    // The 500 ms guard stops a double click on an icon from opening and closing its panel.
+    back.addEventListener("mousedown", (e) => { if (e.target === back) e.preventDefault(); });   // keep focus in the panel
+    if (opts.dismissable) back.addEventListener("click", (e) => { if (e.target === back && card && performance.now() - card.t >= 500) closeCard(true); });
     overlayEl.appendChild(back);
     worldEl.inert = true;
-    card = { dismissable: !!opts.dismissable, ret: document.activeElement, t: performance.now() };
+    card = { dismissable: !!opts.dismissable, esc: opts.esc, ret: opts.ret || document.activeElement, t: performance.now() };
     const prim = c.querySelector("[data-primary]") || c;
     prim.focus({ preventScroll: true });
     c.scrollTop = 0;
@@ -748,11 +850,13 @@
   reg($("roundSign"), signTip);
   reg($("display"), displayTip);
   reg($("marquee"), () => ["Goat or Glory!", "A made-up Saturday-night game show. You are tonight's contestant."]);
-  reg($("btn-go"), () => ["Continue", "Click, or press Enter or Space."]);
-  reg($("btn-again"), () => ["Play again", "Start a new run. Press Enter."]);
+  reg($("btn-go"), () => S.phase === "title"
+    ? (S.save ? ["Continue", "Resume your saved run: episode " + S.save.ep + " of 3, round " + S.save.rd + " of " + DATA.rounds + ". Click, or press Enter or Space."] : ["Start", "Start the show. Click, or press Enter or Space."])
+    : ["Continue", "Click, or press Enter or Space."]);
+  reg($("btn-again"), () => S.phase === "title" ? ["New run", "Discard the saved run and start over."] : ["Play again", "Start a new run. Press Enter."]);
   reg($("btn-log"), () => ["Round log", "Every call you made this run."]);
   reg($("best"), () => ["Best run", S.best ? bestText(S.best) + "." : ""]);
-  reg($("btn-sound"), () => ["Sound", soundOn ? "On. Click to turn it off." : "Off. Click to turn it on."]);
+  reg($("btn-settings"), () => ["Settings", "Sound, and deleting your saved run."]);
   reg($("btn-help"), () => ["How to play", "Press H or ? at any time."]);
   reg($("btn-stay"), () => buttonTip("stay"));
   reg($("btn-switch"), () => buttonTip("switch"));
@@ -974,6 +1078,8 @@
     setEndUi(false);
     setGo(false);
     setFx("");
+    $("btn-go").setAttribute("aria-label", "Continue");
+    $("btn-again").setAttribute("aria-label", "Play again");
   }
   function renderAll() { renderSign(); renderDisplay(); renderTally(); renderCharms(); }
 
@@ -984,7 +1090,7 @@
     if (card) return;
     if (S.phase === "next") { afterRound(); return; }
     if (performance.now() - S.gateAt < S.gateMs) return;
-    if (S.phase === "title") startRun(1);
+    if (S.phase === "title") { if (S.save) continueRun(); else startRun(1); }
     else if (S.phase === "intro") skipIntro();
     else if (S.phase === "ending") afterEnding();
     else if (S.phase === "end") startRun(1);
@@ -1023,13 +1129,22 @@
     hideTip();
     S.ep = 0; S.ctx = null; S.round = null;
     S.best = loadBest();
+    S.save = loadSave();
     resetSet();
     renderAll();
     setDark(true);
     setFx("off");
     setGo(true);
+    if (S.save) {
+      // Continue (the lamp) plus a New run icon in place of Stay and Switch. No words.
+      $("btn-stay").hidden = true; $("btn-switch").hidden = true; $("btn-again").hidden = false;
+      $("btn-go").setAttribute("aria-label", "Continue the saved run");
+      $("btn-again").setAttribute("aria-label", "New run");
+    } else $("btn-go").setAttribute("aria-label", "Start the show");
     gate(250);
-    setCaption("Goat or Glory! Press Enter, Space or the lit play lamp to start the show. Press H for how to play.");
+    setCaption(S.save
+      ? "Saved run found: episode " + S.save.ep + ", round " + S.save.rd + ". Press Enter, Space or the lit play lamp to continue it, or use the New run button."
+      : "Goat or Glory! Press Enter, Space or the lit play lamp to start the show. Press H for how to play.");
     neutralFocus();
   }
   function helpIcon(name, cls) { return glyph(name, "help__ico" + (cls ? " " + cls : "")); }
@@ -1079,6 +1194,104 @@
       },
     });
   }
+  // ---------------------------------------------------------------- settings: sound and Delete save
+  let settingsConfirm = false;
+  function setSound(on) {
+    soundOn = on;
+    if (on) sfx.tick();
+  }
+  // Removes every key of this prototype (run save and best). Keys are collected first, then removed.
+  // Does nothing in dev, seed and capture modes (the same switch as the save itself).
+  function deleteAllSaves() {
+    if (!SAVE_ON) return;
+    S.token++;                       // cancels every pending wait and animation step
+    S.busy = false;
+    try {
+      const keys = [];
+      for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf(STORAGE_PREFIX) === 0) keys.push(k); }
+      keys.forEach((k) => { try { localStorage.removeItem(k); } catch (e) { /* keep removing the rest */ } });
+    } catch (e) { /* ignore */ }
+    S.snapStr = null; S.save = null; S.best = null;   // so no pagehide flush can bring the old snapshot back
+    S.rd = 0; S.win = 0; S.total = 0; S.cash = 0; S.owned = []; S.streak = 0; S.sweetMap = {}; S.chips = [];
+    S.tStay = 0; S.tSwitch = 0; S.log = []; S.offer = []; S.passed = 0; S.last = null; S.epOk = false; S.champion = false;
+    hintUsed = false;
+    clearTimeout(hintTimer);
+    $("hint").hidden = true;
+    closeCard();
+    hideTip();
+    hostEl.classList.remove("walking");
+    worldEl.querySelectorAll(".fly, .word").forEach((x) => x.remove());
+    shopEl.textContent = "";
+    dollyEl.classList.remove("pan-shop", "push");
+    showTitle();
+    gate(700);   // a double click on Delete must not start a new run
+  }
+  function showSettings() {
+    settingsConfirm = false;
+    openCard({
+      dismissable: true,
+      cls: "card--settings",
+      ret: $("btn-settings"),
+      esc() { if (settingsConfirm && card) { fillSettings(overlayEl.querySelector(".card"), false, true); return true; } return false; },
+      build(c) { fillSettings(c, false, false); },
+    });
+  }
+  function fillSettings(c, confirming, refocus) {
+    settingsConfirm = confirming;
+    c.textContent = "";
+    c.setAttribute("aria-label", confirming ? "Delete save?" : "Settings");
+    const head = el("div", "card__head");
+    const mark = el("span", "help__mark");
+    mark.appendChild(glyph("gear", "set__gear"));
+    head.appendChild(mark);
+    const x = cardButton("✕", () => closeCard(true), !confirming, "cbtn--x");
+    x.setAttribute("aria-label", "Close");
+    head.appendChild(x);
+    c.appendChild(head);
+    if (!confirming) {
+      const row = el("div", "set__row");
+      row.appendChild(el("span", "set__lbl", "Sound"));
+      const tog = el("button", "cbtn set__tog" + (soundOn ? " is-on" : ""), soundOn ? "On" : "Off");
+      tog.type = "button";
+      tog.setAttribute("aria-label", "Sound");
+      tog.setAttribute("aria-pressed", String(soundOn));
+      tog.addEventListener("click", () => {
+        setSound(!soundOn);
+        tog.textContent = soundOn ? "On" : "Off";
+        tog.classList.toggle("is-on", soundOn);
+        tog.setAttribute("aria-pressed", String(soundOn));
+      });
+      row.appendChild(tog);
+      c.appendChild(row);
+      const del = el("button", "cbtn cbtn--danger set__del", "Delete save");
+      del.type = "button";
+      if (!SAVE_ON) {
+        del.setAttribute("aria-disabled", "true");
+        del.setAttribute("aria-label", "Delete save (off in test mode)");
+        del.title = "Off in test mode (?dev, ?seed or ?capture): nothing is saved.";
+        c.appendChild(del);
+        c.appendChild(el("p", "set__note", "Saving is off in test mode, so there is nothing to delete."));
+      } else {
+        del.addEventListener("click", () => fillSettings(c, true, true));
+        c.appendChild(del);
+      }
+      if (refocus) del.focus({ preventScroll: true });
+    } else {
+      const askedAt = card.t = performance.now();   // restart the 250 ms guard; Delete itself waits 700 ms (below)
+      const q = el("h2", "card__title", "Delete save?"); q.id = "del-q";
+      const note = el("p", "set__note", "This removes your saved run and your best score. It cannot be undone."); note.id = "del-note";
+      c.append(q, note);
+      const row = el("div", "card__btns");
+      const cancel = cardButton("Cancel", () => fillSettings(c, false, true), true);
+      // A double click on Delete save must not confirm: Delete sits elsewhere (style.css) and ignores the first 700 ms.
+      const yes = cardButton("Delete", () => { if (performance.now() - askedAt >= 700) deleteAllSaves(); }, false, "cbtn--danger");
+      // Focus jumps to Cancel, so both buttons carry the question for screen readers.
+      [cancel, yes].forEach((b) => b.setAttribute("aria-describedby", "del-q del-note"));
+      row.append(cancel, yes);
+      c.appendChild(row);
+      cancel.focus({ preventScroll: true });   // Enter can never delete by accident
+    }
+  }
   function showLog() {
     openCard({
       dismissable: true,
@@ -1103,6 +1316,7 @@
   }
 
   function startRun(ep) {
+    clearSave();
     S.token++;
     S.busy = false;
     S.ep = ep; S.rd = 0; S.win = 0; S.total = 0; S.cash = 0; S.owned = [];
@@ -1169,13 +1383,13 @@
     S.sweetMap = makeSchedule(rng, e.sweets);
     nextRound();
   }
-  function nextRound() {
-    S.rd++;
+  function nextRound(resume) {
+    if (!resume) S.rd++;
     S.token++;
     S.busy = false;
     hideTip();
     newEpisodeCtx();
-    S.round = newRound(S.ctx, rng, { prize: forces.prize });
+    if (!resume) S.round = newRound(S.ctx, rng, { prize: forces.prize });
     const rdn = S.round;
     shopEl.textContent = "";
     dollyEl.classList.remove("pan-shop");
@@ -1193,10 +1407,12 @@
     setPickable(true);
     setCaption("Pick a door.");
     const hint = $("hint");
-    hint.hidden = !(S.rd === 1 && !hintUsed && S.passed === 0 && S.ep === 1);
-    if (!hint.hidden) setTimeout(() => { hint.hidden = true; hintUsed = true; }, 10000);
+    hint.hidden = resume || !(S.rd === 1 && !hintUsed && S.passed === 0 && S.ep === 1);
+    clearTimeout(hintTimer);
+    if (!hint.hidden) hintTimer = setTimeout(() => { hint.hidden = true; hintUsed = true; }, 10000);
     neutralFocus();
     if (DEV) devRefresh();
+    persist();
   }
 
   async function pickDoor(i) {
@@ -1212,6 +1428,7 @@
     if (forces.sweet === "none") sweet = 1;
     else if (forces.sweet) sweet = Number(forces.sweet);
     resolvePick(ctx, rd, i, rng, { sweet, tease: forces.tease, sign: forces.sign });
+    persist("decide");   // resolved state: a reload resumes at the decision with the same doors open
     try {
       doorEls[i].classList.add("is-pick");
       addOverlay(i, "d-mark sig", "");
@@ -1276,6 +1493,7 @@
     // Do not focus or highlight either button: the choice must not be nudged.
     neutralFocus();
     refreshTip();
+    persist();
   }
 
   function pushIn(doorIdx) {
@@ -1312,6 +1530,19 @@
     const ctx = S.ctx, rd = S.round;
     const res = payout(ctx, rd, choice, S.streak);
     const otherDoor = choice === "stay" ? rd.other : rd.pick;
+    // The press is the commit point: the whole outcome goes into the snapshot now, as phase "next".
+    // The live game applies the same values later, when the reveal reaches the result, so the display
+    // and tally never show it early. A reload after this line resumes at the result.
+    const would = rd.pick === rd.prize ? "stay" : "switch";
+    const chip = { would, won: res.win, tease: ctx.host === "celeste" && rd.tease };
+    const last = { choice, fin: res.fin, win: res.win, amount: res.amount };
+    persist("next", {
+      win: S.win + res.amount, total: S.total + res.amount, cash: S.cash + res.amount,
+      streak: nextStreak(ctx, choice, res.win, S.streak),
+      chips: S.chips.concat([chip]),
+      tStay: S.tStay + (would === "stay" ? 1 : 0), tSwitch: S.tSwitch + (would === "switch" ? 1 : 0),
+      log: S.log.concat([makeLog(rd, choice, res, S.streak)]), last,
+    });
     try {
       if (choice === "switch") {
         doorEls[rd.pick].classList.remove("is-pick");
@@ -1337,9 +1568,8 @@
       if (res.win) sfx.ding(); else sfx.bleat();
       const gain = res.amount;
       S.win += gain; S.total += gain; S.cash += gain;
-      const would = rd.pick === rd.prize ? "stay" : "switch";
       if (would === "stay") S.tStay++; else S.tSwitch++;
-      S.chips.push({ would, won: res.win, tease: ctx.host === "celeste" && rd.tease });
+      S.chips.push(chip);
       const prevStreak = S.streak;
       S.streak = nextStreak(ctx, choice, res.win, S.streak);
       logRound(rd, choice, res, prevStreak);
@@ -1347,6 +1577,7 @@
       renderCharms();
       setCaption((res.win ? "You win " + money(res.amount) + ". " : "A goat. ") + (would === "stay" ? "Stay would have won." : "Switch would have won."));
       S.phase = "next";
+      S.last = last;
       S.busy = false;
       S.nextAt = performance.now();
       neutralFocus();
@@ -1355,6 +1586,7 @@
         let node = (res.win ? "+" : "+") + money(gain);
         if (!res.win) { node = el("span", "", "+" + money(gain)); node.appendChild(coinArt()); }
         await fly(node, fromEl, res.win);
+        if (tok !== S.token) throw CANCEL;   // the player moved on (or deleted the save) during the flight
       }
       renderDisplay();
       refreshTip();
@@ -1364,7 +1596,8 @@
     } catch (e) { if (e !== CANCEL) throw e; }
     if (tok === S.token) S.busy = false;
   }
-  function logRound(rd, choice, res, streakBefore) {
+  function logRound(rd, choice, res, streakBefore) { S.log.push(makeLog(rd, choice, res, streakBefore)); }
+  function makeLog(rd, choice, res, streakBefore) {
     const sig = [];
     if (S.ctx.host === "celeste") sig.push(rd.tease ? "tease" : "no tease");
     if (rd.sweet > 1) sig.push("sweetener " + mult(rd.sweet));
@@ -1373,7 +1606,7 @@
     if (S.ctx.star) sig.push("star " + (rd.star === rd.pick ? "on your door" : rd.star === rd.other ? "on other door" : "opened"));
     if (S.ctx.hot && streakBefore > 0) sig.push("streak " + mult(DATA.streakMult[streakBefore]));
     if (S.ctx.n === 4) sig.push("4 doors");
-    S.log.push({ ep: S.ep, rd: S.rd, signals: sig, choice, result: res.win ? "won" : "goat", amount: res.amount });
+    return { ep: S.ep, rd: S.rd, signals: sig, choice, result: res.win ? "won" : "goat", amount: res.amount };
   }
 
   function afterRound() {
@@ -1384,7 +1617,7 @@
 
   // Episode ending: the doors close and the display holds the result. Passed: green digits, chasing bulbs,
   // "Renewed!". Missed: red digits, the bulbs go out one by one, "Cancelled". Then the play lamp.
-  async function showEnding() {
+  async function showEnding(resume) {
     S.phase = "ending";
     S.token++;
     const tok = S.token;
@@ -1407,10 +1640,14 @@
     dollyEl.classList.remove("push");
     renderHost(false);
     setFx(ok ? "chase" : "out");
-    if (ok) sfx.ding(); else sfx.bleat();
-    wordFloat(ok ? "Renewed!" : "Cancelled", 640, 270, ok ? "word--ok" : "word--miss");
+    if (!resume) {
+      if (ok) sfx.ding(); else sfx.bleat();
+      wordFloat(ok ? "Renewed!" : "Cancelled", 640, 270, ok ? "word--ok" : "word--miss");
+    }
     setCaption((ok ? "Renewed! " : "Cancelled. ") + "You won " + money(S.win) + " of the " + money(e.target) + " target. Switch would have won " + S.tSwitch + " of " + DATA.rounds + ", Stay " + S.tStay + ". Press Enter to continue.");
     neutralFocus();
+    persist();
+    if (resume) { setGo(true); return; }
     try {
       await wait(1700);
       if (tok === S.token) setGo(true);
@@ -1426,7 +1663,7 @@
 
   // ---------------------------------------------------------------- shop: the backstage prop table
   let offerEls = [], posterEl = null, exitEl = null;
-  function showShop() {
+  function showShop(resume) {
     S.phase = "shop";
     S.shopAt = performance.now();
     S.token++;
@@ -1436,13 +1673,16 @@
     setGo(false);
     setFx("");
     worldEl.querySelectorAll(".word").forEach((w) => w.remove());
-    const left = CHARM_IDS.filter((id) => S.owned.indexOf(id) < 0);
-    S.offer = shuffled(left, rng).slice(0, 3).map((id) => ({ id, bought: false }));
+    if (!resume) {
+      const left = CHARM_IDS.filter((id) => S.owned.indexOf(id) < 0);
+      S.offer = shuffled(left, rng).slice(0, 3).map((id) => ({ id, bought: false }));
+    }
     buildShop();
     dollyEl.classList.add("pan-shop");
     renderAll();
     setCaption("Click a charm to buy it, or the stage door to leave.");
     neutralFocus();
+    persist();
   }
   function buildShop() {
     shopEl.textContent = "";
@@ -1532,6 +1772,7 @@
     renderDisplay();
     refreshOffers();
     refreshTip();
+    persist();
     fly("−" + money(d.price), offerEls[i], true);
   }
   function leaveShop() {
@@ -1545,6 +1786,7 @@
   function endRun(champion) {
     S.phase = "end";
     S.token++;
+    clearSave();
     const prev = loadBest();
     const cur = { episodes: S.passed, total: S.total };
     let newBest = false;
@@ -1587,24 +1829,98 @@
     neutralFocus();
   }
 
+  // ---------------------------------------------------------------- resume a saved run
+  // Rebuilds the scene from public state only, with no opening and no animation (no-anim for a moment).
+  function restorePicked() {
+    const ctx = S.ctx, rd = S.round, i = rd.pick;
+    setPickable(false);
+    S.phase = "opening";
+    doorEls[i].classList.add("is-pick");
+    addOverlay(i, "d-mark sig", "");
+    if (rd.peek) {
+      const p = doorEls[0].querySelector(".d-peek");
+      p.textContent = "";
+      p.appendChild(rd.peek === "prize" ? trophyArt() : goatArt());
+      p.classList.add("is-peeked");
+    } else if (ctx.peep && i === 0) doorEls[0].querySelector(".d-peek").classList.add("is-off");
+    rd.opened.forEach((k) => openDoor(k, "goat"));
+    updateDoorLabels();
+    enterDecide(rd);
+  }
+  function restoreRevealed() {
+    restorePicked();
+    const rd = S.round, L = S.last;
+    setButtons(false);
+    setBubble("", false);
+    hostEl.classList.remove("is-leaning");
+    renderHost(false);
+    { const ds = audEl.querySelector(".dot-sign"); if (ds) ds.classList.add("is-down"); }
+    if (L.choice === "switch") {
+      doorEls[rd.pick].classList.remove("is-pick");
+      doorEls[rd.pick].querySelectorAll(".d-mark, .d-tag").forEach((x) => x.remove());
+      doorEls[rd.other].classList.add("is-pick");
+      addOverlay(rd.other, "d-mark sig", "");
+    }
+    openDoor(L.fin, L.win ? "prize" : "goat");
+    openDoor(L.choice === "stay" ? rd.other : rd.pick, L.win ? "goat" : "prize");
+    S.phase = "next";
+    S.nextAt = performance.now() + 450;   // resumed result: Continue is ignored for 700 ms in total
+    renderTally();
+    renderDisplay();
+    renderCharms();
+    setCaption((L.win ? "You win " + money(L.amount) + ". " : "A goat. ") + "Click or press Enter to continue.");
+    setGo(true);
+    neutralFocus();
+  }
+  function continueRun() {
+    const s = S.save;
+    S.save = null;
+    if (!s) { startRun(1); return; }
+    S.token++;
+    rng.set(s.rng);
+    S.ep = s.ep; S.rd = s.rd; S.win = s.win; S.total = s.total; S.cash = s.cash; S.owned = s.owned.slice();
+    S.streak = s.streak; S.sweetMap = s.sweetMap; S.chips = s.chips; S.tStay = s.tStay; S.tSwitch = s.tSwitch;
+    S.log = s.log; S.offer = s.offer || []; S.passed = s.passed; S.last = s.last || null; S.round = s.round || null;
+    S.epOk = false; S.champion = false; S.busy = false;
+    hintUsed = true;
+    S.restoring = true;
+    S.phase = "opening";   // leave "title" so the HUD renders as in play
+    stageEl.classList.add("no-anim");
+    try {
+      closeCard(); hideTip();
+      setDark(false);
+      shopEl.textContent = "";
+      dollyEl.classList.remove("pan-shop");
+      newEpisodeCtx();
+      if (s.phase === "pick") nextRound(true);
+      else if (s.phase === "decide") { nextRound(true); restorePicked(); }
+      else if (s.phase === "next") { nextRound(true); restoreRevealed(); }
+      else if (s.phase === "ending") { resetSet(); renderAll(); showEnding(true); }
+      else { resetSet(); renderAll(); showShop(true); }
+    } catch (e) {
+      S.restoring = false;
+      stageEl.classList.remove("no-anim");
+      clearSave();
+      showTitle();
+      return;
+    }
+    S.restoring = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => stageEl.classList.remove("no-anim")));
+    persist();
+  }
+
   // ---------------------------------------------------------------- input
   $("btn-stay").addEventListener("click", () => choose("stay"));
   $("btn-switch").addEventListener("click", () => choose("switch"));
   $("btn-help").addEventListener("click", showHelp);
-  $("btn-again").addEventListener("click", () => { if (S.phase === "end" && performance.now() - S.gateAt >= S.gateMs) startRun(1); });
+  $("btn-again").addEventListener("click", () => { if ((S.phase === "end" || (S.phase === "title" && S.save)) && performance.now() - S.gateAt >= S.gateMs) startRun(1); });
   $("btn-log").addEventListener("click", () => { if (S.phase === "end") showLog(); });
-  $("btn-sound").addEventListener("click", () => {
-    soundOn = !soundOn;
-    $("btn-sound").setAttribute("aria-pressed", String(soundOn));
-    $("btn-sound").classList.toggle("is-on", soundOn);
-    if (soundOn) sfx.tick();
-    refreshTip();
-  });
+  $("btn-settings").addEventListener("click", showSettings);
   // Click anywhere on the stage to continue: title, episode opening and ending, after a reveal.
   // (The run end continues only with the play-again button or Enter.)
   stageEl.addEventListener("click", (e) => {
     if (!(S.phase === "next" || S.phase === "title" || S.phase === "intro" || S.phase === "ending") || card || !e.target.isConnected || (e.target.closest && e.target.closest("#overlay"))) return;
-    if (e.target.closest && e.target.closest("#menu, #podium .pcharm, #display, #roundSign, #marquee, .tally, .host, .is-dot")) return;
+    if (e.target.closest && e.target.closest("#menu, #podium .pcharm, #display, #roundSign, #marquee, .tally, .host, .is-dot, .endbtn")) return;
     advance();
   });
 
@@ -1619,7 +1935,10 @@
     if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || tag === "SUMMARY") return;
     if (!$("pcnote").hidden) return;
     if (card) {
-      if (e.key === "Escape" && card.dismissable) { closeCard(true); e.preventDefault(); return; }
+      if (e.key === "Escape") {
+        if (card.esc && card.esc()) { e.preventDefault(); return; }   // e.g. close the delete confirmation first
+        if (card.dismissable) { closeCard(true); e.preventDefault(); }
+      }
       return;
     }
     const k = e.key;

@@ -99,7 +99,7 @@ Targets are 4, 5 and 6 plain wins out of 8. They grow ×2.5 and then ×3, so the
 - **The target** counts only the winnings of the current episode, so spending never makes a target harder.
 - **Score** is total winnings across the run, before spending.
 - **Save:** the best result is stored as `{ episodes, total }` under `prototype-lab:003-stay-or-switch:best`. A run
-  in progress is not saved.
+  in progress saves itself too (see Auto-save).
 
 Expected results with no charms, as the balance target:
 - **Episode 1:** always switching passes about 9 in 10 times. Treating every call as 50/50 passes about 6 in 10.
@@ -193,6 +193,18 @@ unchanged from v1:
 - **Typical cash:** about $50–70 after episode 1 (one charm, or two cheap ones), and about $120 more after
   episode 2. A typical player holds about 3 charms in episode 3.
 
+### Auto-save
+
+The run saves itself in this browser (key `prototype-lab:003-stay-or-switch:save-v1`), so a reload or a closed tab
+does not lose it. On the title, a saved run shows the ▶ lamp as Continue and a ↻ New run button. A finished or new run
+clears the save; the best score has its own key. Saving is off in `?dev`, `?seed=` and `?capture`.
+
+### Settings
+
+The gear icon (top right) opens a small panel with the **Sound** toggle and **Delete save**. Delete save asks
+"Delete save?" first, with Cancel focused. Delete removes every `prototype-lab:003-stay-or-switch:` key (saved run
+and best score) and returns to a fresh title. It is off in `?dev`, `?seed=` and `?capture`.
+
 ### Controls (desktop only)
 
 | Input | Action |
@@ -206,7 +218,7 @@ unchanged from v1:
 | Enter or L (shop) | Leave the shop |
 | Tab / Shift+Tab | Move focus; the focused object shows its tooltip (see Presentation) |
 | I / Shift+I | Show the next / previous info tooltip |
-| Esc | Hide the tooltip, or close a panel (How to play, Round log) |
+| Esc | Hide the tooltip, or close a panel (How to play, Round log, Settings; the delete question closes first) |
 | H or ? | How to play |
 
 The STAY and SWITCH keys match the button positions. Stay and Switch do nothing until the host has opened his door.
@@ -224,7 +236,7 @@ keyboard access and no-leak rules of v2 are unchanged.
   numbers (`$60 / $100`, `5/8`), prices, multipliers (`×4`), single keycap characters (`1`–`4`, `A`, `D`) and
   icons.
 - **Moving text:** floaters are one word or one amount and fade within 2 s.
-- **On demand:** tooltips, the How to play panel and the Round log may hold words; they open only when asked.
+- **On demand:** tooltips, the How to play and Settings panels and the Round log may hold words; they open only when asked.
 - **One prompt line in the whole game:** the first-round hover hint (below). Every other input must be obvious from
   the scene.
 - **Exempt (not part of the game stage):** the lab chip, the `?dev` panel, the "Best on a PC" note, and
@@ -372,7 +384,7 @@ opening trophy appears and sinks at centre stage and is never animated toward a 
 1. **Winnings / target:** a flip-digit display on the front of the podium, "$60 / $100". In the shop it shows
    "Cash $55" instead.
 2. **Round:** a small lit sign at the top right, "Round 5/8".
-3. **Menu:** two small icons in the top-right corner, Sound and ?.
+3. **Menu:** two small icons in the top-right corner, Settings (a gear; holds the Sound toggle) and ?.
 
 Everything else that is always there belongs to the **scene**, not the HUD:
 - the marquee sign,
@@ -436,7 +448,7 @@ The text in these signals is at least 20 px at 1280×720.
 ### Keyboard access to info
 
 - **Tab / Shift+Tab** move focus in this order: doors (left to right), STAY, SWITCH (only while lit), charms, host,
-  Dot, tally board, round sign, podium display, Sound, ?. Every focusable object has a visible focus ring. Focus
+  Dot, tally board, round sign, podium display, Settings, ?. Every focusable object has a visible focus ring. Focus
   shows the same tooltip as hover.
 - **I / Shift+I** move the tooltip to the next or previous object in the same order without picking anything.
   **Esc** hides it.
@@ -552,12 +564,12 @@ No cards are laid flat over the scene.
 - **Figures:** hosts, goats, trophy and Dot are flat SVG billboards, 8–12 shapes each, reused from v1. They have no
   walk cycles beyond a bob and one alternate pose for Celeste.
 - **Art:** everything is drawn in code. No image files, no web fonts, no network requests, no vendored library.
-- **Sound:** optional tiny WebAudio ticks (door creak, drum-tick, ding, bleat) behind the Sound toggle. Off is fine.
+- **Sound:** optional tiny WebAudio ticks (door creak, drum-tick, ding, bleat) behind the Sound toggle in Settings. Off is fine.
 - **Hosts:** no AI. Each host is a fixed rule plus one or two lines.
 - **Audience:** static silhouettes. Only Dot moves, and only with her charm.
 - **Balance:** first pass, kept in one `DATA` object (episodes, prizes, targets, sweeteners, charm prices,
   Celeste's bluff rate, Dot's accuracy).
-- **Save:** only the best result. A run in progress is not saved.
+- **Save:** local to one browser (the run in progress and the best result). No accounts, no sync.
 
 ## Success criteria
 
@@ -594,13 +606,13 @@ be new to the game (they have not seen v1 or v2) and get no explanation before p
     schedule does not depend on the prize. No percentages or "N in M" odds appear anywhere in the player UI,
     including tooltips.
 11. **Original and clean (QA):** none of the banned names, catchphrases or set pieces appear (see Originality).
-    The page makes no network requests and loads no image files. The only `localStorage` key is
-    `prototype-lab:003-stay-or-switch:best`. No console errors in light or dark scheme.
+    The page makes no network requests and loads no image files. The only `localStorage` keys are
+    `prototype-lab:003-stay-or-switch:best` and `prototype-lab:003-stay-or-switch:save-v1`. No console errors in light or dark scheme.
 12. **Hover found unaided (v2):** without the observer mentioning it, at least 4 of 5 testers open a tooltip (by
     hover, Tab or I) during episode 1. At least 3 of 5 open a host or charm tooltip before their first call against
     Celeste.
 13. **Minimal screen (v2, v3, QA):** during a round, at most **3 HUD items** are always visible (the `$60 / $100`
-    display, the `5/8` round sign with its episode bulbs, the Sound and ? icons), plus the lab chip. Everything else
+    display, the `5/8` round sign with its episode bulbs, the Settings and ? icons), plus the lab chip. Everything else
     is part of the stage scene or appears only in its phase. In every decision phase, with the mouse off the stage
     and nothing focused, every signal in "Signals stay visible without hovering" (as restyled in v3) is on screen.
 14. **Look (v2, v3):** shown the v1 and v2 thumbnails side by side, at least 4 of 5 testers say v2 is easier or
@@ -622,7 +634,7 @@ be new to the game (they have not seen v1 or v2) and get no explanation before p
 
 - Active items, a third button, "lock a door for later", choosing amounts, sliders, number entry.
 - More than 2 hosts or 6 charms, charm rarities, synergies designed on purpose, reroll, selling, slot limits.
-- Endless mode, meta-progression, unlocks, saved runs, difficulty settings, a tutorial beyond the How to play
+- Endless mode, meta-progression, unlocks, several save slots, difficulty settings, a tutorial beyond the How to play
   picture strip and the one-time hover hint.
 - **(v3)** Any words on the stage at rest: story or recap cards, captions, labelled signs or buttons, spoken lines
   in bubbles. Also out: charm rarities shown in the shop, and new rules text anywhere except tooltips.
@@ -734,7 +746,7 @@ Choices made while building where the brief left room:
 - **CSS 3D stage:** a fixed 1280x720 stage scaled to fit. Layers sit at different depths under one perspective;
   doors are hinged leaves, people are flat SVG billboards, lighting is painted gradients. No WebGL, no images.
 - **Tooltips:** one tooltip element, shown after 150 ms of hover or at once on keyboard focus. Tab order is doors,
-  STAY, SWITCH (while lit), charms, host, Dot, tally, round sign, scoreboard, Sound, ?. I / Shift+I step through
+  STAY, SWITCH (while lit), charms, host, Dot, tally, round sign, scoreboard, Settings, ?. I / Shift+I step through
   them, Esc hides one. Tooltips never show odds or prize-dependent info and avoid covering lit signals.
 - **No bias at decision time:** focus stays on the stage, not on STAY or SWITCH. Both podium buttons light together.
 - **PC note:** narrower than 1024 px or portrait windows get a "Best on a PC" card with "Play anyway".
@@ -759,10 +771,25 @@ Choices made while building where the brief left room:
   play lamp, a click on the stage, or Enter or Space. The same guards apply as before: held-key repeat is blocked, and
   a gate ignores Continue for 250 ms after each phase starts (700 ms for the episode ending, so its result is seen).
   The shop keeps its 1200 ms guard. Focus stays on the stage and never lands on Stay or Switch at the decision.
-- **Run end:** the play-again and round-log icon buttons take the place of Stay and Switch. The round log and How to
-  play are the only `openCard` panels left (both on demand, closed by Esc, the backdrop or the close button).
+- **Run end:** the play-again and round-log icon buttons take the place of Stay and Switch. The round log, How to
+  play and Settings are the only `openCard` panels (all on demand, closed by Esc, the backdrop or the close button).
 - **Tally "?":** in episode 3, a tick from a round where Celeste teased gets a chalk "?" (display only).
 - **v3 fix round:** the tally board is narrower and moved left, the camera push is 1.03 and is dropped at the episode ending, so the board is never covered or cut off. Buttons have a dark gap ring between face and door-colour rim. Dot's and Celeste's tooltips and aria-labels carry the public sign or tease in the decide phase. `.word` floaters and the host's walking bob are cleared on phase reset, and the run end gates Continue for 700 ms. The title is darker (overlay 0.84) in every case. Stay and Switch have `aria-keyshortcuts`.
+- **Auto-save (v1):** `{ v, savedAt, state }` under `prototype-lab:003-stay-or-switch:save-v1`, written only at commit
+  points: round start, after the pick (resolved state, stored as the decision), after the host opens a door, at the
+  Stay or Switch press (the whole outcome, with winnings, tally, streak, log and result together, is committed as
+  phase `next` before the reveal animation; the live display and tally apply it later), at the episode ending, on
+  entering the shop and after each purchase. `pagehide` and `visibilitychange` re-write the last committed snapshot string, never live state.
+  It holds the hidden prize door, tease and sign, the 32-bit PRNG state (`makeRng` now has `get`/`set`), the sweetener
+  schedule, chips with tease marks, the shop stock and the log. Resume rebuilds the scene from public state with
+  animation off: pick (fresh round), decide (pick, open doors, tags, "?" bubble, Dot's sign), next (result state and
+  lamp), ending (result display and lamp), shop (same stock and purchases). A wrong version, corrupt or implausible save
+  is discarded. Load, write and clear are all no-ops in dev, seed and capture modes. A resumed result ignores Continue for
+  700 ms.
+- **Settings panel:** the gear replaces the Sound icon, so the HUD stays at 3 items. Delete save collects this
+  prototype's keys, removes them, cancels pending animation steps and drops the in-memory snapshot, so a later
+  `pagehide` cannot write the old run back. Delete ignores the first 700 ms and sits away from the Delete save button, so a double
+  click cannot confirm it. If another tab deletes the save, this tab drops its snapshot too. Both answer buttons are linked to the question with `aria-describedby`.
 - **Dev:** `?dev` gains a "Round log" button. The simulator, `labDev` and the forces are unchanged.
 
 ## How to run
