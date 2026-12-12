@@ -194,7 +194,7 @@ function baseStats() {
     damage: 1, flat: 0, xmult: 1, addMult: 0, crit: 0, critMult: TUNING.critMult,
     rounds: TUNING.baseRounds, upTime: 1, spawnRate: 1,
     // stamina
-    stamina: TUNING.baseStamina, staminaPct: 1, whiffCost: TUNING.whiffCost, escapeCost: TUNING.escapeCost,
+    stamina: TUNING.baseStamina, staminaPct: 1, drain: TUNING.staminaDrain, whiffCost: TUNING.whiffCost, escapeCost: TUNING.escapeCost,
     bombStamina: TUNING.bombStamina, escapeShields: 0, secondWind: 0, freeSwing: 0, staminaPerTier: 0, proteinShake: false, overdrive: 0,
     comboStep: TUNING.comboStep, comboCap: TUNING.comboCap, comboGain: 1, startCombo: 0, comboFloor: 0,
     whiffShields: 0, whiffHalves: false, relicSlots: TUNING.relicSlots, consSlots: TUNING.consumableSlots,
@@ -384,7 +384,7 @@ function startRound() {
     stamina: S.stamina, maxStamina: S.stamina, elapsed: 0, score: 0,
     combo: Math.max(S.startCombo, S.comboFloor), bestCombo: 0, whiffs: 0, misses: 0, whacks: 0, swings: 0, kills: 0, escaped: 0, bombsHit: 0,
     shields: S.whiffShields, escShields: S.escapeShields, secondWind: S.secondWind, typesHit: new Set(), holes, moles: [],
-    spawnTimer: 0.35, freezeT: 0, frenzyT: 0, lureT: 0, hypeT: 0, botT: 0, botCD: 0, goldenQueue: 0, megaHits: 0, critHits: 0,
+    spawnTimer: 0.35, drainT: 0, freezeT: 0, frenzyT: 0, lureT: 0, hypeT: 0, botT: 0, botCD: 0, goldenQueue: 0, megaHits: 0, critHits: 0,
     overdriveT: 0, overdriveUsed: false,
     tickets: 0, kingTimer: 2.5, swingT: 0, running: false, ended: false,
   };
@@ -405,17 +405,16 @@ function countdown(cb) {
   }, 750);
 }
 
-// Difficulty ramps every single match (not per area).
+// Moles get quicker every match (not per area). They do NOT come more often by
+// themselves: spawn rate and board size only grow from relics, buffs, skills and consumables.
 function matchUpMult() {
   return Math.max(TUNING.upTimeMin, Math.pow(TUNING.upTimeDecay, RUN.matchIdx));
 }
 function spawnInterval() {
-  const base = Math.max(TUNING.spawnIntervalMin, TUNING.spawnIntervalStart * Math.pow(TUNING.spawnIntervalDecay, RUN.matchIdx));
-  return base / RUN.S.spawnRate * rand(0.7, 1.3);
+  return TUNING.spawnInterval / RUN.S.spawnRate * rand(0.7, 1.3);
 }
 function maxActive() {
-  const n = Math.min(TUNING.maxActiveCap, TUNING.maxActiveBase + Math.floor(RUN.matchIdx / 2));
-  return Math.min(R.holes.length - 1, n + RUN.S.maxActive + (R.frenzyT > 0 ? 2 : 0));
+  return Math.min(R.holes.length - 1, TUNING.maxActiveBase + RUN.S.maxActive + (R.frenzyT > 0 ? 2 : 0));
 }
 function aliveCount() { return R.moles.filter(m => m.alive).length; }
 
@@ -539,6 +538,9 @@ function tick(dt) {
   }
 
   if (!frozen) {
+    // Fatigue: stamina also drains every second, so a quiet board means fewer whacks
+    R.drainT += dt * RUN.S.drain;
+    while (R.drainT >= 1) { R.drainT -= 1; spendStamina(1); }
     R.spawnTimer -= dt * (R.frenzyT > 0 ? 3 : 1);
     if (R.spawnTimer <= 0) {
       R.spawnTimer = spawnInterval();

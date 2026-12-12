@@ -13,6 +13,7 @@ const TUNING = {
 
   // ---- Stamina: a round lasts until you run out ------------------------
   baseStamina: 50,               // stamina per round
+  staminaDrain: 1,               // stamina lost every second (fatigue): more moles = more whacks per round
   swingCost: 1,                  // every whack on a mole
   whiffCost: 2,                  // hitting an empty hole
   escapeCost: 1,                 // a mole (not a bomb) gets away
@@ -25,15 +26,14 @@ const TUNING = {
   perfectScoreBonus: 0.25,       // +25% round score
   perfectTickets: 3,             // +3 tickets in the payout
 
-  // ---- Spawning: gets harder EVERY match ------------------------------
-  // Moles come faster than you can whack them, so stamina (not the spawn rate) sets the pace.
-  spawnIntervalStart: 0.45,      // seconds between spawns in match 1...
-  spawnIntervalDecay: 0.95,      // ...x this per match (match 10 is ~0.28s)
-  spawnIntervalMin: 0.24,
-  upTimeDecay: 0.965,            // moles stay up x this per match (match 10 is ~0.73)
+  // ---- Spawning ---------------------------------------------------------
+  // The board starts quiet and never gets busier by itself. More moles (and so more
+  // whacks before fatigue ends the round) only come from relics, buffs, skills and consumables.
+  // What gets harder every match: moles retreat faster, and tougher mole types join.
+  spawnInterval: 0.85,           // seconds between spawns (x0.7-1.3 random), divided by spawn rate
+  maxActiveBase: 3,              // max moles on the board, plus upgrades
+  upTimeDecay: 0.955,            // moles stay up x this per match (match 10 is ~0.66)
   upTimeMin: 0.55,
-  maxActiveBase: 3,              // max moles on the board = this + floor(match# / 2)
-  maxActiveCap: 7,
 
   // ---- Scoring --------------------------------------------------------
   comboEvery: 5,                 // hits per combo tier
@@ -69,29 +69,30 @@ const TUNING = {
   // ---- Meta currency (Stars) -------------------------------------------
   // Clearing match N pays N stars (1 + 2 + 3 ...), so going deeper pays a lot more.
   starsBossBonus: 3,
-  starsParticipation: 1,
+  starsParticipation: 3,         // runs end earlier now: a floor so short runs still feed the Skill Tree
   starsVictory: 20,
   starsRecord: 3,
 };
 
 /* ---------------------------------------------------------------------
-   MATCHES — the whole run. Targets grow ~x1.6-1.7 per match, faster than a
+   MATCHES — the whole run. Targets grow ~x1.7-2 per match, faster than a
    player's score grows from in-run upgrades alone, so the first runs end
-   early and winning needs Workshop upgrades (or a lucky build).
+   early and winning needs Skill Tree upgrades (or a lucky build). From
+   match 3 on, a run that ignores the Prize Counter fails.
    boss: true = random boss modifier, 'king' = the final boss.
    area: index into AREA_NAMES (shown instead of a match count).
    --------------------------------------------------------------------- */
 const MATCHES = [
-  { target: 500,   area: 0 },
-  { target: 900,   area: 0 },
-  { target: 1700,  area: 0, boss: true },
-  { target: 3000,  area: 1 },
-  { target: 5200,  area: 1 },
-  { target: 9000,  area: 1, boss: true },
-  { target: 15500, area: 2 },
-  { target: 26000, area: 2, boss: true },
-  { target: 60000, area: 3 },
-  { target: 100000, area: 3, boss: 'king' },
+  { target: 500,   area: 0 },              // a tutorial: everyone clears it
+  { target: 1000,  area: 0 },
+  { target: 1800,  area: 0, boss: true },  // needs a relic or a good buff
+  { target: 3300,  area: 1 },
+  { target: 5800,  area: 1 },
+  { target: 10000, area: 1, boss: true },
+  { target: 17000, area: 2 },
+  { target: 28000, area: 2, boss: true },
+  { target: 55000, area: 3 },
+  { target: 90000, area: 3, boss: 'king' },
 ];
 
 const RARITY = {
@@ -158,7 +159,7 @@ const RELICS = [
   { id: 'gold_detector',name: 'Gold Detector',  icon: '📡', rarity: 'common', requires: 'golden', desc: 'Golden Moles appear <b>3x</b> as often.', apply: s => { s.goldenMult *= 3; } },
   { id: 'sugar_rush',   name: 'Sugar Rush',     icon: '🍬', rarity: 'common', desc: '<b>x2 points</b> on your first <b>10 swings</b> of each round.', xmult: (i, c) => (c.R.swings <= 10 ? 2 : 1) },
   { id: 'last_gasp',    name: 'Last Gasp',      icon: '😮‍💨', rarity: 'common', desc: '<b>x2 points</b> while you have <b>10 stamina or less</b>.', xmult: (i, c) => (c.R.stamina <= 10 ? 2 : 1) },
-  { id: 'mole_magnet',  name: 'Mole Magnet',    icon: '🧲', rarity: 'common', desc: '<b>+20%</b> mole spawn rate.', apply: s => { s.spawnRate *= 1.2; } },
+  { id: 'mole_magnet',  name: 'Mole Magnet',    icon: '🧲', rarity: 'common', desc: '<b>+25%</b> mole spawn rate.', apply: s => { s.spawnRate *= 1.25; } },
   { id: 'piggy_bank',   name: 'Piggy Bank',     icon: '🐷', rarity: 'common', desc: '<b>+4</b> max interest per round.', apply: s => { s.interestCap += 4; } },
   { id: 'can_opener',   name: 'Can Opener',     icon: '🥫', rarity: 'common', requires: 'hardhat', desc: '<b>+1 damage</b> against moles with 2+ HP.', apply: s => { s.armorDmg += 1; } },
   { id: 'bomb_squad',   name: 'Bomb Squad Badge', icon: '🧯', rarity: 'common', requires: 'bomb', desc: 'Bombs are <b>defused</b> instead: +30 points, no penalty.' },
@@ -203,7 +204,7 @@ const RELICS = [
    lock: Skill Tree node that adds it to the shop pool
    --------------------------------------------------------------------- */
 const CONSUMABLES = [
-  { id: 'freeze',      name: 'Freeze Spray',     icon: '❄️', price: 2, desc: 'Freezes <b>every mole</b> for 5 seconds. Frozen moles can\'t escape.', use: () => { R.freezeT = 5; } },
+  { id: 'freeze',      name: 'Freeze Spray',     icon: '❄️', price: 2, desc: 'Freezes <b>every mole</b> for 5 seconds. Frozen moles can\'t escape, and your stamina stops draining.', use: () => { R.freezeT = 5; } },
   { id: 'frenzy',      name: 'Frenzy Soda',      icon: '🥤', price: 2, desc: 'For 6 seconds, moles spawn <b>3x as fast</b>.', use: () => { R.frenzyT = 6; } },
   { id: 'combo_juice', name: 'Combo Juice',      icon: '🧃', price: 1, desc: '<b>+15 combo</b> instantly.', use: () => { addCombo(15); } },
   { id: 'energy_bar',  name: 'Energy Bar',       icon: '🍫', price: 2, desc: '<b>+15 stamina</b> right now.', use: () => { gainStamina(15, true); } },
@@ -354,9 +355,11 @@ const SKILLS = [
   { id: 'radar_tune', b: 5, ring: 1, lane: 0,    name: 'Radar Tuning',    icon: '📡', max: 3, cost: [4, 7, 10],  desc: 'The Mole Radar fills <b>15% faster</b>, per level.', apply: (s, l) => { s.discoveryMult += 0.15 * l; } },
   { id: 'field_guide',b: 5, ring: 2, lane: -1,   req: 'radar_tune', name: 'Field Guide', icon: '📒', max: 3, cost: [6, 10, 16], desc: 'Start every run with <b>1 more mole</b> already discovered, per level. New moles are worth more.', start: l => { for (let i = 0; i < l; i++) { const t = nextUndiscovered(); if (t) unlockMole(t); } } },
   { id: 'lucky_draw', b: 5, ring: 2, lane: 1,    req: 'radar_tune', name: 'Lucky Draw',  icon: '🎲', max: 2, cost: [8, 14],    desc: '<b>1 buff reroll</b> per run, per level.', start: l => { RUN.buffRerolls += l; } },
+  { id: 'mole_call',  b: 5, ring: 2, lane: 0,    req: 'radar_tune', name: 'Mole Call',   icon: '📣', max: 3, cost: [5, 9, 14], desc: 'Moles spawn <b>10% more often</b>, per level. More moles, more whacks before you tire.', apply: (s, l) => { s.spawnRate *= 1 + 0.1 * l; } },
   { id: 'bomb_drill', b: 5, ring: 3, lane: -1.5, req: 'field_guide', name: 'Bomb Drill', icon: '🧯', max: 1, cost: [8],       desc: 'Whacking a bomb costs <b>half</b> the score and no extra stamina.', apply: s => { s.bombPenaltyMult *= 0.5; s.bombStamina = 0; } },
   { id: 'gold_fever', b: 5, ring: 3, lane: -0.5, req: 'field_guide', name: 'Gold Fever', icon: '🪙', max: 2, cost: [6, 10],    desc: 'Golden Moles appear <b>50% more often</b>, per level.', apply: (s, l) => { s.goldenMult *= 1 + 0.5 * l; } },
-  { id: 'insight',    b: 5, ring: 3, lane: 1,    req: 'lucky_draw', name: 'Buff Insight', icon: '🔍', max: 1, cost: [12],    desc: 'See <b>4 buff choices</b> instead of 3.', apply: s => { s.buffChoices = 4; } },
+  { id: 'crowded',    b: 5, ring: 3, lane: 0.5,  req: 'mole_call', name: 'Crowded Lawn', icon: '🏟️', max: 1, cost: [16],     desc: '<b>+1</b> max moles on the board and <b>+10%</b> spawn rate.', apply: s => { s.maxActive += 1; s.spawnRate *= 1.1; } },
+  { id: 'insight',    b: 5, ring: 3, lane: 1.5,  req: 'lucky_draw', name: 'Buff Insight', icon: '🔍', max: 1, cost: [12],    desc: 'See <b>4 buff choices</b> instead of 3.', apply: s => { s.buffChoices = 4; } },
   { id: 'mole_expert',b: 5, ring: 4, lane: -1,   req: 'gold_fever', name: 'Mole Expert', icon: '🎓', max: 3, cost: [10, 15, 22], desc: 'Every mole except the plain Mole is worth <b>+10%</b>, per level.', apply: (s, l) => { s.typeBonus += 0.1 * l; } },
   { id: 'second_helping', b: 5, ring: 4, lane: 1, req: 'insight', name: 'Second Helping', icon: '🍽️', max: 1, cost: [25],    desc: 'After beating a boss, <b>also pick a normal buff</b>.' },
   { id: 'big_game',   b: 5, ring: 5, lane: -1,   req: 'mole_expert', name: 'Big Game Hunter', icon: '🦣', max: 1, cost: [20], desc: 'Moles with <b>2+ HP</b> are worth <b>x1.3</b>.', apply: s => { s.bigGame *= 1.3; } },
@@ -373,7 +376,8 @@ const SKILLS = [
 ];
 
 const TIPS = [
-  'Every swing costs <b>1 ⚡ stamina</b>. A whiff costs <b>2</b>, and each mole that escapes costs <b>1</b>.',
+  'Stamina drains <b>1 ⚡ every second</b>. Every swing costs <b>1</b>, a whiff <b>2</b>, and each mole that escapes <b>1</b>.',
+  '<b>More moles = more points.</b> Mole Magnet, Frenzy Mode and the Mole Call skill make moles spawn more often.',
   'Tough moles take several swings. <b>Damage</b> upgrades save stamina.',
   'Whiffing (hitting an empty hole) <b>breaks your combo</b> and wastes stamina.',
   'Finish a round with <b>100% accuracy</b> (no whiffs, no bombs) for <b>+25% round score</b> and <b>+3 🎟</b>.',
@@ -404,7 +408,7 @@ const FUSIONS = [
   { id: 'diamond',     fusion: ['double_down', 'glass_hammer'], name: 'Diamond Hammer', icon: '💠', desc: '<b>x3.5 points</b>. Whiffs cost <b>3%</b> of your round score.', apply: s => { s.xmult *= 3.5; },
     onWhiff: (i, c) => { const lost = Math.round(c.R.score * 0.03); if (lost > 0) { c.R.score -= lost; floatText(c.pt, '-' + lost, 'bad small', 24); } } },
   { id: 'bookends',    fusion: ['sugar_rush', 'last_gasp'], name: 'Bookends', icon: '📚', desc: '<b>x3 points</b> on your first 10 swings and while you have 10 stamina or less.', xmult: (i, c) => (c.R.swings <= 10 || c.R.stamina <= 10 ? 3 : 1) },
-  { id: 'mole_hotel',  fusion: ['glue_trap', 'mole_magnet'], name: 'Mole Hotel', icon: '🏨', desc: '<b>+30%</b> spawn rate. Moles stay up <b>30% longer</b>.', apply: s => { s.spawnRate *= 1.3; s.upTime *= 1.3; } },
+  { id: 'mole_hotel',  fusion: ['glue_trap', 'mole_magnet'], name: 'Mole Hotel', icon: '🏨', desc: '<b>+50%</b> spawn rate. Moles stay up <b>30% longer</b>.', apply: s => { s.spawnRate *= 1.5; s.upTime *= 1.3; } },
   { id: 'marching',    fusion: ['warm_up', 'streak_ribbon'], name: 'Marching Band', icon: '🎺', desc: 'Start rounds with <b>15 combo</b>. Combo Mult grows <b>75% faster</b> and caps <b>+1.5</b> higher.', apply: s => { s.startCombo += 15; s.comboStep *= 1.75; s.comboCap += 1.5; } },
   { id: 'zen_master',  fusion: ['steady_hands', 'perfectionist'], name: 'Zen Master', icon: '🪷', desc: 'Whiffs <b>never break</b> your combo. <b>+1 Mult</b> (+2 while you have 0 whiffs).', apply: s => { s.noComboBreak = true; }, addMult: (i, c) => (c.R.whiffs === 0 ? 2 : 1) },
   { id: 'midas',       fusion: ['golden_hammer', 'gold_detector'], name: 'Midas Touch', icon: '🫅', desc: 'Golden Moles appear <b>4x</b> as often. Every whack has a <b>15%</b> chance to drop 1 🎟.', apply: s => { s.goldenMult *= 4; },
@@ -442,10 +446,10 @@ TUNING.heatTargetMult = 1.33;
    --------------------------------------------------------------------- */
 const BOUNTIES = [
   { id: 'golden',  icon: '🪙', text: g => `Whack <b>${g} Golden Moles</b>`, goal: m => 2 + Math.floor(m / 3), needs: 'golden' },
-  { id: 'combo',   icon: '🔥', text: g => `Reach a <b>${g} combo</b>`, goal: m => 20 + 6 * m },
+  { id: 'combo',   icon: '🔥', text: g => `Reach a <b>${g} combo</b>`, goal: m => 15 + 3 * m },
   { id: 'crits',   icon: '💥', text: g => `Land <b>${g} crits</b>`, goal: m => 4 + m, needsCrit: true },
   { id: 'clean',   icon: '🧼', text: () => 'Finish a round with <b>no whiffs</b> (15+ whacks)', goal: () => 1 },
-  { id: 'kills',   icon: '🧹', text: g => `Whack <b>${g} moles</b> this match`, goal: m => 70 + 10 * m },
+  { id: 'kills',   icon: '🧹', text: g => `Whack <b>${g} moles</b> this match`, goal: m => 50 + 6 * m },
   { id: 'big',     icon: '📈', text: () => 'Score <b>half the target</b> in a single round', goal: () => 1 },
   { id: 'overkill',icon: '🚀', text: () => 'Finish the match at <b>150%</b> of the target', goal: () => 1 },
   { id: 'nobomb',  icon: '🧯', text: () => 'Clear the match <b>without whacking a bomb</b>', goal: () => 1, needs: 'bomb' },
@@ -563,7 +567,7 @@ const ACHIEVEMENTS = [
    (turn off in Settings). Keeps the first run readable without a tutorial level.
    --------------------------------------------------------------------- */
 const HINTS = {
-  first_round: 'Click a mole, or press <b>Q W E / A S D / Z X C</b>. Every swing costs <b>1 ⚡ stamina</b>. The round ends when it runs out.',
+  first_round: 'Click a mole, or press <b>Q W E / A S D / Z X C</b>. Stamina drains <b>1 ⚡ every second</b> and every swing costs <b>1 ⚡</b>. The round ends when it runs out.',
   whiff:       'Missed! A <b>whiff</b> costs <b>2 ⚡</b>, breaks your combo and loses this round\'s <b>100% accuracy</b> bonus.',
   perfect:     '<b>Perfect accuracy!</b> No misses all round: <b>+25% round score</b> and <b>+3 🎟</b>. Try it every round.',
   escape:      'A mole got away: <b>-1 ⚡</b>. Whack them before they duck.',

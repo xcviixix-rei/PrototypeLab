@@ -48,6 +48,7 @@ A round lasts until stamina hits 0.
 
 | Action | Stamina |
 |---|---|
+| Every second (fatigue) | −1 (paused while Freeze Spray holds the board) |
 | Whack a mole | −1 (tough moles need several whacks, so damage saves stamina) |
 | Whiff (empty hole) | −2, and it breaks the combo |
 | A mole escapes | −1 (stops stalling; speed turns stamina into hits) |
@@ -55,7 +56,14 @@ A round lasts until stamina hits 0.
 | Whack a Snack Mole | +2 |
 
 - Base stamina is **50** per round.
-- Moles spawn faster than anyone can whack them (0.45s apart at match 1), so stamina sets the pace.
+- **Spawn rate is a power stat.**
+  - The board starts quiet: a mole about every 0.85s, at most 3 up at once.
+  - It never gets busier by itself.
+  - Fatigue drains stamina every second, so more moles means more whacks (and points) before the round ends. A fresh player gets about 25 whacks in a 20–25s round.
+  - More moles come only from upgrades: Mole Magnet (+25%), Frenzy Mode (+30%, +1 on the board), Mole Hotel (+50%), the Mole Call (+10%/level) and Crowded Lawn (+1 on the board, +10%) skills, Expansion Pack, Hydra Hammer and Frenzy Soda.
+- **Why fatigue:**
+  - Without it, a round is pure stamina. Every mole costs 1 ⚡ whether you whack it or it escapes, so a slow board only made rounds longer and easier: fewer escapes, perfect accuracy, the same ~50 whacks.
+  - With fast spawns (the old 0.45s), there was always a target, so humans hit nearly everything and early targets were cleared 3× over without shopping.
 - **Sources:**
   - Skills: Big Lungs, Iron Lungs
   - Relics: Water Bottle, Energy Crystal, Bottomless Canteen
@@ -79,31 +87,31 @@ A round lasts until stamina hits 0.
 - **Why:** stamina already punishes misses (−2 ⚡). The perfect bonus gives careful players a reason to hold their swing instead of spamming. The sim bot (7% miss rate) almost never gets it, so its balance numbers are conservative.
 
 ## Difficulty: 10 hidden matches, built to be lost at first
-Targets grow about ×1.7 per match. In-run upgrades alone can't keep up, so a first run ends around match 5–7.
+Targets grow about ×1.7–2 per match. In-run upgrades alone can't keep up, so a first run ends around match 3–6. From the first boss on, a run that ignores the Prize Counter fails.
 
 | Match | Area | Target | |
 |---|---|---|---|
-| 1 | Kiddie Corner | 500 | |
-| 2 | Kiddie Corner | 900 | |
-| 3 | Kiddie Corner | 1,700 | boss |
-| 4 | High-Score Hall | 3,000 | |
-| 5 | High-Score Hall | 5,200 | |
-| 6 | High-Score Hall | 9,000 | boss |
-| 7 | The Back Room | 15,500 | |
-| 8 | The Back Room | 26,000 | boss |
-| 9 | The King's Burrow | 60,000 | |
-| 10 | The King's Burrow | 100,000 | **The Mole King** |
+| 1 | Kiddie Corner | 500 | a tutorial: even the casual bot clears it |
+| 2 | Kiddie Corner | 1,000 | |
+| 3 | Kiddie Corner | 1,800 | boss: needs a relic or a good buff |
+| 4 | High-Score Hall | 3,300 | |
+| 5 | High-Score Hall | 5,800 | |
+| 6 | High-Score Hall | 10,000 | boss |
+| 7 | The Back Room | 17,000 | |
+| 8 | The Back Room | 28,000 | boss |
+| 9 | The King's Burrow | 55,000 | |
+| 10 | The King's Burrow | 90,000 | **The Mole King** |
 | 11+ | Endless Basement | ×1.7 per match | boss every 3rd |
 
 **Hiding the length:**
 - Screens show only the area name and "MATCH N", never "N of 10".
 - The intro shows the road so far plus three fogged "?" dots, and your record.
 
-**Every match is harder:**
-- Spawn interval ×0.95 per match.
-- Moles stay up ×0.965 per match.
-- Up to 7 moles on the board.
-- Plain moles get rarer.
+**Every match is harder** (but never busier, see Stamina):
+- Moles stay up ×0.955 per match (match 10: ×0.66), so more of them escape.
+- Plain moles get rarer, and the Radar adds tougher and trickier ones (Hard Hats, Bombs, Thieves, Iron).
+- Targets grow faster than the board's own value.
+- In Endless, mole speed bottoms out at ×0.55 around match 14. After that only the ×1.7 targets (and boss rules) push back.
 
 **Bosses can't be skipped:** Extra Credit and Insurance don't work on them.
 
@@ -132,22 +140,28 @@ Targets grow about ×1.7 per match. In-run upgrades alone can't keep up, so a fi
 - Heat is the endgame: a full Skill Tree crushes Heat 0 but wins Heat 8 only about half the time.
 
 ### Balance sim
-The bot buys the priciest relics, fuses whenever it can, picks random buffs and event options, never uses consumables and never ends rounds early.
+The bot buys the priciest relics, fuses whenever it can, picks random buffs and event options, never uses consumables and never ends rounds early. The **never shops** variant skips the Prize Counter (it still takes free buffs and plays "?" events). Its job is to prove that ignoring the Prize Counter loses.
+
+After the pacing pass (fatigue, quiet board, new targets), 12–16 runs per row:
 
 | Bot | Skill Tree owned | Heat | Run usually ends | Wins | Round length |
 |---|---|---|---|---|---|
-| casual | empty | 0 | match 5–6 | 0 / 6 | 15–21s |
-| good | empty | 0 | match 5–7 | 0 / 26 | 17–22s |
-| good | rings 1–2 (★251) | 0 | match 7–8 | 0 / 5 | 22–32s |
-| good | rings 1–3 (★563, ~15–20 runs) | 0 | match 8–10 | 1 / 12 (~8%)† | 20–55s |
-| good | everything (★1,658) | 0 | — | 4 / 4 | 40–110s* |
-| good | everything | 8 | match 9–10 | 6 / 12 | 30–70s |
+| casual | empty | 0 | match 3–6 (clears match 1 every time) | 0 / 16 | 20–23s |
+| good, never shops | empty | 0 | match 3 (the first boss) | 0 / 16 | 19–22s |
+| good | empty | 0 | match 3–6 | 0 / 16 | 22–24s |
+| pro, never shops | empty | 0 | match 3–5 (half at the first boss) | 0 / 16 | 23–24s |
+| pro | empty | 0 | match 4–6 | 0 / 16 | 22–23s |
+| good | rings 1–3 (★607, ~15–20 runs) | 0 | match 8–9 | 1 / 12 (~8%)† | 28–32s |
+| good | everything (★1,702) | 0 | — | 6 / 6 | 45–55s* |
+| good | everything | 8 | match 10 | 4 / 8 | 45–55s |
+
+Before the pass, the good bot died at match 5–7 whether it shopped or not, and the pro bot reached match 7–8.
 
 \* The bot never ends rounds early. A player would press END ROUND once the target is met, so overkill rounds are much shorter in practice.
 
-† Measured after relics became 2× pricier: it was about 16% before. The bot never buys or uses consumables (now 1–3 🎟 and strong) and rarely earns perfect-accuracy bonuses, so human players should do better than this.
+† The bot never buys or uses consumables (1–3 🎟 and strong) and rarely earns perfect-accuracy bonuses, so human players should do better than this.
 
-Re-run from the dev panel, or in the console with `runBalanceSim('good', 5, 'classic', 'ring2', heat)`. Presets are `none`, `early`, `ring2`, `half` and `full`. The sim never writes to your save.
+Re-run from the dev panel, or in the console with `runBalanceSim('good', 5, 'classic', 'ring2', heat, shop)`. Profiles are `casual`, `good`, `expert` and `pro`. Presets are `none`, `early`, `ring2`, `half` and `full`. `shop = false` skips the Prize Counter. The sim never writes to your save.
 
 ## Moles (discovered in-run by the Mole Radar)
 | Mole | HP | Pts | Up time | Notes |
@@ -257,7 +271,7 @@ After a match's Prize Counter there is a 45% chance of an event, never twice in 
 | Water Bottle + Energy Crystal | **Bottomless Canteen**: +15 ⚡, moles stay up 15% longer |
 | Double Down + Glass Hammer | **Diamond Hammer**: ×3.5 points, whiffs cost 3% score |
 | Sugar Rush + Last Gasp | **Bookends**: ×3 on the first 10 swings and at ≤10 ⚡ |
-| Glue Trap + Mole Magnet | **Mole Hotel**: +30% spawns, moles stay up 30% longer |
+| Glue Trap + Mole Magnet | **Mole Hotel**: +50% spawns, moles stay up 30% longer |
 | Warm-Up Band + Streak Ribbon | **Marching Band**: 15 starting combo, faster and higher combo Mult |
 | Steady Hands + Perfectionist | **Zen Master**: whiffs never break combo, +1/+2 Mult |
 | Golden Hammer + Gold Detector | **Midas Touch**: Golden Moles ×4, 15% 🎟 per whack |
@@ -304,16 +318,16 @@ After a match's Prize Counter there is a 45% chance of an event, never twice in 
 ## Meta progression: Stars, Skill Tree, achievements, collection
 **Stars per run:**
 - Clearing match N pays N (1 + 2 + 3 …).
-- +3 per boss, +1 for playing, +3 for a new record, +20 for a victory.
+- +3 per boss, +3 for playing (short early runs still feed the tree), +3 for a new record, +20 for a victory.
 - +20% per Heat level, Star Collector +15% per level, and challenge first clears.
 
 **Achievements (29):**
 - Each pays 5–80 Stars once, with a toast when earned.
 - Goals include clearing matches 3/6/8, beating the King, winning on Heat 1/4/8, Endless match 13, combos of 50/150, rounds of 5k/50k, a flawless round, 3 perfect-accuracy rounds, 10 Golden Moles, holding 60 tickets, 3 bounties, discovering every mole, fusions, 2,000 total kills, Overdrive, 30 skills, the full tree, a win with each hammer, and 3 challenges.
 
-**Skill Tree** (73 skills, saved in `state.meta` of the lab save key):
+**Skill Tree** (75 skills, saved in `state.meta` of the lab save key):
 - **Layout:** a radial map with fog of war (buying a node reveals its children) and six bridge nodes between branches. Drag to pan, scroll to zoom.
-- **Cost:** about 1,660★ in total.
+- **Cost:** about 1,750★ in total.
 
 | Branch | Ring 1 → ring 6 highlights |
 |---|---|
@@ -322,7 +336,7 @@ After a match's Prize Counter there is a 45% chance of an event, never twice in 
 | **Wallet** | Allowance → Savings Account / Golden Touch → Haggler, Banker, Tip Jar → Friendly Clerk, Extra Stock → Trust Fund, Bulk Deals → **VIP Membership** |
 | **Arsenal** | Pocket Pouch → hammers, Head Start, Demolition / Gold Rush / Gadget Kits → Utility Belt, Recycler, Quartermaster |
 | **Relics** | Relic Catalogs I–IV, Lucky Charm, Rare Finds, Appraiser, Trophy Shelf, Heirloom, Display Case → **Curator** |
-| **Radar** | Radar Tuning → Field Guide / Lucky Draw → Bomb Drill, Gold Fever, Buff Insight → Mole Expert, Second Helping → Big Game Hunter, Star Collector → **Mole Whisperer** |
+| **Radar** | Radar Tuning → Field Guide / **Mole Call** (+10% spawns per level) / Lucky Draw → Bomb Drill, Gold Fever, **Crowded Lawn** (+1 on the board, +10% spawns), Buff Insight → Mole Expert, Second Helping → Big Game Hunter, Star Collector → **Mole Whisperer** |
 | **Bridges** | Power Nap · Overtime Pay · Clearance Sale · Spare Parts · Treasure Map · Clutch Whack |
 
 **Collection** (Balatro collection / StS compendium):
@@ -364,9 +378,10 @@ Everything is inline SVG and CSS (`js/scene.js`), with no image files, so it is 
 - **Consumables:** 1–3. **End round early:** Enter. **Pause:** Esc or P. **Mute:** M.
 
 ## Open questions and next steps
-- **Escape cost.** 1 ⚡ per escape stops stalling, but may feel harsh at high spawn rates. Try 0.5.
+- **Escape cost.** Fatigue now stops stalling on its own, so the 1 ⚡ per escape only punishes slow hands. If a fully upgraded board feels harsh, try 0.5.
+- **Fatigue feel.** Does a 1 ⚡/s drain read as "stamina" or as a hidden timer? If it feels like a timer, show the drain on the bar.
 - **Late-game round length.** Full-tree rounds still run about 45–70s when every point matters. The END ROUND option fixes overkill rounds, but not close ones.
-- **Tree pacing.** About 560★ (roughly 15–20 runs) to the first realistic win. If playtests feel grindy, raise Stars per match.
+- **Tree pacing.** About 600★ (roughly 15–20 runs) to the first realistic win. If playtests feel grindy, raise Stars per match.
 - **Stars after a full tree** have nothing left to buy. Could feed Heat-only cosmetics or a prestige layer.
 - **Mouse travel vs keyboard.** Keyboard players are much faster; consider separate leaderboards or board sizes.
 - **Daily runs.** A seed can't reproduce a real-time game, so challenges cover curated runs instead. A daily challenge (a rotating rule set) could reuse that system.

@@ -194,7 +194,7 @@ function showHowTo() {
     <div class="screen-head"><h1>HOW TO PLAY</h1></div>
     <div class="howto-grid">
       <div class="howto-box"><h3>🎯 The goal</h3><p>Each <b>match</b> has a <b>target score</b>. A match is <b>3 rounds</b> and round scores add up. Reach the target by the end of the last round or the run ends. Every match is <b>much harder</b> than the last, with a <b>boss</b> now and then. Nobody knows how deep the arcade goes...</p></div>
-      <div class="howto-box"><h3>⚡ Stamina</h3><p>A round lasts until your <b>stamina</b> runs out. Every whack costs <b>1</b>, a whiff costs <b>2</b>, and every mole that <b>escapes</b> costs <b>1</b>. Tough moles need several whacks, so damage saves stamina.</p></div>
+      <div class="howto-box"><h3>⚡ Stamina</h3><p>A round lasts until your <b>stamina</b> runs out. It drains <b>1 every second</b>, every whack costs <b>1</b>, a whiff costs <b>2</b>, and every mole that <b>escapes</b> costs <b>1</b>. More moles on the board means more whacks before you tire: relics and skills that <b>spawn more moles</b> are worth a lot.</p></div>
       <div class="howto-box"><h3>🔨 Whacking</h3><p>Click a hole, or press <b>Q W E / A S D / Z X C</b> (or the numpad). Hitting an empty hole is a <b>whiff</b> and breaks your combo. Never whack the <b>Bomb in Disguise</b>. A round with <b>100% accuracy</b> (no whiffs, no bombs, 10+ whacks) pays <b>+25% round score</b> and <b>+3 🎟</b>.</p></div>
       <div class="howto-box"><h3>✖️ Scoring</h3><p><b>Points = (mole value + bonus points) × Mult × multipliers</b><br>Mult starts at x1.00 and grows <b>+0.25 every 5 combo</b> (cap x3). Crits double a whack.</p></div>
       <div class="howto-box"><h3>🎟 Tickets & the Prize Counter</h3><p>Every round pays tickets: a base payout that grows each round, Golden Moles, a par bonus and <b>interest</b> (+1 per 5 held). Spend them on <b>Relics</b> (the big purchase: 10-22 🎟, passive, 5 slots, sell for half) and cheap <b>Consumables</b> (1-3 🎟, one use, keys 1-3).</p></div>
@@ -1118,10 +1118,12 @@ function renderDev() {
     <b style="margin-top:6px">BALANCE SIM</b> <small>(ends the current run)</small>
     <button data-dev="sim-casual-none">casual · empty tree</button>
     <button data-dev="sim-good-none">good · empty tree</button>
+    <button data-dev="sim-good-none-noshop">good · empty tree · never shops</button>
     <button data-dev="sim-good-early">good · early tree</button>
     <button data-dev="sim-good-half">good · half tree</button>
     <button data-dev="sim-good-full">good · full tree</button>
     <button data-dev="sim-expert-none">expert · empty tree</button>
+    <button data-dev="sim-pro-none">pro (fast keyboard) · empty tree</button>
     <small>5 runs each, ~10-30s, the page freezes meanwhile</small>`;
 }
 function initDev() {
@@ -1135,7 +1137,7 @@ function initDev() {
     if (a === 'reset') { META = defaultMeta(); save.clear(); RUN_SNAPSHOT = null; showTitle(); return; }
     if (a.startsWith('sim-')) {
       b.textContent = 'running…';
-      setTimeout(() => { RUN = null; R = null; const [, prof, preset] = a.split('-'); const res = runBalanceSim(prof, 5, 'classic', preset); renderDev(); showSimResults(res); }, 30);
+      setTimeout(() => { RUN = null; R = null; const [, prof, preset, mode] = a.split('-'); const res = runBalanceSim(prof, 5, 'classic', preset, 0, mode !== 'noshop'); renderDev(); showSimResults(res); }, 30);
       return;
     }
     if (RUN) {

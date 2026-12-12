@@ -12,9 +12,11 @@ const BOT_PROFILES = {
   casual: { react: 0.45, travel: [0.42, 0.75], whiffP: 0.12, bombP: 0.15 },
   good:   { react: 0.32, travel: [0.28, 0.50], whiffP: 0.07, bombP: 0.08 },
   expert: { react: 0.25, travel: [0.20, 0.38], whiffP: 0.04, bombP: 0.03 },
+  pro:    { react: 0.20, travel: [0.16, 0.30], whiffP: 0.03, bombP: 0.02 }, // a fast keyboard player
 };
 
-function simOneRun(profile, hammer = 'classic', heat = 0) {
+// shop = false: the bot skips the Prize Counter (it still takes free buffs and plays events), to check that ignoring it loses.
+function simOneRun(profile, hammer = 'classic', heat = 0, shop = true) {
   const P = BOT_PROFILES[profile];
   const matches = [];
   let cur = null;
@@ -60,7 +62,7 @@ function simOneRun(profile, hammer = 'classic', heat = 0) {
       cur.cleared = true; ACTIONS['to-buff']();
       while (RUN.buffOffer) ACTIONS['pick-buff']({ id: pick(RUN.buffOffer) }); // Second Helping can offer two
     }
-    if (RUN.shop) {
+    if (RUN.shop && shop) {
       for (const f of availableFusions()) fuseRelics(f.id);
       for (let k = 0; k < 4; k++) {
         const aff = RUN.shop.relics.map((it, i) => ({ it, i })).filter(({ it }) => !it.sold && relicPrice(RELIC_BY_ID[it.id]) <= RUN.tickets);
@@ -102,7 +104,7 @@ function metaPresetSkills(preset) {
   return { skills, cost };
 }
 
-function runBalanceSim(profile = 'good', runs = 8, hammer = 'classic', preset = 'none', heat = 0) {
+function runBalanceSim(profile = 'good', runs = 8, hammer = 'classic', preset = 'none', heat = 0, shop = true) {
   const metaBackup = JSON.stringify(META);
   const rngBackup = RNG_STATE; // the sim draws from the game's generator: put it back afterwards
   const wasMuted = SFX.muted;
@@ -122,7 +124,7 @@ function runBalanceSim(profile = 'good', runs = 8, hammer = 'classic', preset = 
   try {
     for (let r = 0; r < runs; r++) {
       META = { ...defaultMeta(), skills: { ...ps.skills } };
-      const ms = simOneRun(profile, hammer, heat);
+      const ms = simOneRun(profile, hammer, heat, shop);
       starsTotal += META.stars;
       if (META.stats.wins) { wins++; builds.push(ms.build); }
       ms.forEach(m => {
@@ -152,14 +154,14 @@ function runBalanceSim(profile = 'good', runs = 8, hammer = 'classic', preset = 
     'round secs': Math.round(r.secs.reduce((a, b) => a + b, 0) / r.secs.length),
   }));
   console.table(table);
-  return { profile, runs, preset, presetCost: ps.cost, wins, builds, avgStars: (starsTotal / runs).toFixed(1), seconds: ((performance.now() - t0) / 1000).toFixed(1), table };
+  return { profile, runs, preset, shop, presetCost: ps.cost, wins, builds, avgStars: (starsTotal / runs).toFixed(1), seconds: ((performance.now() - t0) / 1000).toFixed(1), table };
 }
 
 function showSimResults(res) {
   showOverlay(`<div class="panel sim">
     <h1>BALANCE SIM</h1>
     <p class="muted">${res.runs} runs · bot skill <b>${res.profile}</b> · Skill Tree <b>${res.preset}</b> (≈★${res.presetCost}) · ${res.seconds}s<br>
-    Wins <b>${res.wins}/${res.runs}</b> · avg <b>★${res.avgStars}</b> earned per run · Classic Mallet, buys the priciest relics, random buffs, no consumables</p>
+    Wins <b>${res.wins}/${res.runs}</b> · avg <b>★${res.avgStars}</b> earned per run · Classic Mallet, ${res.shop ? 'buys the priciest relics' : '<b>skips the Prize Counter</b>'}, random buffs, no consumables</p>
     <table class="sim-table"><tr><th>Match</th><th>Target</th><th>Reached</th><th>Cleared</th><th>Median score / target</th><th>Avg round</th></tr>
     ${res.table.map(r => `<tr><td>${r.match}</td><td>${fmt(r.target)}</td><td>${r.reached}</td><td>${r.cleared}</td><td class="${+r['median score/target'] < 1 ? 'bad' : ''}">${r['median score/target']}</td><td>${r['round secs']}s</td></tr>`).join('')}
     </table>
