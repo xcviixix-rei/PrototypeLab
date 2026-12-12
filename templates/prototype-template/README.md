@@ -19,6 +19,10 @@ reload or a closed tab picks up where the player left off. Nothing leaves the de
 meaningful step, and `newRun()` to start over. Bump `SAVE_VERSION` when the shape of `state` changes (the key name stays the same).
 Saving is off in `?capture` mode.
 
+The ⚙ button in the lab bar opens **Settings**. Its **Delete save** button asks first, then removes
+every key this prototype stored (`prototype-lab:NNN-short-name:*`) and restarts fresh. Add the
+prototype's own options (sound, speed) to the same dialog.
+
 ## Thumbnail
 
 `node tools/capture-thumbnail.mjs NNN-short-name` (or open the page with `?capture`), then add

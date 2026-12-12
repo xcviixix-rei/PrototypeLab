@@ -19,7 +19,23 @@
     <span class="lab-bar__spacer"></span>
     <!-- exploring | testing | done | archived (keep in sync with registry.js) -->
     <span class="lab-status" data-status="exploring">exploring</span>
+    <button class="lab-btn lab-btn--ghost settings-open" id="settings-open" type="button"
+            aria-label="Settings" title="Settings">⚙</button>
   </nav>
+
+  <!-- Settings. Add this prototype's own options (sound, speed…) above the save section. -->
+  <dialog class="settings" id="settings" aria-labelledby="settings-title">
+    <h2 id="settings-title">Settings</h2>
+    <section class="settings__save" aria-label="Saved progress">
+      <button class="lab-btn lab-btn--ghost" id="delete-save" type="button">Delete save</button>
+      <div class="settings__confirm" id="delete-confirm" hidden>
+        <p id="delete-question">Delete your saved progress in this browser? This can't be undone.</p>
+        <button class="lab-btn settings__danger" id="delete-yes" type="button" aria-describedby="delete-question">Delete</button>
+        <button class="lab-btn lab-btn--ghost" id="delete-no" type="button" aria-describedby="delete-question">Cancel</button>
+      </div>
+    </section>
+    <form method="dialog"><button class="lab-btn lab-btn--ghost" type="submit">Close</button></form>
+  </dialog>
 
   <main class="stage" id="app">
     <!-- Your prototype goes here. -->

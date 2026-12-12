@@ -6,6 +6,48 @@ body {
   flex-direction: column;
 }
 
+/* Settings: gear in the lab bar, dialog with Delete save. */
+.settings-open {
+  padding: 0.25rem 0.6rem;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.settings {
+  width: min(22rem, calc(100vw - 2rem));
+  padding: 1.25rem;
+  border: 1px solid var(--border, #8884);
+  border-radius: 12px;
+  background: var(--surface, Canvas);
+  color: var(--text, CanvasText);
+}
+
+.settings::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+
+.settings h2 {
+  margin: 0 0 1rem;
+  font-size: 1.1rem;
+}
+
+.settings__save {
+  display: grid;
+  gap: 0.6rem;
+  justify-items: start;
+  margin-bottom: 1rem;
+}
+
+.settings__confirm p {
+  margin: 0 0 0.6rem;
+}
+
+.settings__danger {
+  background: #c0392b; /* fixed: white text stays readable in light and dark */
+  border-color: #c0392b;
+  color: #fff;
+}
+
 .stage {
   flex: 1;
   display: flex;

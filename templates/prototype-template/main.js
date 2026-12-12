@@ -17,6 +17,8 @@
   const SAVE_VERSION = 1;
   const SAVE_ENABLED = !new URLSearchParams(location.search).has("capture");
 
+  let wiped = false; // set by clearAll(): nothing is written again until the page reloads
+
   const save = {
     load() {
       if (!SAVE_ENABLED) return null;
@@ -28,7 +30,7 @@
       }
     },
     write(snapshot) {
-      if (!SAVE_ENABLED) return;
+      if (!SAVE_ENABLED || wiped) return;
       try {
         localStorage.setItem(SAVE_KEY, JSON.stringify({ v: SAVE_VERSION, savedAt: Date.now(), state: snapshot }));
       } catch {
@@ -39,6 +41,17 @@
       if (!SAVE_ENABLED) return;
       try {
         localStorage.removeItem(SAVE_KEY);
+      } catch {}
+    },
+    // Everything this prototype stored (the save, best scores, settings): every key with our prefix.
+    // Reload the page afterwards: saving stays off until then, so the tab closing can't write it back.
+    clearAll() {
+      if (!SAVE_ENABLED) return;
+      wiped = true;
+      try {
+        Object.keys(localStorage)
+          .filter((key) => key.startsWith(STORAGE_PREFIX))
+          .forEach((key) => localStorage.removeItem(key));
       } catch {}
     },
   };
@@ -69,9 +82,42 @@
     autosave();
   }
 
+  // Settings dialog: the gear in the lab bar opens it. "Delete save" asks first, then wipes this
+  // prototype's stored data and restarts from a fresh state. Esc or Close shuts the dialog.
+  const settings = document.getElementById("settings");
+  const deleteBtn = document.getElementById("delete-save");
+  const deleteConfirm = document.getElementById("delete-confirm");
+  document.getElementById("settings-open").addEventListener("click", () => {
+    deleteConfirm.hidden = true;
+    deleteBtn.hidden = false;
+    deleteBtn.disabled = !SAVE_ENABLED;
+    settings.showModal();
+  });
+  let confirmShownAt = 0;
+  deleteBtn.addEventListener("click", () => {
+    deleteBtn.hidden = true;
+    deleteConfirm.hidden = false;
+    confirmShownAt = performance.now();
+    document.getElementById("delete-no").focus();
+  });
+  document.getElementById("delete-no").addEventListener("click", () => {
+    deleteConfirm.hidden = true;
+    deleteBtn.hidden = false;
+    deleteBtn.focus();
+  });
+  document.getElementById("delete-yes").addEventListener("click", () => {
+    // Delete appears where "Delete save" was: ignore the second half of a double-click.
+    if (performance.now() - confirmShownAt < 500) return;
+    save.clearAll();
+    location.reload();
+  });
+  // Keys pressed in the dialog stay in the dialog, so they never reach the game behind it.
+  settings.addEventListener("keydown", (e) => e.stopPropagation());
+
   const app = document.getElementById("app");
 
-  // Your code here.
+  // Your code here. If you listen for keys on document or window, skip events that come from a
+  // button (`if (e.target.closest("button, a")) return;`), or Space on the gear also plays a turn.
   console.log("Prototype ready", { app, state, newRun });
 
   // Thumbnail for the lab home page (assets/lab-capture.js). Optional: get the prototype to its
