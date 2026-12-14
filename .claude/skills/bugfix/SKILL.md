@@ -1,22 +1,20 @@
 ---
 name: bugfix
-description: Reproduce, diagnose and fix a bug in a prototype or the lab site, verify it in the browser, then get the fix reviewed.
+description: Find and fix a bug in a prototype or the lab site with the smallest correct change, check it, and report.
 argument-hint: <bug description, prototype id, console excerpt or steps>
 disable-model-invocation: true
 ---
 
 Fix this bug: **$ARGUMENTS**
 
-1. **Gather.** Ask `lab-scout` which prototype or shared file is involved (`prototypes/<id>/`,
-   `assets/`, `index.html`, `prototypes/registry.js`) and to pull the relevant code.
-2. **Reproduce.** Have `qa-tester` reproduce it in the browser: exact steps, expected vs actual,
-   viewport and color scheme, console excerpt, suspected cause with `path:line`. If it cannot be
-   reproduced from the information given, ask the user the specific questions needed and stop.
-3. **Fix.** Give the analysis to the owner: `prototype-builder` for a prototype,
-   `unity-webgl-integrator` for a Unity build, `lab-maintainer` for the home page or shared files.
-   Ask for the smallest correct fix, not a refactor.
-4. **Verify.** `node tools/check-lab.mjs` passes, and `qa-tester` confirms the repro steps no longer
-   fail and nothing nearby regressed. For shared files, every prototype on the home page still loads.
-5. **Review.** Send the diff to `code-reviewer` and resolve its findings.
-6. **Report**: root cause in one or two sentences, the fix, how it was verified, and anything the user
-   should re-check. Do not commit unless asked.
+1. **Find** the cause yourself: `grep` and read the relevant code in the prototype folder (or
+   `assets/`, `index.html`, `prototypes/registry.js`). If the report is too vague to locate it, ask
+   the user the one or two questions you need and stop.
+2. **Fix.** A small fix (a few lines): make it yourself. A larger one: one call to the owner
+   (`prototype-builder` for a prototype, `unity-webgl-integrator` for a Unity build, `lab-maintainer`
+   for the home page or shared files) with the cause as `path:line` and "smallest correct fix, not a
+   refactor".
+3. **Check**: `node tools/check-lab.mjs` passes. If the bug showed in the browser, load the page once
+   and confirm the repro steps no longer fail and the console is clean. For shared files, also load
+   the home page.
+4. **Report**: root cause in one or two sentences, the fix, how it was checked. Ask whether to commit.

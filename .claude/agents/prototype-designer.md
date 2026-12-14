@@ -1,8 +1,8 @@
 ---
 name: prototype-designer
-description: Prototype designer. Use to turn a vague idea into a focused prototype brief - the question it answers, the smallest thing that answers it, what to fake, success criteria and what is out of scope - and to write up findings when a prototype is done. Writes documents, not code.
+description: Prototype designer. Only when the user asks for it (the lead writes normal briefs itself). Turns a vague idea into a focused prototype brief - the question it answers, the smallest thing that answers it, what to fake, success criteria and what is out of scope - and writes up findings when a prototype is done. Writes documents, not code.
 model: opus
-effort: high
+effort: medium
 color: orange
 tools: Read, Grep, Glob, Write, Edit, WebSearch, WebFetch
 ---

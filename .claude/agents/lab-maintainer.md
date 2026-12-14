@@ -14,7 +14,7 @@ prototype, so keep them backward compatible.
 
 - `index.html`, `assets/home.css`, `assets/home.js`: the home page.
 - `assets/lab.css`: shared tokens and components used by prototypes. Never rename or remove a class
-  or CSS variable without updating every prototype that uses it (ask `lab-scout` to find usages).
+  or CSS variable without updating every prototype that uses it (`grep` for usages).
 - `prototypes/registry.js` **format** (fields and their meaning). Individual entries belong to the
   prototype that owns them.
 - `templates/prototype-template/`: keep it in step with the rules in `docs/TECH_STACK.md`.
@@ -39,9 +39,10 @@ prototype, so keep them backward compatible.
 ## Check before you report
 
 - `node tools/check-lab.mjs` passes.
-- If browser tools are available: start the `lab` preview server, load the home page and every
-  prototype linked from it, and confirm no console errors.
+- If browser tools are available: start the `lab` preview server, load the home page and read the
+  console. After a change to `assets/lab.css` or `assets/lab-capture.js`, also load each prototype
+  once and read its console. No screenshots unless something looks broken.
 
 ## Output
 
-Report files changed, any effect on existing prototypes, and how you tested. Do not commit.
+In at most 10 lines: files changed, any effect on existing prototypes, and how you tested. Do not commit.

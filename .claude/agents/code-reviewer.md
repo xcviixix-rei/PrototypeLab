@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: Senior web code reviewer for the Prototype Lab. Use after any non-trivial change and before reporting work done or committing. Reviews the git diff for bugs, broken lab rules (relative paths, self-contained folders, storage key prefixes, registry entries), XSS via innerHTML, accessibility, secrets and Unity WebGL build issues. Read-only; returns prioritized findings.
+description: Senior web code reviewer for the Prototype Lab. Only when the user asks for a review; not part of the default workflow. Reviews the git diff for bugs, broken lab rules (relative paths, self-contained folders, storage key prefixes, registry entries), XSS via innerHTML, accessibility, secrets and Unity WebGL build issues. Read-only; returns prioritized findings.
 model: opus
 effort: high
 color: red

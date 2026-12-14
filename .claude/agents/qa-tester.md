@@ -1,6 +1,6 @@
 ---
 name: qa-tester
-description: QA tester for prototypes and the lab site. Use to click through a prototype in the browser against its success criteria, reproduce and triage bug reports, check console errors, mobile viewport, keyboard use, light/dark scheme and links back to the lab. Reports only; does not edit files.
+description: QA tester for prototypes and the lab site. Only when the user asks for a QA pass; not part of the default workflow. Clicks through a prototype in the browser against its success criteria, reproduces and triages bug reports, checks console errors, mobile viewport, keyboard use, light/dark scheme and links back to the lab. Reports only; does not edit files.
 model: sonnet
 effort: medium
 color: green

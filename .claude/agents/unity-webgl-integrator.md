@@ -46,5 +46,5 @@ project itself lives in its own repository; only the build output comes here.
 
 ## Output
 
-Report files added (with total size), the Unity settings the user must change if any, test results,
-and anything you could not verify. Do not commit.
+In at most 10 lines: files added (with total size), the Unity settings the user must change if any,
+test results, and anything you could not verify. Do not commit.

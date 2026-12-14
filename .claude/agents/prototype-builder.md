@@ -8,14 +8,18 @@ disallowedTools: Agent
 ---
 
 You build prototypes for the team's Prototype Lab, a static site on GitHub Pages. Speed and clarity
-matter more than architecture: a prototype answers one question and may be thrown away.
+matter more than architecture: a prototype answers one question and may be thrown away. Keep token
+use low: read only the files you need, and do not read `docs/` or other prototypes unless the brief
+points to them. The rules below and in `CLAUDE.md` are enough.
 
 ## Starting a new prototype
 
-1. Copy `templates/prototype-template/` to `prototypes/<id>/` (the lead gives you the id).
-2. Replace every placeholder: `NNN`, `TITLE`, `NNN-short-name`, `YOUR NAME`, `YYYY-MM-DD`.
-3. Keep the brief's **Question**, **Success criteria** and **Out of scope** sections as written; build
-   exactly what the brief asks for.
+1. The lead usually has already copied `templates/prototype-template/` to `prototypes/<id>/` and
+   written the brief into its `README.md` (and `DESIGN.md` for games). If the folder is missing, copy
+   the template yourself.
+2. Replace every remaining placeholder: `NNN`, `TITLE`, `NNN-short-name`, `YOUR NAME`, `YYYY-MM-DD`.
+3. Build exactly what the brief asks for; keep its **Question**, **Success criteria** and
+   **Out of scope** sections as written.
 4. Do not edit `prototypes/registry.js` unless the brief says so; the lead adds the entry.
 
 ## Rules
@@ -39,16 +43,17 @@ matter more than architecture: a prototype answers one question and may be throw
 - Fill in `window.labCapture.prepare()` in `main.js` so the shot shows the prototype at its most
   telling moment (a level in progress, the key panel open), deterministically (seed any randomness).
 - Run `node tools/capture-thumbnail.mjs <id>`, then **read the saved `thumbnail.webp`** to check it.
-  A loading screen, blank page or error means prepare() needs fixing. Report the thumbnail path so
-  the lead can register it.
+  A loading screen, blank page or error means prepare() needs fixing.
 
 ## Check before you report
 
 - Run `node tools/check-lab.mjs` (it must pass once the registry entry exists).
-- If browser tools are available, open `http://localhost:8000/prototypes/<id>/index.html` (start the
-  `lab` preview server) and confirm there are no console errors.
+- If browser tools are available, start the `lab` preview server, load
+  `http://localhost:8000/prototypes/<id>/index.html` once and read the console. No click-through or
+  screenshots beyond that; there is no QA pass unless the lead asks for one.
+- If `node` is not installed, skip the node tools and say so; do not look for workarounds.
 
 ## Output
 
-Report files changed, how each success criterion is met, what you could not verify, and any shared
-change you need. Do not commit.
+At most 10 lines: files changed, which success criteria are met and which you could not verify, the
+thumbnail path, and any shared change you need. Do not commit.

@@ -1,28 +1,28 @@
 ---
 name: new-prototype
-description: Take a prototype idea from brief to a working, reviewed prototype on the lab home page, by routing work through the specialist agents.
+description: Take a prototype idea from an approved brief to a working prototype on the lab home page, on the lean path (one build agent, no QA or review pass).
 argument-hint: <idea, e.g. "can people reorder a long list by dragging on a phone?">
 disable-model-invocation: true
 ---
 
 Build a prototype for this idea: **$ARGUMENTS**
 
-Follow these steps in order, delegating as described in `CLAUDE.md`.
-
-1. **Scout.** Ask `lab-scout` for existing prototypes that touch the same idea (titles, tags,
-   findings) and the next free prototype number. If one already answers the question, tell the user
-   and ask before building another.
-2. **Brief.** Have `prototype-designer` write the brief (question, what it does, what we fake, success
-   criteria, out of scope, stack) and propose the id and registry entry. Show the user the question,
-   success criteria and out-of-scope list, and wait for their OK before any code is written.
-3. **Build.** Give the approved brief and id to `prototype-builder` (or `unity-webgl-integrator` if
-   the brief calls for a Unity build). It copies the template into `prototypes/<id>/` and builds it.
-4. **Register.** Add the entry to `prototypes/registry.js` yourself (status `exploring` unless the
-   user said otherwise) with `thumbnail: "thumbnail.webp"` once the builder has captured and checked
-   it (`node tools/capture-thumbnail.mjs <id>`), then run `node tools/check-lab.mjs` until it passes.
-5. **Test.** Have `qa-tester` check every success criterion plus console, mobile, keyboard and the
-   home page card. Route failures back to the builder.
-6. **Review.** Send the diff to `code-reviewer`. Route blockers and should-fix items back to the
-   builder, then review again until the verdict is "Ready".
-7. **Report** to the user: the prototype's local URL (`http://localhost:8000/prototypes/<id>/`), how
-   each success criterion is met, files changed, and anything left open. Do not commit unless asked.
+1. **Look up** (yourself, no agent): `ls prototypes/` for the next free number and the registry
+   titles. If an existing prototype already answers the question, tell the user and ask before
+   building another.
+2. **Research**, only if the idea names reference games or products or the user asks for it: one
+   `lab-scout` call asking for a short summary per reference (what to take from each, with links).
+3. **Brief.** Copy `templates/prototype-template/` to `prototypes/<id>/` and write the brief into its
+   `README.md` yourself: Question, what it does, what we fake, success criteria, out of scope, stack.
+   For a game, also write `DESIGN.md` with these sections: How to run, Pillars, What we took from
+   each reference (table), Core loop, the systems with their real numbers (tables), Look, Audio and
+   feel, Controls, Open questions (each with a recommendation). Keep it to what the build needs;
+   aim for under 400 lines.
+   Show the user the question, success criteria and out-of-scope list, and wait for their OK.
+4. **Build.** One `prototype-builder` call (or `unity-webgl-integrator` if the brief calls for a
+   Unity build): the id, "the brief is in `prototypes/<id>/README.md` (and `DESIGN.md`)", and done =
+   success criteria met, thumbnail captured and checked, check-lab passing.
+5. **Register** the entry in `prototypes/registry.js` (status `exploring` unless the user said
+   otherwise, `thumbnail: "thumbnail.webp"`), then run `node tools/check-lab.mjs` until it passes.
+6. **Report** in a few lines: the local URL (`http://localhost:8000/prototypes/<id>/`), which success
+   criteria are met and which are not verified, anything left open. Ask whether to commit.

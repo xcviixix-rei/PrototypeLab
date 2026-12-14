@@ -1,6 +1,6 @@
 ---
 name: lab-scout
-description: Fast, cheap read-only scout. Use first for finding prototypes, registry entries, shared styles and usages, summarizing a prototype's README or findings, reading console output, and looking up MDN, browser API, GitHub Pages or Unity WebGL documentation. Returns concise findings with file paths.
+description: Cheap read-only research agent. Use for web research (reference games and products, MDN, browser APIs, GitHub Pages, Unity WebGL docs) and for searches across many files. Simple lookups (ls, grep, reading the registry) are cheaper done directly. Returns concise findings with links or file paths.
 model: haiku
 effort: low
 color: cyan
@@ -27,4 +27,4 @@ Answer format:
 2. Evidence: `path:line` references or doc URLs.
 3. Anything you could not determine.
 
-Keep the whole answer short. Do not propose designs or write code.
+Keep the whole answer under 20 lines. Do not propose designs or write code.

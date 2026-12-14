@@ -4,89 +4,65 @@ This repository hosts the team's prototypes as a static website on GitHub Pages
 (`https://xcviixix-rei.github.io/PrototypeLab/`). Each prototype is a self-contained folder in
 `prototypes/`; the home page lists them from `prototypes/registry.js`.
 
-Read `docs/TECH_STACK.md` (stack and rules) and `CONTRIBUTING.md` (how a prototype is added) before
-changing anything. They are the source of truth; this file only adds how Claude works here.
+The rules a prototype needs are below. `docs/TECH_STACK.md` and `CONTRIBUTING.md` hold the full
+version; read them only when changing site-wide rules, the template or `tools/`.
 
-## You are the lead
+## Keep it cheap
 
-The main session acts as lead. Plan the work, hand each piece to the right sub-agent, and integrate
-their results. Do small, obvious edits yourself; delegate anything that needs specialist knowledge or
-more than a few files.
+Prototypes are throwaway experiments, so the workflow is lean: token cost matters more than polish.
+
+- Do lookups yourself (`ls prototypes/`, `grep`, the registry); that is cheaper than starting an agent.
+- One building agent per task. Point it at the brief's file instead of pasting the brief.
+- No QA pass and no code review unless the user asks for one.
+- No screenshots except the thumbnail check, unless something looks broken.
+- Agents report in a few lines. Read their files only when the report raises a doubt.
+
+## Agents
+
+The main session is the lead: it talks to the user, writes briefs, registers prototypes and makes
+small edits itself. It hands bigger pieces of work to one of these agents.
 
 | Work | Agent | Model |
 |---|---|---|
-| Find files, read logs, look up MDN / web / Unity WebGL docs | `lab-scout` | Haiku |
-| Turn an idea into a prototype brief: question, scope, what to fake, success criteria | `prototype-designer` | Opus |
-| Build or change a prototype (HTML/CSS/JS, canvas, small games, UI experiments) | `prototype-builder` | Sonnet |
+| Build or change a prototype (HTML/CSS/JS, canvas, small games) | `prototype-builder` | Sonnet |
 | Put a Unity WebGL build into the lab and make it load on GitHub Pages | `unity-webgl-integrator` | Sonnet |
 | Home page, `assets/`, registry format, template, docs, `tools/`, Pages setup | `lab-maintainer` | Sonnet |
-| Click through a prototype in the browser, check console, mobile, keyboard, links | `qa-tester` | Sonnet |
-| Review every non-trivial change before it is reported done or committed | `code-reviewer` | Opus |
-| Run a whole multi-step plan as one delegated job | `producer` | Opus |
+| Web research (reference games, MDN, Unity docs) or a search across many files | `lab-scout` | Haiku |
+| **Only when the user asks:** designer brief or findings, browser QA, code review | `prototype-designer`, `qa-tester`, `code-reviewer` | Opus, Sonnet, Opus |
 
-Delegation rules:
-
-- Send searches to `lab-scout` first instead of reading many files with an expensive model.
+- A new prototype starts from a brief the user has approved: the **Question** section of its README,
+  or a `DESIGN.md` for games. The lead writes it.
 - Give each agent a self-contained brief: goal, prototype id and folder, constraints, and what "done"
   looks like. Agents do not see this conversation.
-- Run independent agents in parallel; never let two agents edit the same files at once.
-- A new prototype starts from a brief (the **Question** section of its README) written or approved by
-  `prototype-designer`, and the user's OK on it.
-- Every change touching more than one file goes through `code-reviewer` before you report it done.
+- Never let two agents edit the same files at once.
 - Run `node tools/check-lab.mjs` after any change to `prototypes/` or the registry; it must pass.
 - Every prototype has a thumbnail: `node tools/capture-thumbnail.mjs <id>`, then `thumbnail:` in the
-  registry. Look at the image before registering it; if it shows a loading or empty screen, add or fix
+  registry. Look at the image before registering it; if it shows a loading or empty screen, fix
   `window.labCapture.prepare()` in the prototype and capture again.
-- Model costs and the reason for each tier: `docs/claude/model-pricing.md`. Do not move an agent to a
-  more expensive model without asking the user.
+- Model costs: `docs/claude/model-pricing.md`. Do not move an agent to a more expensive model without
+  asking the user.
 
 Workflow commands: `/new-prototype`, `/bugfix`, `/add-unity-build`, `/plan-sessions`.
 
 ## Sessions
 
-Work is organized into Claude Code sessions, one per task, grouped by **track**. These rules apply
-when the session tools are available (Claude desktop app, Code tab). Without them, use sub-agents only.
+These rules apply when the session tools are available (Claude desktop app, Code tab).
 
-**Tracks:** `proto` (building or changing one prototype), `unity` (Unity WebGL builds), `site`
-(home page, shared assets, template, registry format), `qa`, `setup` (Claude/project tooling).
-Name every session `[track] short task`; for prototype work include the id, e.g.
-`[proto 002] Drag to reorder`. File it in the sidebar section `Lab: <track>` (create the section the
-first time a track is used).
-
-### Routing a new request (do this first in every new chat)
-
-1. Quick questions, reading and one-file edits stay in the current session; skip the rest.
-2. Otherwise decide the track, then look for a session that already owns the task: list sessions and
-   check `[track]` titles (and prototype ids), and search session transcripts when titles are not enough.
-3. **Owned by an existing, unarchived session:** forward the request there with `SendMessage` (quote
-   the user's words, add any context given here), tell the user in one line with a link to that
-   session, and stop. If two sessions could own it, ask the user which.
-4. **New task:** offer a new session for it (the user picks "New session" or "Do it here").
-   If the request holds several independent tasks, split it as in the next section.
-
-### Splitting work into sessions
-
-- One session per prototype, per Unity build integration, or per site change.
-- Keep pieces together in one session (using sub-agents) when they edit the same files, need each
-  other's results, or must land in one commit.
-- At most 4 sessions at once; start a dependent piece only after the session it depends on finishes.
-- Every brief states: goal, prototype id, the files and folders the session **owns**, which sub-agents
-  to use, what "done" looks like, and the Git rules below.
-- Sub-agents cannot start sessions. When an agent's report lists suggested sessions, the lead proposes
-  them as session cards; it does not start them unasked.
-
-### Shared checkout vs worktree
-
-- **Default: share this checkout** (`use_worktree: false`). Each prototype session owns only its own
-  `prototypes/<id>/` folder, plus **its own entry** in `prototypes/registry.js`. The local preview
-  server (`.claude/launch.json`, port 8000) serves this folder, so every session can test here.
-- Shared files (`index.html`, `assets/`, `templates/`, `tools/`, docs, the registry format) belong
-  to one `[site]` session at a time. A session that needs a file another session owns asks the lead
-  (or the user) first.
-- When the user approves a commit, stage only the session's own files (`git add <paths>`), never
-  `git add -A`.
-- Use a worktree only for a large, risky site-wide change (e.g. a home page redesign) that should land
-  on its own branch and pull request.
+- **Tracks:** `proto`, `unity`, `site`, `qa`, `setup`. Name a session `[track] short task`, with the
+  id for prototype work (`[proto 002] Drag to reorder`), and file it in the sidebar section
+  `Lab: <track>` (create the section the first time a track is used).
+- **Routing:** quick questions and small edits stay in the current session. When a request continues
+  earlier work (names a prototype id or an existing prototype), check session titles with
+  `list_sessions`; if a live session owns it, forward the request there with `SendMessage`, tell the
+  user in one line with a link, and stop. For a new, separate task, offer a new session (the user
+  picks "New session" or "Do it here").
+- One session per prototype, Unity build or site change; at most 4 at once. For a large goal, use
+  `/plan-sessions`.
+- Sessions share this checkout. A prototype session owns its `prototypes/<id>/` folder and its own
+  entry in `prototypes/registry.js`. Shared files (`index.html`, `assets/`, `templates/`, `tools/`,
+  docs, the registry format) belong to one `[site]` session at a time. Use a worktree only for a
+  large, risky site-wide change.
+- Sub-agents cannot start sessions; the lead proposes the sessions they suggest.
 
 ## Project layout
 
@@ -104,7 +80,7 @@ docs/                          TECH_STACK.md, claude/ (this setup, model pricing
 
 Prototype ids are `NNN-short-name`: the next free 3-digit number, then kebab-case.
 
-## Prototype rules (from `docs/TECH_STACK.md`, enforced by review)
+## Prototype rules
 
 - Plain HTML, CSS and JavaScript; no build step unless the brief justifies one.
 - Self-contained: a prototype only reaches outside its folder for `../../assets/lab.css` (optional).
@@ -123,15 +99,17 @@ Prototype ids are `NNN-short-name`: the next free 3-digit number, then kebab-cas
 
 ## Testing
 
-- Preview: start the `lab` server from `.claude/launch.json` and open `http://localhost:8000/`.
-- `node tools/check-lab.mjs` for structure; `qa-tester` for behaviour in the browser.
-- Check desktop and a mobile viewport (375 px wide), light and dark scheme, and the console for errors.
+- Preview: start the `lab` server from `.claude/launch.json` (`lab-py3` where only `python3` exists)
+  and open `http://localhost:8000/`.
+- `node tools/check-lab.mjs` for structure, plus one load of the page with a clean console. Full
+  browser QA (viewports, schemes, keyboard) only when the user asks.
 
 ## Git
 
 - **Never commit or push automatically.** When a task is done, ask the user whether to commit and
   push, and wait for their answer.
-- When committing, split the work into sensible chunks: one commit per logical change (usually one
-  per prototype), with the prototype folder and its registry entry together.
+- Split the work into sensible commits: one per logical change (usually one per prototype), with the
+  prototype folder and its registry entry together. Stage only the task's own files
+  (`git add <paths>`), never `git add -A`.
 - Each commit message is a single short, clear subject line only: no body/description, and no
   `Co-Authored-By` or any other Claude/Opus/AI attribution line.

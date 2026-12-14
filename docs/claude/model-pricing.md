@@ -69,8 +69,8 @@ model of each family: `opus` → Opus 5.5, `sonnet` → Sonnet 5.5, `haiku` → 
 
 | Tier | Model | Relative cost (output) | Agents |
 |---|---|---|---|
-| Reasoning | Opus 5.5 ($4 / $20) | 40× Haiku, 2× Sonnet | `producer` (lead), `prototype-designer`, `code-reviewer` |
-| Building | Sonnet 5.5 ($2 / $10) | 20× Haiku | `prototype-builder`, `unity-webgl-integrator`, `lab-maintainer`, `qa-tester` |
+| Reasoning | Opus 5.5 ($4 / $20) | 40× Haiku, 2× Sonnet | `prototype-designer`, `code-reviewer` (both only on request) |
+| Building | Sonnet 5.5 ($2 / $10) | 20× Haiku | `prototype-builder`, `unity-webgl-integrator`, `lab-maintainer`, `qa-tester` (on request) |
 | Scouting | Haiku 5.5 ($0.10 / $0.50) | 1× | `lab-scout` |
 
 ### Effort per agent
@@ -82,13 +82,12 @@ to `high`.
 
 | Agent | Model | Effort | Why |
 |---|---|---|---|
-| `producer` | Opus 5.5 | high | Planning and splitting work; a bad plan wastes every agent after it |
-| `prototype-designer` | Opus 5.5 | high | A sharp question is what makes a prototype cheap |
-| `code-reviewer` | Opus 5.5 | high | Last gate before a commit; missed bugs cost more than tokens |
+| `prototype-designer` | Opus 5.5 | medium | On request only; the lead writes normal briefs itself |
+| `code-reviewer` | Opus 5.5 | high | On request only; when asked for, a review should be thorough |
 | `prototype-builder` | Sonnet 5.5 | medium | Coding small pages against a clear brief |
 | `unity-webgl-integrator` | Sonnet 5.5 | medium | Mostly well-documented settings and file moves |
 | `lab-maintainer` | Sonnet 5.5 | medium | Small, well-scoped changes to shared files |
-| `qa-tester` | Sonnet 5.5 | medium | Checks derived from written success criteria |
+| `qa-tester` | Sonnet 5.5 | medium | On request only; checks derived from written success criteria |
 | `lab-scout` | Haiku 5.5 | low | Search and lookup only; speed matters more than depth |
 
 `xhigh` and `max` are not used by default. Raise one agent a level only when it keeps failing at
@@ -97,27 +96,32 @@ it cheaper or faster. Change one agent at a time so you can tell what made the d
 
 Rules of thumb:
 
-1. Search, file listing, doc lookup → `lab-scout` (Haiku). Never spend Opus on grep.
-2. Building and changing prototypes against a brief → a Sonnet agent.
-3. Open questions about what to prototype, planning, and reviews that gate a merge → an Opus agent.
+1. A file listing or a quick grep → do it directly; starting any agent costs more than the lookup.
+   Web research and searches across many files → `lab-scout` (Haiku).
+2. Building and changing prototypes against a brief → one Sonnet agent per task.
+3. Briefs and planning → the lead (main session). QA and review agents only when the user asks.
 4. Fable 5.2 ($8 / $40) is **not** assigned to any agent. Use it only when you explicitly ask for it
    on a problem the Opus agents have failed to solve.
 
 ### Example cost of one prototype (API billing)
 
-A typical `/new-prototype` run: scout 60K in / 3K out, designer 40K / 5K, builder 200K / 25K,
-QA 150K / 6K, reviewer 100K / 5K, with about 60% of input served from cache.
+A typical `/new-prototype` run on the lean path: the lead writes the brief in its own session
+(about 15K in / 5K out, no cold start), the builder takes 200K in / 25K out, with about 60% of input
+served from cache.
 
-| Step | Model | Approx. cost |
-|---|---|---:|
-| Scout | Haiku 5.5 | < $0.01 |
-| Brief | Opus 5.5 | $0.17 |
-| Build | Sonnet 5.5 | $0.42 |
-| QA | Sonnet 5.5 | $0.19 |
-| Review | Opus 5.5 | $0.27 |
-| **Total** | | **≈ $1.06** |
+| Step | Model | Lean path (now) | Old path (until 2026-12-14) |
+|---|---|---:|---:|
+| Scout | Haiku 5.5 | — (lead uses `ls`) | < $0.01 |
+| Brief | Opus 5.5 | $0.13 (lead) | $0.17 (designer agent) |
+| Build | Sonnet 5.5 | $0.42 | $0.42 |
+| QA | Sonnet 5.5 | — | $0.19 |
+| Review | Opus 5.5 | — | $0.27 |
+| Fix + re-review round | Sonnet + Opus | — | ≈ $0.40 each |
+| **Total** | | **≈ $0.55** | **≈ $1.06 – $1.46** |
 
-The same run with every step on Opus 5.5 is about $1.83.
+Not in the table: each agent handoff also costs the lead a turn, so the old path's five to seven
+handoffs added more on top. Long design docs are the other big lever: a 900-line `DESIGN.md` costs
+more to write than the whole brief step above, and the builder reads it on every turn.
 
 ## Updating this file
 

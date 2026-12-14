@@ -9,7 +9,7 @@ building prototypes. It follows the same pattern as the team's Unity game setup
 | Path | Purpose |
 |---|---|
 | `CLAUDE.md` | Project rules and the delegation table; loaded by every session |
-| `.claude/agents/` | 8 sub-agents (see below) |
+| `.claude/agents/` | 7 sub-agents (see below) |
 | `.claude/skills/` | Workflow commands `/new-prototype`, `/bugfix`, `/add-unity-build`, `/plan-sessions` |
 | `.claude/hooks/` + `.claude/settings.json` | Safety hooks (see below) |
 | `.claude/launch.json` | The `lab` local preview server (`python -m http.server 8000`) |
@@ -21,22 +21,21 @@ building prototypes. It follows the same pattern as the team's Unity game setup
 
 | Agent | Model | Effort | Role |
 |---|---|---|---|
-| `producer` | Opus 5.5 | high | Lead: plans and runs multi-step work by delegating |
-| `prototype-designer` | Opus 5.5 | high | Prototype briefs (question, scope, success criteria) and findings |
-| `code-reviewer` | Opus 5.5 | high | Read-only review before done |
 | `prototype-builder` | Sonnet 5.5 | medium | Builds and changes prototypes (HTML/CSS/JS) |
 | `unity-webgl-integrator` | Sonnet 5.5 | medium | Brings Unity WebGL builds into the lab |
 | `lab-maintainer` | Sonnet 5.5 | medium | Home page, shared styles, template, registry format, docs, tools |
-| `qa-tester` | Sonnet 5.5 | medium | Clicks through prototypes in the browser; reports only |
-| `lab-scout` | Haiku 5.5 | low | Cheap read-only search and doc lookup |
+| `lab-scout` | Haiku 5.5 | low | Cheap web research and broad searches |
+| `prototype-designer` | Opus 5.5 | medium | Only on request: a designer-written brief, or findings when closing a prototype |
+| `qa-tester` | Sonnet 5.5 | medium | Only on request: clicks through a prototype in the browser; reports only |
+| `code-reviewer` | Opus 5.5 | high | Only on request: read-only review of the diff |
 
 Model and effort are set in each agent's frontmatter (`model:` and `effort:`). The reasons are in
 `docs/claude/model-pricing.md`.
 
-Specialists cannot start other agents (`disallowedTools: Agent`, or a `tools:` list without `Agent`)
-so costs stay predictable; only the main session and `producer` delegate. By default the main
-session is the lead. To run a whole session as the producer instead, start Claude Code with
-`claude --agent producer`.
+The workflow is deliberately lean, because prototypes are throwaway: the main session is the lead,
+writes briefs and does lookups itself, and hands each build to a single agent. QA and code review
+are not part of the default flow; ask for them when a prototype needs them. Specialists cannot start
+other agents (`disallowedTools: Agent`, or a `tools:` list without `Agent`), so costs stay predictable.
 
 ## Hooks
 
@@ -57,13 +56,14 @@ Both need **Node.js 18+** on the machine running Claude Code.
 ## Daily use
 
 - `/new-prototype can people reorder a long list by dragging on a phone?` takes an idea through brief
-  (you approve it), build, registry entry, browser QA and review.
+  (you approve it), build and registry entry.
 - `/add-unity-build D:/Builds/JumpTest jump-feel` brings a Unity WebGL build in and tells you which
   Unity settings to change if it won't load on Pages.
-- `/bugfix 001 reset button doesn't clear after reload` reproduces in the browser, fixes, re-checks.
+- `/bugfix 001 reset button doesn't clear after reload` finds the cause, makes the smallest fix, re-checks.
 - `/plan-sessions three onboarding prototypes plus tag filters on the home page` splits big goals
   into sessions.
 - Or just ask; the main session delegates using the table in `CLAUDE.md`.
+- Want a second look? Ask for a QA pass (`qa-tester`) or a review (`code-reviewer`) explicitly.
 - `node tools/check-lab.mjs` any time to check structure (also run by the agents).
 - `node tools/capture-thumbnail.mjs <id>` to (re)capture a card thumbnail; or open a prototype with
   `?capture` and press **Capture**.
@@ -75,8 +75,8 @@ In the Claude desktop app, work is organized into one session per task, grouped 
 
 - Sessions are named `[track] task` (prototype work includes its id: `[proto 002] Drag to reorder`)
   and filed under sidebar sections named `Lab: <track>`.
-- **New chat, existing task:** the session first checks your other sessions. If one already owns the
-  task, it forwards your message there and links it.
+- **New chat, existing task:** when your request continues earlier work, the session checks your other
+  sessions' titles. If one already owns the task, it forwards your message there and links it.
 - **New chat, new task:** it offers a new session as a card. You choose "New session" or "Do it here".
 - **Big request:** independent pieces are proposed as separate sessions. Nothing starts without your OK.
 - Sessions share this folder by default. Each prototype session owns its own `prototypes/<id>/` folder
