@@ -57,4 +57,14 @@ window.PROTOTYPES = [
     created: "2026-12-11",
     thumbnail: "thumbnail.webp",
   },
+  {
+    id: "005-mole-idler",
+    title: "Molehill Millionaire",
+    description: "Carnival whack-a-mole idle incremental: can a crew of fallible Whack-Bots, with an accuracy stat you raise against dodgy, high-value moles, take over the tapping without making your own taps pointless?",
+    status: "exploring",
+    tags: ["game", "idle", "incremental", "prestige", "whack-a-mole", "carnival", "mobile"],
+    author: "xcviixix-rei",
+    created: "2026-12-13",
+    thumbnail: "thumbnail.webp",
+  },
 ];

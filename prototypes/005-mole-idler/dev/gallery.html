@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Molehill Millionaire · arcade art gallery</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Monoton&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { color-scheme: dark; --bg:#0a0618; --card:#140a2e; --text:#f2fbff; --muted:#a99bd6; --line:#3a2a78; --accent:#ff2bd6; --accent-d:#20e3ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 Nunito, system-ui, sans-serif; padding:0 16px 60px; }
+  header { max-width:1100px; margin:0 auto; padding:18px 0 6px; display:flex; flex-wrap:wrap; gap:10px 18px; align-items:center; }
+  h1 { font:400 15px 'Press Start 2P', monospace; margin:0; flex:1 1 280px; }
+  h2 { font:400 12px 'Press Start 2P', monospace; color:#ffe14a; margin:34px 0 8px; }
+  main { max-width:1100px; margin:0 auto; }
+  p.note { color:var(--muted); margin:2px 0 10px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin:8px 0; }
+  label { display:inline-flex; gap:6px; align-items:center; }
+  button { font:700 13px Nunito, system-ui, sans-serif; border:2px solid var(--accent-d); background:#3a0f66; color:#fff; border-radius:6px; padding:6px 12px; cursor:pointer; }
+  button.alt { background:transparent; color:var(--accent-d); }
+  .sheet canvas { image-rendering:pixelated; background:#0a0618; border-radius:8px; }
+  button:focus-visible, input:focus-visible { outline:3px solid #ffe14a; outline-offset:2px; }
+  button[aria-pressed="true"] { background:#ff2bd6; border-color:#ffe14a; }
+  canvas { display:block; max-width:100%; border-radius:14px; background:#0a0618; touch-action:manipulation; }
+  .stage { position:relative; width:100%; margin:6px 0; }
+  .stage.phone { width:375px; }
+  .hud { position:absolute; left:8px; top:8px; background:rgba(10,6,24,.8); color:#7dff4a; font:400 10px 'Press Start 2P', monospace; padding:4px 10px; border-radius:999px; pointer-events:none; }
+  .moles { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(570px,100%),1fr)); gap:10px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:8px 10px 6px; }
+  .card b { font:400 10px 'Press Start 2P', monospace; }
+  .icons { display:flex; flex-wrap:wrap; gap:10px; }
+  .icon { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:8px; text-align:center; font-size:12px; color:var(--muted); }
+  .icon .sizes { display:flex; align-items:flex-end; gap:6px; justify-content:center; margin-bottom:4px; }
+  .icon canvas { background:transparent; border-radius:0; }
+  input[type=range] { width:150px; }
+  /* narrow screens: wide canvases keep their size and scroll sideways instead of squashing */
+  .hscroll, .card { overflow-x:auto; max-width:100%; }
+  .hscroll canvas, .card canvas { max-width:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Molehill Millionaire: arcade art gallery and stress test</h1>
+  <label><input type="checkbox" id="reduce"> reduce motion</label>
+  <label><input type="checkbox" id="phone"> 375 px wide</label>
+  <button type="button" id="benchBtn" class="alt">run 240-frame benchmark</button> <span id="benchOut" class="note"></span>
+</header>
+<main>
+
+<h2>1. The arcade cabinet (marquee, CRT screen, neon holes, pixel moles, Whack-Bots, effects)</h2>
+<p class="note">Click a mole to whack it (mallet, POW burst, pixel confetti, coins, number, KO). Each click lights a control-panel button. Everything here is the same code the game page calls.</p>
+<div class="row">
+  <label>time of day (neon warmth) <input type="range" id="tod" min="0" max="1" step="0.01" value="0.6"></label>
+  <label>Whack-Bots <input type="range" id="crew" min="0" max="40" step="1" value="12"><span id="crewN">12</span></label>
+  <label>holes <input type="range" id="holesN" min="3" max="16" step="1" value="9"><span id="holesV">9</span></label>
+  <label>game over (CRT power-off, GAME OVER, INSERT COIN) <input type="range" id="sunset" min="0" max="1" step="0.01" value="0"></label>
+  <label>combo <input type="range" id="comboN" min="0" max="120" step="1" value="0"><span id="comboV">0</span></label>
+</div>
+<div class="row" id="toggles"></div>
+<div class="stage" id="stage"><canvas id="scene" aria-label="Cabinet scene"></canvas><div class="hud" id="hud">fps</div></div>
+
+<h2>2. Effects, big callouts and CRT</h2>
+<p class="note">Each button fires into the cabinet above (and you can click the cabinet to place the last button's effect). Callouts: max 2 at once, a newer one replaces an older one of lower priority.</p>
+<div class="row" id="fxbtns"></div>
+<div class="row" id="callbtns"></div>
+
+<h2>3. All 12 moles, every pose (hole radius 40 px, the phone size)</h2>
+<p class="note">Left to right: idle, hit, KO, taunt, frozen, alt. Armored types (Hard Hat, Iron) show the helmet; the last cell shows them bare / shiny.</p>
+<div class="moles" id="moles"></div>
+<h2>3b. The pixel sprites: 1x (native), 3x and 4x, every face</h2>
+<p class="note">Faces: idle, blink, hit, KO, taunt, frozen. Logical grids: 32x32 (Baby 20x20, King 64x64), dark outline, neon rim pixels, nearest-neighbour scaling.</p>
+<div class="sheet hscroll" id="sheet"></div>
+
+<h2>4. The Mole King, four poses</h2>
+<div class="row"><label><input type="checkbox" id="kingCrown" checked> crown on</label><label>rage <input type="range" id="kingRage" min="0" max="1" step="0.01" value="0"></label></div>
+<div class="hscroll"><canvas id="king" width="640" height="300" aria-label="Mole King poses"></canvas></div>
+
+<h2>5. The Whack-Bots, all poses, normal and Veteran (gold chrome, pixel art)</h2>
+<div class="hscroll"><canvas id="gnomes" width="900" height="300" aria-label="Whack-Bot poses"></canvas></div>
+
+<h2>6. Icons at 24, 48 and 96 px</h2>
+<div class="icons" id="icons"></div>
+
+<h2>7. Number formats</h2>
+<p class="note" id="fmts"></p>
+
+</main>
+<script src="../js/util.js?v=16"></script>
+<script src="../js/art-core.js?v=16"></script>
+<script src="../js/art-scene.js?v=16"></script>
+<script src="../js/art-moles.js?v=16"></script>
+<script src="../js/art-bots.js?v=16"></script>
+<script src="../js/fx.js?v=16"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var dpr = Math.min(3, window.devicePixelRatio || 1);
+  var reduce = false;
+  var HOLE_R_PHONE = 40;
+  ART.init({ dpr: dpr, holeR: 56 });
+  FX.init({ maxParticles: 60, maxNumbers: 12, dpr: dpr });
+
+  /* ---------- scene canvas */
+  var scene = $('scene'), sctx = scene.getContext('2d'), stage = $('stage');
+  var SW = 640, SH = 600, lay = null, seats = [];
+  var cash = 1234567, cashShown = cash;
+  var stress = false, frenzyOn = false, luckyOn = false, rumbleOn = false, kingOn = false;
+  var holes = [], gnomes = [];
+  var rng = U.rng(7);
+
+  function resizeScene() {
+    var w = Math.min($('phone').checked ? 375 : stage.clientWidth || 640, 700);
+    var h = Math.round(w < 500 ? w * 1.38 : w * 0.96);
+    SW = w; SH = h;
+    scene.style.width = w + 'px'; scene.style.height = h + 'px';
+    scene.width = Math.round(w * dpr); scene.height = Math.round(h * dpr);
+    FX.resize(w, h);
+    ART.init({ dpr: dpr, holeR: lay ? lay.r : 56 });
+    relayout();
+  }
+  function relayout() {
+    var n = +$('holesN').value;
+    lay = ART.layoutLawn(SW, SH, 4, 4);
+    seats = lay.seats(40);
+    FX.setScreen(lay.screen.x, lay.screen.y, lay.screen.w, lay.screen.h, lay.screen.r);
+    holes = [];
+    // fill the middle first, like the game
+    var order = lay.holes.slice().sort(function (a, b) { return (Math.abs(a.col - 1.5) + Math.abs(a.row - 1.5)) - (Math.abs(b.col - 1.5) + Math.abs(b.row - 1.5)); });
+    for (var i = 0; i < 16; i++) {
+      var h = order[i];
+      holes[h.i] = { x: h.x, y: h.y, i: h.i, open: i < n, type: 'mole', state: 'empty', rise: 0, wait: rng() * 1.2, up: 0, pose: 'idle', squash: 0, flash: 0, hitT: 0, t: rng() * 10, hp: 1, shiny: false };
+    }
+    gnomes = [];
+    for (i = 0; i < 40; i++) gnomes.push({ seat: i, state: 'sit', t: rng() * 5, p: 0, target: -1, kind: '', pose: 'sit', veteran: i % 5 === 4, flip: false });
+  }
+  var pickTypes = ART.MOLE_TYPES.slice();
+  function pickType() { return pickTypes[(rng() * pickTypes.length) | 0]; }
+
+  /* hole logic */
+  var kingRise = 0, kingT = 0, hammer = null, kingHit = 0;
+  function updateHoles(dt) {
+    for (var i = 0; i < 16; i++) {
+      var h = holes[i]; if (!h || !h.open) continue;
+      h.t += dt;
+      if (h.state === 'empty') { h.wait -= dt; if (h.wait <= 0) { h.state = 'rising'; h.type = pickType(); h.pose = 'idle'; h.squash = 0; h.hp = 1; h.shiny = rng() < 0.1; h.up = stress ? 0.5 + rng() * 0.7 : 1.2 + rng() * 2; h.rise = 0;
+        FX.burst('dirt', h.x, h.y + lay.r * 0.2, { n: stress ? 4 : 7 }); if (!stress) FX.burst('dust', h.x, h.y + lay.r * 0.3); } }
+      else if (h.state === 'rising') { h.rise += dt / 0.16; if (h.rise >= 1) { h.rise = 1; h.state = 'up'; } }
+      else if (h.state === 'up') {
+        if (h.pose === 'hit') { h.hitT -= dt; h.squash = Math.max(0, h.hitT / 0.2); h.flash = h.squash; if (h.hitT <= 0) { h.pose = 'ko'; h.state = 'ko'; h.up = 0.7; h.squash = 0; h.flash = 0; } }
+        else { h.up -= dt; if (h.up < 0.5 && h.up > 0.3 && (h.type === 'mole' || h.type === 'piggy')) h.pose = 'taunt'; if (h.up <= 0) h.state = 'falling'; }
+      }
+      else if (h.state === 'ko') { h.up -= dt; h.rise = Math.max(0, h.up / 0.7 * 1.0); if (h.up <= 0) { h.state = 'empty'; h.wait = stress ? rng() * 0.25 : 0.4 + rng() * 1.6; h.rise = 0; } }
+      else if (h.state === 'falling') { h.rise -= dt / 0.18; if (h.rise <= 0) { h.rise = 0; h.state = 'empty'; h.pose = 'idle'; h.wait = stress ? rng() * 0.2 : 0.3 + rng() * 1.8; } }
+      h.flash = Math.max(0, h.flash - dt * 6);
+    }
+  }
+  function whack(h, byHand) {
+    if (!h || h.state === 'empty' || h.state === 'ko') return;
+    h.pose = 'hit'; h.state = 'up'; h.hitT = 0.2; h.squash = 1; h.flash = 1; h.hp = Math.max(0, h.hp - 0.34);
+    var big = byHand && !stress;
+    FX.burst('dirt', h.x, h.y, { n: 5 });
+    if (h.type === 'hardhat' || h.type === 'iron') FX.burst('sparks', h.x, h.y - lay.r * 0.9);
+    FX.burst('coins', h.x, h.y - lay.r, { n: h.type === 'piggy' ? 4 : 2 });
+    if (h.type === 'piggy') FX.burst('coinFountain', h.x, h.y - lay.r * 0.8);
+    if (h.type === 'bomb') { FX.burst('smoke', h.x, h.y - lay.r); FX.shake(5, 250); }
+    if (h.type === 'lucky') FX.burst('clover', h.x, h.y - lay.r);
+    FX.number(h.x, h.y - lay.r * 1.7, byHand ? 24 : 6, { kind: byHand ? 'hand' : 'crew', key: 'h' + h.i });
+    if (byHand) { FX.burst('stars', h.x + lay.r * 0.4, h.y - lay.r * 1.6, { n: 3 }); FX.hitstop(45); FX.shake(2.5, 120); }
+    if (h.hp <= 0.02 || byHand) { h.hp = 1; FX.coinsTo(h.x, h.y - lay.r, SW - 52, 22, 4); cash += 24; }
+    if (big && h.type === 'golden') { FX.number(h.x, h.y - lay.r * 2.4, 123456, { kind: 'golden' }); FX.flash('#fff2b0', 140); }
+  }
+  scene.addEventListener('pointerdown', function (e) {
+    var r = scene.getBoundingClientRect(), x = (e.clientX - r.left) * SW / r.width, y = (e.clientY - r.top) * SH / r.height, best = null, bd = 1e9;
+    if (fxPick) { fxFire(fxPick, x, y); return; }
+    for (var i = 0; i < 16; i++) { var h = holes[i]; if (!h || !h.open) continue; var d = Math.hypot(h.x - x, h.y - lay.r * 0.5 - y); if (d < lay.r * 1.3 && d < bd) { bd = d; best = h; } }
+    hammer = { x: x, y: y, t: 0 }; ART.panelPress();
+    if (best) { best._h = true; setTimeout(function () { whack(best, true); }, 100); }
+    else FX.burst('dust', x, y, { n: 3 });
+  });
+  var comboCount = 0; $('comboN').addEventListener('input', function () { comboCount = +this.value; $('comboV').textContent = this.value; FX.combo(comboCount); });
+  setInterval(function () { if (comboCount >= 2) FX.combo(comboCount); }, 600);
+
+  /* gnomes */
+  function updateGnomes(dt, t) {
+    var n = +$('crew').value, i;
+    for (i = 0; i < 40; i++) {
+      var g = gnomes[i]; if (i >= n) continue;
+      g.t -= dt;
+      if (frenzyOn) { g.pose = 'dance'; g.state = 'dance'; continue; }
+      if (g.state === 'dance') { g.state = 'sit'; g.t = rng(); }
+      if (g.state === 'sit' || g.state === 'read') {
+        if (g.t <= 0) {
+          var cands = []; for (var j = 0; j < 16; j++) if (holes[j] && holes[j].open && holes[j].rise > 0.4) cands.push(holes[j]);
+          if (cands.length && (stress || rng() < 0.7)) { g.target = cands[(rng() * cands.length) | 0].i; g.state = 'hop'; g.t = 0.28; g.p = 0; g.kind = rng() < 0.25 ? (['whiffToe', 'whiffFace', 'dizzy'][(rng() * 3) | 0]) : (rng() < 0.08 ? 'dazed' : 'hit'); g.flip = holes[g.target].x < seats[g.seat].x; }
+          else { g.state = rng() < 0.5 ? 'read' : 'sit'; g.t = 0.6 + rng() * 3; }
+        }
+        g.pose = g.state; g.p = 0;
+      } else if (g.state === 'hop') {
+        g.p = 1 - Math.max(0, g.t) / 0.28; g.pose = 'hop';
+        if (g.t <= 0) { g.state = g.kind === 'hit' ? 'swing' : g.kind === 'dazed' ? 'dazed' : 'swing'; g.t = 0.55; g.p = 0; g.hitDone = false; }
+      } else if (g.state === 'swing') {
+        g.p = 1 - Math.max(0, g.t) / 0.55; g.pose = 'swing';
+        if (!g.hitDone && g.p >= ART.SWING_IMPACT) {
+          g.hitDone = true; var h = holes[g.target];
+          if (g.kind === 'hit' && h && h.rise > 0.3 && h.state !== 'ko') whack(h, false);
+          else { FX.burst('dust', h.x, h.y + lay.r * 0.2, { n: 2 }); FX.number(h.x, h.y - lay.r, 'whiff', { kind: 'whiff', key: 'w' + h.i }); if (g.kind !== 'hit') { g.state = g.kind; g.t = 1.0; g.p = 0; } }
+        }
+        if (g.t <= 0 && g.state === 'swing') { g.state = 'back'; g.t = 0.26; }
+      } else if (g.state === 'whiffToe' || g.state === 'whiffFace' || g.state === 'dizzy') {
+        g.pose = g.state; g.p = 1 - Math.max(0, g.t) / 1.0; if (g.t <= 0) { g.state = 'back'; g.t = 0.26; }
+      } else if (g.state === 'dazed') {
+        g.pose = 'dazed'; g.p = 0; if (g.t <= 0) { g.state = 'back'; g.t = 0.26; } if (g.t > 0.5) g.t = 1.0 - (1 - g.t) * 0;
+      } else if (g.state === 'back') {
+        g.pose = 'hop'; g.p = 1 - Math.max(0, g.t) / 0.26; if (g.t <= 0) { g.state = 'sit'; g.t = stress ? 0.02 : 0.5 + rng() * 2; g.pose = 'sit'; }
+      }
+    }
+  }
+  function gnomePos(g, out) {
+    var s = seats[g.seat];
+    out.size = s.size; out.x = s.x; out.y = s.y;
+    if ((g.state === 'hop' || g.state === 'swing' || g.state === 'whiffToe' || g.state === 'whiffFace' || g.state === 'dizzy' || g.state === 'dazed' || g.state === 'back') && holes[g.target]) {
+      var h = holes[g.target], tx = h.x + (g.flip ? 1 : -1) * -lay.r * 0.9, ty = h.y + lay.r * 1.05, u = 1;
+      if (g.state === 'hop') u = U.ease.inOutQuad(g.p); else if (g.state === 'back') u = 1 - U.ease.inOutQuad(g.p);
+      out.x = s.x + (tx - s.x) * u; out.y = s.y + (ty - s.y) * u; out.size = s.size * (1 + 0.12 * u);
+    }
+  }
+
+  /* ---------- scene rendering */
+  var last = performance.now(), T = 0, frames = 0, acc = 0, fps = 0, ms = 0, msAcc = 0;
+  var pos = { x: 0, y: 0, size: 40 };
+  function drawScene(t) {
+    var ctx = sctx, so = FX.shakeOffset();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, SW, SH);
+    ctx.save(); ctx.translate(so.x, so.y);
+    ART.drawBackdrop(ctx, SW, SH, { timeOfDay: +$('tod').value, t: t, reduceMotion: reduce });
+    ART.drawAmbient(ctx, SW, SH, t, { reduceMotion: reduce });
+    FX.drawGround(ctx);
+    var i, h, r = lay.r, nOpen = 0;
+    for (i = 0; i < 16; i++) { h = holes[i]; if (!h) continue; if (!h.open) { if (i < 16 && holes.filter(function (q) { return q.open; }).length < 16 && !nOpen) { nOpen = 1; ART.drawDigMarker(ctx, h.x, h.y, r, t); } continue; } }
+    var kingActive = kingOn;
+    for (var row = 0; row < 4; row++) {
+      for (var col = 0; col < 4; col++) {
+        h = holes[row * 4 + col]; if (!h || !h.open) continue;
+        if (kingActive && row > 0 && row < 3 && col > 0 && col < 3) continue;
+        ART.drawHoleBack(ctx, h.x, h.y, r, { glow: h.type === 'golden' && h.rise > 0.3 ? 0.8 : h.pose === 'hit' && h.state !== 'empty' ? 0.4 : 0 });
+        if (h.state !== 'empty') ART.drawMole(ctx, h.type, h.x, h.y, r, { rise: U.ease.outBack(Math.min(1, h.rise)) > 0 && h.state === 'rising' ? U.ease.outBack(h.rise) : h.rise, squash: h.squash, flash: h.flash, pose: h.pose, t: h.t, armor: h.hp > 0.4 || h.type === 'iron' ? true : true, hpFrac: h.hp < 1 && h.type !== 'mole' ? h.hp : undefined, shiny: h.shiny });
+        ART.drawHoleFront(ctx, h.x, h.y, r);
+      }
+    }
+    if (kingActive) {
+      var k = lay.king;
+      ART.drawKing(ctx, k.x, k.y, r, { rise: kingRise, t: kingT, crown: $('kingCrown').checked, rage: +$('kingRage').value, pose: kingHit > 0 ? 'hit' : 'idle', squash: kingHit > 0 ? kingHit / 0.2 : 0, flash: kingHit > 0 ? kingHit / 0.2 : 0 });
+    }
+    var order = [], n = +$('crew').value;
+    for (i = 0; i < n; i++) { gnomePos(gnomes[i], pos); order.push({ g: gnomes[i], x: pos.x, y: pos.y, size: pos.size }); }
+    order.sort(function (a, b) { return a.y - b.y; });
+    for (i = 0; i < order.length; i++) { var o = order[i]; ART.drawGnome(ctx, o.x, o.y, o.size, { pose: o.g.pose, p: o.g.p, t: t, veteran: o.g.veteran, flip: o.g.flip }); }
+    if (hammer) ART.drawHandHammer(ctx, hammer.x, hammer.y, r * 1.5, 0.26 + hammer.t / 0.5 * 0.74);
+    FX.draw(ctx);
+    ctx.restore();
+    // HUD cash counter drawn by the page (tests U.fmt and the coin target)
+    ctx.save(); ctx.font = '400 11px "Press Start 2P", monospace'; ctx.textAlign = 'right'; ctx.lineWidth = 4; ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#0b0516'; ctx.fillStyle = '#ffe14a'; ctx.strokeText(U.fmt(cashShown), SW - 44, 14); ctx.fillText(U.fmt(cashShown), SW - 44, 14);
+    ctx.drawImage(ART.icon('token', 24), SW - 40, 2, 24, 24); ctx.restore();
+  }
+  function frame(now) {
+    var dtr = (now - last) / 1000; last = now; if (dtr > 0.1) dtr = 0.1;
+    var t0 = performance.now();
+    var dt = dtr * FX.timeScale(); T += dt;
+    cashShown += (cash - cashShown) * Math.min(1, dtr * 8);
+    updateHoles(dt); updateGnomes(dt, T);
+    if (hammer) { hammer.t += dt; if (hammer.t >= 0.5) hammer = null; }
+    kingRise = U.clamp(kingRise + (kingOn ? dtr / 0.9 : -dtr / 0.5), 0, 1); kingT += dt; kingHit = Math.max(0, kingHit - dtr);
+    if (stress && frames % 6 === 0) { FX.number(lay.king.x + (rng() - 0.5) * 200, lay.king.y + (rng() - 0.5) * 200, Math.floor(rng() * 90000), { kind: rng() < 0.7 ? 'crew' : 'hand', key: 'k' + ((rng() * 5) | 0) }); }
+    FX.update(dtr);
+    drawScene(T);
+    var tn = performance.now(); msAcc += tn - t0; frames++; acc += dtr;
+    if (acc >= 0.5) { fps = frames / acc; ms = msAcc / frames; frames = 0; acc = 0; msAcc = 0; var st = FX.stats(); $('hud').textContent = Math.round(fps) + ' fps · ' + ms.toFixed(1) + ' ms/frame · ' + st.particles + ' particles · ' + st.numbers + ' numbers' + (stress ? ' · STRESS' : ''); window.__fps = fps; window.__ms = ms; }
+    requestAnimationFrame(frame);
+  }
+  FX.coinArrive = function () { cash += 12; };
+
+  /* ---------- controls */
+  function toggle(label, fn, id) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'alt'; b.textContent = label; b.setAttribute('aria-pressed', 'false'); if (id) b.id = id;
+    b.addEventListener('click', function () { var on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on)); fn(on); });
+    $('toggles').appendChild(b); return b;
+  }
+  toggle('Frenzy (FEVER)', function (on) { frenzyOn = on; FX.setFrenzy(on); }, 'bFrenzy');
+  toggle('Lucky Break', function (on) { luckyOn = on; FX.setLucky(on); }, 'bLucky');
+  toggle('King arrives (rumble)', function (on) { rumbleOn = on; FX.rumble(on); kingOn = on; if (on) { kingRise = 0; FX.shake(4, 600); } }, 'bKing');
+  toggle('Hit the King', function (on) { kingHit = 0.2; FX.burst('sparks', lay.king.x, lay.king.y - lay.r * 2, { n: 12 }); FX.number(lay.king.x, lay.king.y - lay.r * 3, 'CLANG!', { kind: 'crit' }); FX.shake(4, 200); document.querySelector('#toggles button:nth-child(4)').setAttribute('aria-pressed', 'false'); });
+  toggle('CRT effects', function (on) { FX.settings({ crt: on }); }, 'bCrt').setAttribute('aria-pressed', 'true');
+  toggle('STRESS TEST: 16 holes, 25 bots, Frenzy', function (on) {
+    stress = on; if (on) { $('holesN').value = 16; $('holesV').textContent = 16; $('crew').value = 25; $('crewN').textContent = 25; relayout(); frenzyOn = true; FX.setFrenzy(true); $('bFrenzy').setAttribute('aria-pressed', 'true'); }
+    else { frenzyOn = false; FX.setFrenzy(false); $('bFrenzy').setAttribute('aria-pressed', 'false'); }
+  }, 'bStress');
+  $('crew').addEventListener('input', function () { $('crewN').textContent = this.value; });
+  $('holesN').addEventListener('input', function () { $('holesV').textContent = this.value; relayout(); });
+  $('sunset').addEventListener('input', function () { FX.sunset(+this.value); });
+  $('reduce').addEventListener('change', function () { reduce = this.checked; FX.settings({ reduceMotion: reduce }); });
+  $('phone').addEventListener('change', function () { stage.classList.toggle('phone', this.checked); resizeScene(); });
+  window.addEventListener('resize', function () { clearTimeout(window.__rt); window.__rt = setTimeout(resizeScene, 120); });
+
+  /* fx buttons */
+  var fxPick = null;
+  function fxFire(name, x, y) {
+    x = x == null ? SW * (0.3 + rng() * 0.4) : x; y = y == null ? SH * (0.35 + rng() * 0.3) : y;
+    if (name.indexOf('num:') === 0) { var kind = name.slice(4); FX.number(x, y, kind === 'whiff' ? 'whiff' : kind === 'crit' ? 1234567 : kind === 'golden' ? 98765 : 4321, { kind: kind }); }
+    else if (name === 'coinsTo') FX.coinsTo(x, y, SW - 52, 22, 6);
+    else if (name === 'shake') FX.shake(8, 350);
+    else if (name === 'hitstop') { FX.hitstop(110); FX.burst('stars', x, y); }
+    else if (name === 'flash') FX.flash('#ffffff', 220);
+    else if (name === 'borderFlash') FX.borderFlash('#20e3ff', 500);
+    else if (name === 'jolt') FX.jolt(1);
+    else FX.burst(name, x, y, {});
+  }
+  ['bonk', 'tickets', 'tokens', 'dirt', 'dust', 'coins', 'coinFountain', 'sparks', 'smoke', 'stars', 'sparkle', 'clover', 'ice', 'confetti', 'num:hand', 'num:crew', 'num:crit', 'num:golden', 'num:whiff', 'coinsTo', 'shake', 'hitstop', 'flash', 'borderFlash', 'jolt'].forEach(function (name) {
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = name.replace('num:', 'number ');
+    b.addEventListener('click', function () { fxFire(name); });
+    $('fxbtns').appendChild(b);
+  });
+  ['GREAT', 'PERFECT', 'BONUS', 'JACKPOT', 'FEVER', 'GOLDRUSH', 'LUCKY', 'CROWN', 'KINGDOWN', 'COMBO10', 'COMBO25', 'COMBO50', 'COMBO100'].forEach(function (id) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'alt'; b.textContent = id; b.addEventListener('click', function () { FX.callout(id); FX.borderFlash('#ff2bd6', 300); }); $('callbtns').appendChild(b);
+  });
+  var pick = document.createElement('label'); pick.innerHTML = '<input type="checkbox" id="pickMode"> click the cabinet to place the last button'; $('fxbtns').appendChild(pick);
+  $('fxbtns').addEventListener('click', function (e) { if (e.target.tagName === 'BUTTON') lastFx = e.target.textContent.indexOf('number ') === 0 ? 'num:' + e.target.textContent.slice(7) : e.target.textContent; });
+  var lastFx = 'dirt'; Object.defineProperty(window, '__x', { value: 1 });
+  $('pickMode') && $('pickMode').addEventListener('change', function () { fxPick = this.checked ? lastFx : null; });
+  $('fxbtns').addEventListener('click', function () { if (fxPick) fxPick = lastFx; });
+
+  /* ---------- mole rows */
+  var POSES = [['idle', 'idle'], ['hit', 'hit'], ['ko', 'KO'], ['taunt', 'taunt'], ['frozen', 'frozen'], ['alt', 'alt']];
+  var rowCanvases = [];
+  var CW = 106, CH = 128, MR = HOLE_R_PHONE;
+  function bgDeck(c, w, h) {
+    var g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#1c0f46'); g.addColorStop(1, '#080414'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+    c.strokeStyle = 'rgba(32,227,255,.12)'; c.lineWidth = 1; for (var i = 0; i < w; i += 18) { c.beginPath(); c.moveTo(i + 0.5, 0); c.lineTo(i + 0.5, h); c.stroke(); } for (i = 0; i < h; i += 18) { c.beginPath(); c.moveTo(0, i + 0.5); c.lineTo(w, i + 0.5); c.stroke(); }
+  }
+  function addRow(host, title, types, mode) {
+    var card = document.createElement('div'); card.className = 'card';
+    var b = document.createElement('b'); b.textContent = title; card.appendChild(b);
+    var cv = document.createElement('canvas'); cv.width = CW * POSES.length * dpr; cv.height = (CH + 16) * dpr; cv.style.width = CW * POSES.length + 'px'; cv.style.height = (CH + 16) + 'px';
+    card.appendChild(cv); host.appendChild(card);
+    rowCanvases.push({ cv: cv, ctx: cv.getContext('2d'), type: types });
+  }
+  var molesHost = $('moles');
+  ART.MOLE_TYPES.forEach(function (t) { addRow(molesHost, t, t); });
+  function drawRows(t) {
+    for (var i = 0; i < rowCanvases.length; i++) {
+      var rc = rowCanvases[i], c = rc.ctx, type = rc.type;
+      c.setTransform(dpr, 0, 0, dpr, 0, 0); bgDeck(c, CW * POSES.length, CH + 16);
+      for (var j = 0; j < POSES.length; j++) {
+        var cx = CW * j + CW / 2, cy = CH - 28, pose = POSES[j][0], s;
+        if (pose === 'alt') s = { pose: 'idle', t: t, armor: false, shiny: true, hpFrac: 0.6, rise: 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(t * 2)) };
+        else if (pose === 'hit') s = { pose: 'hit', t: t, squash: 0.65 + 0.2 * Math.sin(t * 8), flash: Math.max(0, Math.sin(t * 5)) * 0.5 };
+        else s = { pose: pose, t: t };
+        ART.drawHoleBack(c, cx, cy, MR); ART.drawMole(c, type, cx, cy, MR, s); ART.drawHoleFront(c, cx, cy, MR);
+        c.fillStyle = 'rgba(242,251,255,.85)'; c.font = '700 11px Nunito, system-ui, sans-serif'; c.textAlign = 'center'; c.fillText(POSES[j][1], cx, CH + 10);
+      }
+    }
+  }
+  function drawKing(t) {
+    var cv = $('king'), c = cv.getContext('2d'); if (!cv._init) { cv._init = 1; cv.width = 640 * dpr; cv.height = 320 * dpr; cv.style.width = '640px'; cv.style.height = '320px'; }
+    c.setTransform(dpr, 0, 0, dpr, 0, 0); bgDeck(c, 640, 320);
+    var poses = ['idle', 'hit', 'ko', 'taunt'], crown = $('kingCrown').checked, rage = +$('kingRage').value;
+    for (var i = 0; i < 4; i++) {
+      var s = { pose: poses[i], t: t, crown: crown, rage: rage, squash: poses[i] === 'hit' ? 0.6 + 0.2 * Math.sin(t * 8) : 0, flash: poses[i] === 'hit' ? Math.max(0, Math.sin(t * 5)) * 0.5 : 0 };
+      ART.drawKing(c, 80 + i * 160, 195, 28, s);
+      c.fillStyle = 'rgba(242,251,255,.85)'; c.font = '700 12px Nunito, system-ui, sans-serif'; c.textAlign = 'center'; c.fillText(poses[i], 80 + i * 160, 308);
+    }
+  }
+  var GP = ['sit', 'read', 'hop', 'swing', 'whiffToe', 'whiffFace', 'dizzy', 'dazed', 'dance'];
+  function drawGnomes(t) {
+    var cv = $('gnomes'), c = cv.getContext('2d'); if (!cv._init) { cv._init = 1; cv.width = 900 * dpr; cv.height = 300 * dpr; cv.style.width = '900px'; cv.style.height = '300px'; }
+    c.setTransform(dpr, 0, 0, dpr, 0, 0); bgDeck(c, 900, 300);
+    for (var row = 0; row < 2; row++) {
+      c.fillStyle = 'rgba(32,227,255,.6)'; c.fillRect(0, 134 + row * 150, 900, 2);
+      for (var i = 0; i < GP.length; i++) {
+        var p = (t * (GP[i] === 'swing' ? 0.7 : 0.45) + i * 0.13) % 1;
+        ART.drawGnome(c, 52 + i * 98, 128 + row * 150, row ? 46 : 92, { pose: GP[i], p: p, t: t, veteran: row === 1, flip: false });
+        c.fillStyle = 'rgba(242,251,255,.85)'; c.font = '700 12px Nunito, system-ui, sans-serif'; c.textAlign = 'center'; c.fillText(GP[i] + (row ? ' (vet, 46px)' : ''), 52 + i * 98, 148 + row * 150);
+      }
+    }
+    ART.drawHandHammer(c, 830, 80, 40, (t * 0.8) % 1);
+  }
+  /* ---------- pixel sprite sheet */
+  (function () {
+    var host = $('sheet'), FACES = ['idle', 'blink', 'hit', 'ko', 'taunt', 'frozen'];
+    ART.MOLE_TYPES.concat(['king']).forEach(function (t) {
+      var row = document.createElement('div'); row.className = 'row'; row.style.flexWrap = 'nowrap'; row.style.gap = '6px';
+      var lab = document.createElement('span'); lab.textContent = t; lab.style.cssText = 'width:64px;flex:none;font:400 8px "Press Start 2P",monospace;color:#a99bd6'; row.appendChild(lab);
+      [['1x', 1], ['3x', 3], ['4x', 4]].forEach(function (z) {
+        FACES.forEach(function (f) {
+          var spr = t === 'king' ? (f === 'blink' || f === 'frozen' ? null : ART._.kingSprite && ART._.kingSprite(f === 'idle' ? 'idle' : f, true)) : ART._.moleSprite(t, f, true);
+          if (!spr) return;
+          var px = (t === 'king' ? 64 : 32) * z[1], cv = document.createElement('canvas'); cv.width = px; cv.height = px; cv.style.width = px + 'px'; cv.style.height = px + 'px';
+          var c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.drawImage(spr, 0, 0, px, px); row.appendChild(cv);
+        });
+      });
+      host.appendChild(row);
+    });
+  })();
+  /* ---------- icons */
+  var names = ART.MOLE_TYPES.concat(['king', 'token', 'bot', 'payout', 'spring', 'board', 'coin', 'hammer', 'hole', 'frenzy', 'clover', 'lock', 'question'], ART.TOOL_ICONS);
+  names.forEach(function (n) {
+    var d = document.createElement('div'); d.className = 'icon'; var s = document.createElement('div'); s.className = 'sizes';
+    [24, 48, 96].forEach(function (px) { var c = ART.icon(n, px), cv = document.createElement('canvas'); cv.width = c.width; cv.height = c.height; cv.style.width = px + 'px'; cv.style.height = px + 'px'; cv.getContext('2d').drawImage(c, 0, 0); s.appendChild(cv); });
+    d.appendChild(s); d.appendChild(document.createTextNode(n)); $('icons').appendChild(d);
+  });
+  $('fmts').textContent = [0, 7, 999, 9999, 10000, 12345, 456789, 1234567, 4560000, 7.89e9, 1.23e12, 4.5e15, 6.7e20, 1e45].map(function (n) { return U.fmt(n); }).join('  ·  ') + '   |   ' + [3.4, 453, 38200, 2.5e6].map(U.fmtRate).join('  ·  ') + '   |   ' + U.fmtTime(581) + '  ' + U.fmtTime(3725);
+
+  $('benchBtn').addEventListener('click', function () { var r = bench(240); $('benchOut').textContent = r.msPerFrame.toFixed(2) + ' ms/frame = ' + Math.round(r.fpsCapacity) + ' fps capacity (incl. raster flush)'; });
+  /* ---------- go */
+  resizeScene();
+  var rowT = 0;
+  (function loop2(now) { rowT += 1 / 60; drawRows(rowT); drawKing(rowT); drawGnomes(rowT); requestAnimationFrame(loop2); })(0);
+  requestAnimationFrame(function (n) { last = n; requestAnimationFrame(frame); });
+  /* synchronous benchmark: runs n frames back to back, flushing the GPU each time, so the number includes raster cost */
+  function bench(n) {
+    var t0 = performance.now(), i;
+    for (i = 0; i < n; i++) { var dt = 1 / 60; T += dt; updateHoles(dt); updateGnomes(dt, T); if (stress && i % 6 === 0) FX.number(lay.king.x + (rng() - 0.5) * 200, lay.king.y + (rng() - 0.5) * 200, Math.floor(rng() * 90000), { kind: 'crew', key: 'k' + ((rng() * 5) | 0) }); FX.update(dt); drawScene(T); sctx.getImageData(0, 0, 1, 1); }
+    var ms = (performance.now() - t0) / n; return { msPerFrame: ms, fpsCapacity: 1000 / ms, particles: FX.stats().particles, numbers: FX.stats().numbers };
+  }
+  window.__gallery = { bench: bench, whack: function (i) { whack(holes[i], true); }, stress: function (on) { $('bStress').click(); }, holes: function () { return holes; } };
+  window.addEventListener('error', function (e) { var d = document.createElement('pre'); d.textContent = 'ERROR ' + e.message + ' @' + e.lineno; d.style.color = 'red'; document.body.prepend(d); });
+})();
+</script>
+</body>
+</html>

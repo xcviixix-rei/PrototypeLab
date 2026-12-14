@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<!-- CACHE VERSION: every local <script src> and stylesheet below ends in ?v=16. Bump it on EVERY change (also in dev/gallery.html) so GitHub Pages never serves a mixed cache. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Molehill Millionaire · Prototype Lab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Monoton&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/lab.css">
+  <link rel="stylesheet" href="css/style.css?v=16">
+</head>
+<body>
+  <nav class="lab-bar">
+    <a href="../../index.html">← <span class="lab-bar__logo" aria-hidden="true"></span>Nat20 Prototype Lab</a>
+    <span aria-hidden="true">/</span>
+    <span class="lab-bar__title">005 · Molehill Millionaire</span>
+    <span class="lab-bar__spacer"></span>
+    <span class="lab-status" data-status="exploring">exploring</span>
+  </nav>
+
+  <div id="app" class="app" data-screen="lawn">
+    <!-- Arcade HUD: 1UP (cash) · HI-SCORE (best run) · CREDIT (Gold Tokens) · REP · CASH OUT. No Seasons: one non-stop run. -->
+    <header class="hud" id="hud">
+      <div class="hud-cell hud-cash" id="cashBox">
+        <span class="hl hl-1up">1UP</span>
+        <span class="cash" id="cash">$0</span>
+        <span class="rate" id="rate">+$0/s</span>
+      </div>
+      <div class="hud-cell hud-hi" id="hiBox" title="Best run cash so far">
+        <span class="hl">HI-SCORE</span>
+        <span class="hi" id="hi">$0</span>
+      </div>
+      <div class="hud-cell hud-shov" id="shovBox" role="group" aria-label="Credit: Gold Tokens">
+        <span class="hl">CREDIT</span>
+        <span class="shov-main"><b id="shov">0</b><span id="shovPend" class="pend"></span></span>
+        <span class="shov-next" id="shovNext"></span>
+      </div>
+      <div class="hud-cell hud-season" title="Reputation: every Gold Token you ever earned gives more cash">
+        <span class="hl">REP</span>
+        <span class="season" id="repBig">×1.00</span>
+      </div>
+      <div class="hud-rep" id="rep" title="Reputation: every Gold Token you ever earned gives more cash">REP ×1.00</div>
+      <button class="btn-end" id="endBtn" type="button" aria-label="Cash out"><span class="end-main"><span class="em-a">▶ CASH OUT</span><span class="em-b" aria-hidden="true">★ PAYOUT ★</span></span><small class="end-sub" id="endSub"></small></button>
+      <div class="hud-tools">
+        <button class="tool-btn" id="btnMute" type="button" aria-label="Mute (M)" title="Mute (M)">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3z" fill="currentColor"/><path id="muteWaves" d="M15.5 8.5a5 5 0 010 7M18 6a8.5 8.5 0 010 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <button class="tool-btn" id="btnScores" type="button" aria-label="High scores" title="High scores">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M7 3h10v2h3v3a4 4 0 01-4 4h-.3A5 5 0 0113 14.9V17h3v2H8v-2h3v-2.1A5 5 0 018.3 12H8a4 4 0 01-4-4V5h3V3zM6 7v1a2 2 0 001.2 1.8A5 5 0 017 8V7H6zm12 0h-1v1a5 5 0 01-.2 1.8A2 2 0 0018 8V7z"/></svg>
+        </button>
+        <button class="tool-btn" id="btnSettings" type="button" aria-label="Settings" title="Settings">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 000-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 00-1.7-1L15 3h-4l-.4 3a7.6 7.6 0 00-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 000 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 001.7 1l.4 3h4l.4-3a7.6 7.6 0 001.7-1l2.4 1 2-3.4-2-1.6zM13 15.5A3.5 3.5 0 1113 8.5a3.5 3.5 0 010 7z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="play" id="play">
+      <section class="lawn-col">
+        <div class="lawn-wrap" id="lawnWrap">
+          <canvas id="lawn" aria-label="The board: tap the moles. Keys 1234 QWER ASDF ZXCV" role="img"></canvas>
+          <div class="boss" id="boss" hidden>
+            <div class="boss-row"><span class="boss-name" id="bossName">THE MOLE KING</span><span class="boss-time" id="bossTime">1:30</span></div>
+            <div class="boss-bar"><div class="boss-fill" id="bossFill"></div><span class="boss-lbl" id="bossLbl"></span></div>
+            <div class="boss-hint" id="bossHint"></div>
+          </div>
+          <div class="coffee" id="coffee" hidden aria-label="Morning Coffee: boosted hits left"></div>
+          <div class="banner" id="banner" aria-live="polite"></div>
+          <div class="toasts" id="toasts" aria-live="polite"></div>
+          <div class="tip" id="tip" hidden role="status">
+            <span class="ico-slot" data-icon="gnome" data-px="34"></span>
+            <p id="tipText"></p>
+            <button type="button" id="tipClose" aria-label="Dismiss tip">×</button>
+          </div>
+          <div class="insert-coin" id="insertCoin" hidden aria-hidden="true">INSERT COIN</div>
+        </div>
+        <div class="statusbar" id="statusbar">
+          <div class="frenzy" id="frenzy" hidden>
+            <div class="frenzy-bar"><div class="frenzy-fill" id="frenzyFill"></div><span class="frenzy-lbl" id="frenzyLbl">FEVER</span></div>
+            <button class="btn-clap" id="clapBtn" type="button" hidden>Thunder Clap <kbd>Space</kbd></button>
+          </div>
+          <div class="chip-row" id="chipRow" hidden>
+            <button class="chip" id="chip" type="button" aria-describedby="chipPop"><span class="chip-txt" id="chipTxt">BALANCED</span></button>
+            <span class="chip-read" id="chipRead"></span>
+            <div class="popover" id="chipPop" role="tooltip" hidden></div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="shop" id="shop" aria-label="Shop">
+        <button class="grab" id="grab" type="button" aria-label="Make the shop taller or shorter"><span></span></button>
+        <div class="shop-head">
+          <div class="tabs" id="tabs" role="tablist"></div>
+          <div class="qty" id="qty" role="group" aria-label="Buy amount">
+            <button type="button" data-q="1" aria-pressed="true">×1</button>
+            <button type="button" data-q="10" aria-pressed="false">×10</button>
+            <button type="button" data-q="max" aria-pressed="false" id="qmax" hidden>Max</button>
+          </div>
+        </div>
+        <div class="shop-tools" id="shopTools"></div>
+        <div class="shop-body" id="shopBody"></div>
+      </aside>
+    </main>
+
+    <!-- The Workshop overlay: the full-size UPGRADE board. Optional: the shop's Workshop tab buys the same nodes. The game keeps running underneath. -->
+    <section class="screen shed" id="shed" hidden aria-label="The Workshop">
+      <div class="shed-top">
+        <div class="shed-title"><h2>UPGRADE</h2><p id="shedSub"></p></div>
+        <button type="button" class="shed-x" id="shedClose" aria-label="Close the Workshop (Esc)" title="Close (Esc)">✕</button>
+        <div class="shed-shov"><span class="ico-slot" data-icon="shovel" data-px="30"></span><div><span class="shed-lbl">CREDIT</span><b id="shedShov">0</b></div></div>
+      </div>
+      <div class="path-bar" id="pathBar">
+        <span class="path-lbl" id="pathLbl">BOSS UNLOCK 0/2</span>
+        <div class="path-track"><div class="path-fill" id="pathFill"></div><div class="path-stages" id="pathStages"><span>START</span><span>RUMOURS</span><span>KING VISITS</span></div></div>
+      </div>
+      <div class="shed-scroll"><div class="pegboard" id="shedBoard"></div></div>
+      <div class="shed-foot"><button type="button" class="btn-go calm" id="startBtn">◀ BACK TO THE BOARD</button></div>
+    </section>
+
+    <div class="overlay" id="overlay"></div>
+    <aside class="dev" id="dev" hidden aria-label="Dev panel"></aside>
+  </div>
+
+  <script src="js/util.js?v=16"></script>
+  <script src="js/data.js?v=16"></script>
+  <script src="js/rules.js?v=16"></script>
+  <script src="js/sim.js?v=16"></script>
+  <script src="js/art-core.js?v=16"></script>
+  <script src="js/art-scene.js?v=16"></script>
+  <script src="js/art-moles.js?v=16"></script>
+  <script src="js/art-bots.js?v=16"></script>
+  <script src="js/fx.js?v=16"></script>
+  <script src="js/audio.js?v=16"></script>
+  <script src="js/render.js?v=16"></script>
+  <script src="js/ui.js?v=16"></script>
+  <script src="js/dev.js?v=16"></script>
+  <script src="js/main.js?v=16"></script>
+  <script src="../../assets/lab-capture.js"></script>
+</body>
+</html>
