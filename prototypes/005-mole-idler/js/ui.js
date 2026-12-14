@@ -12,7 +12,7 @@ var UI = (function () {
   'use strict';
   var D = document, game, hooks = {};
   var els = {};
-  var qty = 1, tab = 'hand', tall = false;
+  var qty = 1, tab = 'moles', tall = false;
   var cards = {}, tabBtns = {}, bodies = {}, board = null, shedBoard = null;
   var acc = 0, shownCash = -1, built = false;
   var newTabs = {};
@@ -59,13 +59,6 @@ var UI = (function () {
     node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls);
     var done = function () { node.classList.remove(cls); node.removeEventListener('animationend', done); };
     node.addEventListener('animationend', done);
-  }
-  function fmtEta(s, income) {
-    if (income < 0.05) return 'tap to earn';
-    if (s < 1) return 'in <1 s';
-    if (s < 90) return 'in ' + Math.ceil(s) + ' s';
-    if (s < 5400) return 'in ' + Math.ceil(s / 60) + ' min';
-    return 'in 1 h+';
   }
   function nodeName(id) { return NODE_BY[id] ? NODE_BY[id].name : id; }
   function settings() { return game.meta.settings; }
@@ -145,7 +138,7 @@ var UI = (function () {
     game = g; hooks = h || {};
     ['cash', 'rate', 'repBig', 'shov', 'shovPend', 'shovNext', 'rep', 'endBtn', 'endSub', 'btnMute', 'btnSettings', 'btnScores', 'lawnWrap', 'boss', 'bossName', 'bossTime', 'bossFill', 'bossLbl', 'bossHint',
      'hi', 'insertCoin', 'pathStages', 'banner', 'toasts', 'tip', 'tipText', 'tipClose', 'frenzy', 'frenzyFill', 'frenzyLbl', 'clapBtn', 'chipRow', 'chip', 'chipTxt', 'chipRead', 'chipPop', 'shop', 'grab', 'tabs', 'qty', 'qmax',
-     'shopTools', 'shopBody', 'statusbar', 'shed', 'shedClose', 'shedSub', 'shedShov', 'pathLbl', 'pathFill', 'shedBoard', 'startBtn', 'overlay', 'app', 'cashBox', 'shovBox', 'play', 'coffee'
+     'goalBar', 'goalText', 'goalPct', 'goalTrack', 'goalFill', 'shopTools', 'shopBody', 'statusbar', 'shed', 'shedClose', 'shedSub', 'shedShov', 'pathLbl', 'pathFill', 'shedBoard', 'startBtn', 'overlay', 'app', 'cashBox', 'shovBox', 'play', 'coffee'
     ].forEach(function (id) { els[id] = $(id); });
     var slots = D.querySelectorAll('.ico-slot');
     for (var i = 0; i < slots.length; i++) setIcon(slots[i], slots[i].getAttribute('data-icon'), +slots[i].getAttribute('data-px') || 28);
@@ -224,6 +217,14 @@ var UI = (function () {
     txt(els.shovNext, 'next at ' + U.fmt(si.nextAt));
     if (els.shovBox.title !== 'Next Token at ' + U.fmt(si.nextAt)) els.shovBox.title = 'Next Token at ' + U.fmt(si.nextAt);   // phones hide the "next at" line; the hover / long-press text keeps it
     txt(els.rep, 'REP ×' + si.rep.toFixed(2)); txt(els.repBig, '×' + si.rep.toFixed(2));
+    // GOAL bar: the next money goal (lifetime cash) and what it unlocks
+    var gi = Rules.goalInfo(game);
+    txt(els.goalText, 'EARN ' + U.fmt(gi.at) + ' → ' + gi.label);
+    txt(els.goalPct, Math.floor(gi.progress * 100) + '%');
+    els.goalFill.style.width = gi.progress * 100 + '%';
+    els.goalTrack.setAttribute('aria-valuenow', String(Math.floor(gi.progress * 100)));
+    els.goalTrack.setAttribute('aria-valuetext', U.fmt(gi.togo) + ' to go');
+    els.goalBar.title = gi.endless ? 'Endless goals: each one makes every mole pay +' + Math.round(GOAL_ENDLESS.bonus * 100) + '% for good (now +' + gi.bonusPct + '%). Goals count all the cash you ever earned.' : 'Goals count all the cash you ever earned, so every unlock stays for good. ' + U.fmt(gi.togo) + ' to go.';
     // CASH OUT button
     var b = els.endBtn;
     flag(b, 'locked', !si.canEnd); flag(b, 'glow', si.glow);
@@ -300,10 +301,10 @@ var UI = (function () {
       b.hidden = true; els.tabs.appendChild(b); tabBtns[t] = b;
       var body = el('div', 'tab-body', null, { role: 'tabpanel' }); body.hidden = true; els.shopBody.appendChild(body); bodies[t] = body;
     });
-    tabBtns.hand.hidden = false;
+    tabBtns.moles.hidden = false;      // the Moles tab (the Mole's Value card) is there from the start; every other tab appears with its first goal
     els.tabs.addEventListener('scroll', tabFade, { passive: true });
     window.addEventListener('resize', function () { revealTab(tab); });
-    selectTab('hand');
+    selectTab('moles');
   }
   function selectTab(t) {
     tab = t;
@@ -338,13 +339,14 @@ var UI = (function () {
     els.qty.hidden = (tab === 'shed');
   }
   function tabIds(t) {
-    if (t === 'moles') return LURES.map(function (l) { return 'lure:' + l.id; });
+    if (t === 'moles') return Rules.moleCardIds;
     var ids = SHOP_LINE_ORDER.filter(function (id) { return SHOP_LINES[id].tab === t; });
     if (t === 'crew') ids = ids.concat(SMARTS.map(function (s) { return s.id; }));
     return ids;
   }
   function iconFor(id) {
     if (id.indexOf('lure:') === 0) return MOLE_TYPES[id.slice(5)].id;
+    if (id.indexOf('val:') === 0) return id.slice(4);
     return LINE_ICON[id] || 'gear';
   }
 
@@ -394,15 +396,14 @@ var UI = (function () {
     var id = c.id, isLure = id.indexOf('lure:') === 0, isSmarts = id.indexOf('smarts') === 0, run = game.run;
     var owned = (isLure || isSmarts) && p.level >= 1, maxed = p.reason === 'max';
     txt(c.name, p.name);
-    var income = run.income30;
     if (isLure || isSmarts) txt(c.lv, owned ? 'owned' : '');
     else txt(c.lv, p.max ? 'Lv ' + p.level + '/' + p.max : 'Lv ' + p.level);
     flag(c.root, 'maxed', maxed || owned);
-    txt(c.fx, (isLure || isSmarts) ? p.text : (maxed ? p.before + ' (max)' : beforeAfter(p.before, p.after)));
+    txt(c.fx, (isLure || isSmarts) ? p.text : (maxed ? p.before + ' (max)' : id.indexOf('val:') === 0 ? p.before + ' → ' + p.after.replace('Pays ', '') : beforeAfter(p.before, p.after)));
     if (owned || maxed) { txt(c.eta, maxed ? 'Maxed out' : (isLure ? (run.lures[id.slice(5)].on ? 'In the spawn mix' : 'Switched off') : 'Owned')); show(c.btn, false); }
     else {
       show(c.btn, true);
-      txt(c.eta, !p.available ? p.reason : p.afford ? 'Ready!' : fmtEta(p.eta, income));
+      txt(c.eta, !p.available ? p.reason : p.afford ? 'Ready!' : U.fmt(Math.ceil(p.togo)) + ' to go');
       txt(c.price, U.fmt(p.price)); txt(c.lbl, p.count > 1 ? '×' + p.count : (isLure ? 'Add' : 'Buy'));
       var can = p.afford && p.available; c.btn.disabled = !can; flag(c.btn, 'can', can);
       flag(c.root, 'affordable', can);
@@ -420,7 +421,7 @@ var UI = (function () {
     // tabs
     var D_ = game.meta.discovered.tabs;
     SHOP_TABS.forEach(function (t) {
-      var vis = t === 'hand' || !!D_[t];
+      var vis = !!D_[t];
       if (vis && tabBtns[t].hidden) { tabBtns[t].hidden = false; tabFade(); if (built) { tabBtns[t].classList.add('new'); retrig(tabBtns[t], 'reveal'); newTabs[t] = true; SFX.reveal(); } }
     });
     if (tab === 'shed') { updateShopTools(); buildShedTab(); return; }   // refresh the tools row too, so no Auto-Pack switch lingers on the Workshop tab
@@ -462,7 +463,7 @@ var UI = (function () {
     txt(kingLine._lv, ki.unlocked ? 'LV ' + ki.level + (kg.king.bestTime ? ' · best ' + U.fmtTime(kg.king.bestTime) : '') : '');
     if (!ki.unlocked) { txt(kingLine._fx, "He starts visiting once you own King's Burrow in the Workshop (Boss unlock)."); txt(kingLine._eta, ''); return; }
     txt(kingLine._fx, 'Knock off his crown with your hand, then beat him for about ' + U.fmt(ki.reward) + '. If time runs out he just leaves.');
-    txt(kingLine._eta, ki.active ? 'The King is here!' : ki.nextIn == null ? 'Next visit: soon' : 'Next visit in ' + U.fmtTime(ki.nextIn));
+    txt(kingLine._eta, ki.active ? 'The King is here!' : 'Appears at ' + U.fmt(ki.nextAt) + ' earned this run' + (ki.togo > 0 ? ' (' + U.fmt(Math.ceil(ki.togo)) + ' to go)' : ''));
   }
   function updateShopTools() {
     var host = els.shopTools, n = game.meta.nodes, ab = game.run.autoBuy, defs = [];
@@ -721,7 +722,7 @@ var UI = (function () {
         function stat(l, v, cls) { var d = el('div', 'cr-stat ' + (cls || '')); d.appendChild(el('b', null, v)); d.appendChild(el('span', null, l)); grid.appendChild(d); }
         stat('Play time', U.fmtTime(st.playTime)); stat('Runs', String(st.seasons)); stat('Gold Tokens', U.num(st.shovels));
         stat('Taps', U.num(st.taps)); stat('Crew swings', U.num(st.crewSwings)); stat('Crew whiffs', U.num(st.crewWhiffs), 'funny');
-        stat('Golden Moles caught', U.num(st.goldenCaught)); stat('Best income', U.fmtRate(st.bestRate)); stat('Fastest run', st.fastestSeason ? U.fmtTime(st.fastestSeason) : '-');
+        stat('Goals reached', U.num(st.goalsReached) + (st.goalBonusPct ? ' (+' + st.goalBonusPct + '% mole value)' : '')); stat('Golden Moles caught', U.num(st.goldenCaught)); stat('Best income', U.fmtRate(st.bestRate)); stat('Fastest run', st.fastestSeason ? U.fmtTime(st.fastestSeason) : '-');
         stat('MOLE KING LV', String(st.kingLevel), 'king'); stat('King defeats', U.num(st.kingDefeats)); stat('King visits', U.num(st.kingVisits));
         stat('King, best time', st.kingBest ? U.fmtTime(st.kingBest) : '-'); stat('King, last payout', st.kingLastPayout ? U.fmt(st.kingLastPayout) : '-');
         card.appendChild(grid);
@@ -766,6 +767,10 @@ var UI = (function () {
           if (e.what === 'x2') { banner('×2!', 'ms'); SFX.reveal(); } else if (e.what === 'bombs') toast('Bombs in disguise appear. Do not tap them!', 'bomb'); else toast('Crew accuracy ' + e.what, 'gnome');
           break;
         case 'buy': c = cards[e.id]; if (c) retrig(c.root, 'pop'); break;
+        case 'goal':
+          banner('GOAL! ' + e.label, 'ms'); SFX.reveal();
+          toast(e.endless ? 'Goal reached: all mole value +' + Math.round(GOAL_ENDLESS.bonus * 100) + '%' : 'GOAL! ' + e.label + ' unlocked', 'star', 'good');
+          retrig(els.goalBar, 'pulse'); break;
         case 'lure': if (e.bought) { toast('NEW! ' + MOLE_TYPES[e.id].name + ' Pack', e.id, 'new'); SFX.reveal(); } break;
         case 'endUnlocked': if (!game.meta.firstSeasonDone) toast('Cash out is unlocked!', 'shovel', 'good'); retrig(els.endBtn, 'pulse'); break;
         case 'endGlows': toast('Good time to cash out: +50% Tokens', 'shovel', 'good'); break;

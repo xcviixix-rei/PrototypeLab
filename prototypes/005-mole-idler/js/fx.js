@@ -29,7 +29,7 @@
  *
  * ===== NEW (arcade) =====
  *  FX.setScreen(x, y, w, h, r)  the CRT screen rect (CSS px). Call after every layout (Render does). Rebuilds the glass sprite.
- *  FX.callout(id, { x?, y? })   big pixel pop-up with outline and bounce. ids: GREAT JACKPOT BONUS PERFECT FEVER GOLDRUSH LUCKY CROWN KINGDOWN
+ *  FX.callout(id, { x?, y? })   big pixel pop-up with outline and bounce. ids: GREAT JACKPOT BONUS PERFECT FEVER GOLDRUSH LUCKY GOAL CROWN KINGDOWN
  *                               COMBO10 COMBO25 COMBO50 COMBO100. Max 2 at once; a newer one replaces an older one of lower or equal priority.
  *                               x,y (optional) = where to pop it (clamped into the screen); default = the upper part of the screen.
  *  FX.combo(n)                  hand combo counter "COMBO X<n>" at the top left of the screen (n < 2 hides it). Purely visual; Render computes n.
@@ -132,6 +132,7 @@
     FEVER: { text: 'FEVER!', size: 26, pri: 5, life: 1.5, top: '#fff6b0', bot: '#ff8a1f', line: '#ff2bd6' },
     GOLDRUSH: { text: 'GOLD RUSH X5!', size: 14, pri: 5, life: 1.5, top: '#fffbd0', bot: '#ffe14a', line: '#ff8a1f' },
     LUCKY: { text: 'LUCKY BREAK!', size: 15, pri: 4, life: 1.4, top: '#f2fff0', bot: '#7dff4a', line: '#0e7a3a' },
+    GOAL: { text: 'GOAL!', size: 24, pri: 6, life: 1.5, top: '#ffffff', bot: '#20e3ff', line: '#ff2bd6' },
     CROWN: { text: 'CROWN BREAK!', size: 17, pri: 6, life: 1.7, top: '#fffbd0', bot: '#ffe14a', line: '#ff2bd6' },
     CASHOUT: { text: 'CASH OUT!', size: 22, pri: 6, life: 1.4, top: '#ffffff', bot: '#7dff4a', line: '#0e7a3a' },
     KINGDOWN: { text: 'KING DOWN!', size: 22, pri: 7, life: 2.8, top: '#ffffff', bot: '#ffe14a', line: '#ff2bd6' },

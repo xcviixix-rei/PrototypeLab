@@ -14,7 +14,6 @@ var TUNING = {
     maxHoles: 16,
     bigLawnCols: 5,                 // Big Board fork: a fifth column (holes 17-20)
     richLawnHoleCap: 12,
-    bombsFromHoles: 10,
     // opening order on the 4x4 grid as [row, col]; the first four are the middle 2x2 (the King's spot)
     order4: [[1,1],[1,2],[2,1],[2,2],[0,1],[0,2],[3,1],[3,2],[1,0],[1,3],[2,0],[2,3],[0,0],[0,3],[3,0],[3,3]],
     bigColOrder: [1,2,0,3]          // rows of the fifth column, in opening order
@@ -61,23 +60,21 @@ var TUNING = {
     foremanPerLevel: 0.015,
     wideFactor: 0.5, heavyMult: 1.6, gripMult: 2,
     handMilestones: [25, 50, 100, 150, 200],
-    critChance: 0.10, critMult: 10,
+    critChance: 0.10, critMult: 10, critCash: 5,   // a crit hits x10 damage and pays x5 on that hit
     clapTime: 3.0, clapCooldown: 45, clapEvaMult: 0.5
   },
 
+  // Golden Moles: no timer. Once the Golden Moles goal is reached, each normal spawn has a small chance to be Golden (hand-only).
   golden: {
-    firstAfterGnome: 20, every: [60, 120], everyEye: [30, 60],
+    chance: 0.004, chanceEye: 0.008,  // per normal spawn (Golden Eye doubles it); 30x the best mole is a lot, so rare
     up: 1.5, upEye: 2.0, hp: 3,
-    hitSecs: 1.8, koSecs: 3.6, minHit: 25, minKo: 50,
+    bestMult: 30,                     // pays this many times the value of your best owned mole type (with its upgrades)
     meterOnKo: 0.5,
-    rushTime: 6.0,
-    retry: 1.0
+    rushTime: 6.0
   },
 
   lucky: { time: 10, cap: 30 },
   shiny: { chance: 0.03, evaBonus: 30 },
-
-  frenzyShownAt: 1000,
 
   shovel: { per: 100, glow: 0.5, glowFirst: 30, firstUnlockCash: 25000 },
   // glow: pending >= glow * shovelsEverEarned (first cash out: pending >= glowFirst)
@@ -100,14 +97,13 @@ var TUNING = {
   background: { maxCatchUp: 120, saveEvery: 15 },
 
   stats30: { window: 30, minWindow: 10, chipHold: 2,   // the chip changes after the new reading holds for chipHold s
-             caughtHigh: 0.85, caughtLow: 0.70, busyLow: 0.90 },   // busy = share of swings aimed at a live mole
+             caughtHigh: 0.85, caughtLow: 0.70, busyLow: 0.94 },   // busy = share of swings aimed at a live mole
 
   auto: { fraction: 0.10, every: 0.5 },
 
-  // The Mole King: a recurring boss event (no ending, no cost). Visits roll on their own; a defeat pays cash.
+  // The Mole King: a recurring boss event (no ending, no cost). He visits when THIS RUN'S earnings cross the next mark; a defeat pays cash.
   king: {
-    firstMin: 60, firstMax: 90,         // first visit: s after a run starts with King's Burrow owned
-    gapMin: 360, gapMax: 600,           // later visits: 6-10 min of run time after he leaves
+    firstMark: 1000000, markStep: 5,    // he visits when this run's earnings reach $1M, then x5 after each visit ($5M, $25M ...); the mark never resets
     warnTime: 3,                        // WARNING! s before he takes the middle 2x2
     crownHits: 25, time: 90,
     hp: 335000, armor: 30, evasion: 30, // hp is the old fixed value, kept for the gallery; a visit uses hpMin / hpSecs
@@ -115,7 +111,7 @@ var TUNING = {
     hpStep: 0.06,
     handTps: 4, crewShare: 0.6,         // expected hand hits/s on him; share of crew swings that land on him (rest go to the board and his guard)
     guardAt: 0.5, guardIron: 4,
-    koCash: 2000000, hitCash: 1,        // koCash x cash multiplier is the payout floor; hitCash pays per HP dealt
+    koCash: 2000000,                    // koCash x cash multiplier is the payout floor (hits pay nothing; the defeat pays)
     rewardSecs: 90, rewardStep: 0.1,    // payout = max(koCash x mult, rewardSecs x income30) x (1 + rewardStep x defeats)
     spawnDelayMult: 2                   // normal spawns continue at half rate during the fight
   },
@@ -126,41 +122,76 @@ var TUNING = {
 };
 
 /* ---------- Moles ---------- */
-// up = seconds up (before Soft Soil), hit/ko = base cash, w = spawn weight, lure = lure id that adds it
+// up = seconds up (before Soft Soil), value = cash paid when the mole is knocked out (each hit pays value x HP removed / max HP,
+// so overkill pays nothing extra and damage never raises the cash per mole), w = spawn weight, lure = lure id that adds it
 var MOLE_TYPES = {
-  mole:   { id: 'mole',   name: 'Mole',           hp: 1,  armor: 0,  eva: 0,  up: 2.5, hit: 1,   ko: 3,       w: 100, lure: null },
-  zippy:  { id: 'zippy',  name: 'Zippy Mole',     hp: 1,  armor: 0,  eva: 25, up: 1.2, hit: 2,   ko: 10,      w: 60,  lure: 'zippy' },
-  hardhat:{ id: 'hardhat',name: 'Hard Hat Mole',  hp: 6,  armor: 2,  eva: 0,  up: 3.0, hit: 4,   ko: 30,      w: 45,  lure: 'hardhat' },
-  piggy:  { id: 'piggy',  name: 'Piggy Bank Mole',hp: 12, armor: 0,  eva: 0,  up: 4.0, hit: 2,   ko: 300,     w: 20,  lure: 'piggy' },
-  mama:   { id: 'mama',   name: 'Mama Mole',      hp: 2,  armor: 0,  eva: 10, up: 2.2, hit: 6,   ko: 40,      w: 30,  lure: 'mama' },
-  baby:   { id: 'baby',   name: 'Baby Mole',      hp: 1,  armor: 0,  eva: 30, up: 1.0, hit: 3,   ko: 8,       w: 0,   lure: null },
-  jumpy:  { id: 'jumpy',  name: 'Jumpy Mole',     hp: 3,  armor: 0,  eva: 40, up: 2.0, hit: 15,  ko: 100,     w: 35,  lure: 'jumpy', jumpUp: 1.0 },
-  lucky:  { id: 'lucky',  name: 'Lucky Mole',     hp: 2,  armor: 0,  eva: 35, up: 1.4, hit: 10,  ko: 80,      w: 12,  lure: 'lucky' },
-  ghost:  { id: 'ghost',  name: 'Ghost Mole',     hp: 2,  armor: 0,  eva: 70, up: 1.8, hit: 50,  ko: 400,     w: 25,  lure: 'ghost' },
-  iron:   { id: 'iron',   name: 'Iron Mole',      hp: 40, armor: 10, eva: 0,  up: 5.0, hit: 30,  ko: 3000,    w: 15,  lure: 'iron' },
-  golden: { id: 'golden', name: 'Golden Mole',    hp: 3,  armor: 0,  eva: 0,  up: 1.5, hit: 0,   ko: 0,       w: 0,   lure: null, handOnly: true },
-  bomb:   { id: 'bomb',   name: 'Bomb in Disguise',hp: 1, armor: 0,  eva: 0,  up: 2.5, hit: 0,   ko: 0,       w: 8,   lure: null, bomb: true }
+  mole:   { id: 'mole',   name: 'Mole',           hp: 1,  armor: 0,  eva: 0,  up: 2.5, value: 5,   w: 100, lure: null },
+  zippy:  { id: 'zippy',  name: 'Zippy Mole',     hp: 1,  armor: 0,  eva: 25, up: 1.2, value: 10,  w: 60,  lure: 'zippy' },
+  hardhat:{ id: 'hardhat',name: 'Hard Hat Mole',  hp: 6,  armor: 2,  eva: 0,  up: 3.0, value: 30,  w: 45,  lure: 'hardhat' },
+  piggy:  { id: 'piggy',  name: 'Piggy Bank Mole',hp: 12, armor: 0,  eva: 0,  up: 4.0, value: 80,  w: 20,  lure: 'piggy' },
+  mama:   { id: 'mama',   name: 'Mama Mole',      hp: 2,  armor: 0,  eva: 10, up: 2.2, value: 40,  w: 30,  lure: 'mama' },
+  baby:   { id: 'baby',   name: 'Baby Mole',      hp: 1,  armor: 0,  eva: 30, up: 1.0, value: 8,   w: 0,   lure: null },
+  jumpy:  { id: 'jumpy',  name: 'Jumpy Mole',     hp: 3,  armor: 0,  eva: 40, up: 2.0, value: 120, w: 35,  lure: 'jumpy', jumpUp: 1.0 },
+  lucky:  { id: 'lucky',  name: 'Lucky Mole',     hp: 2,  armor: 0,  eva: 35, up: 1.4, value: 90,  w: 12,  lure: 'lucky' },
+  ghost:  { id: 'ghost',  name: 'Ghost Mole',     hp: 2,  armor: 0,  eva: 70, up: 1.8, value: 300, w: 25,  lure: 'ghost' },
+  iron:   { id: 'iron',   name: 'Iron Mole',      hp: 40, armor: 10, eva: 0,  up: 5.0, value: 800, w: 15,  lure: 'iron' },
+  golden: { id: 'golden', name: 'Golden Mole',    hp: 3,  armor: 0,  eva: 0,  up: 1.5, value: 0,   w: 0,   lure: null, handOnly: true },
+  bomb:   { id: 'bomb',   name: 'Bomb in Disguise',hp: 1, armor: 0,  eva: 0,  up: 2.5, value: 0,   w: 8,   lure: null, bomb: true }
 };
 var MOLE_ORDER = ['mole', 'zippy', 'hardhat', 'piggy', 'mama', 'baby', 'jumpy', 'lucky', 'ghost', 'iron', 'golden', 'bomb'];
 var RICH_LAWN_WEIGHT_TYPES = ['jumpy', 'ghost', 'iron'];   // weights x2 with Rich Board
 
+// Per-type value upgrades (the Moles tab): level L pays base x (1 + per x L), x2 at each milestone level.
+// Price of the next level = ceil(base[type] x growth^L). A type's card appears once you own its Mole Pack (the Mole's card from the start).
+var VALUE_UP = {
+  per: 0.2, growth: 1.3, ms: [25, 50, 100],
+  base: { mole: 40, zippy: 60, hardhat: 450, piggy: 22000, mama: 45000, baby: 100, jumpy: 190000, lucky: 225000, ghost: 560000, iron: 3750000 },
+  order: ['mole', 'zippy', 'hardhat', 'piggy', 'mama', 'baby', 'jumpy', 'lucky', 'ghost', 'iron']
+};
+
+/* ---------- Money goals: the only thing that unlocks cards ---------- */
+// Goals count LIFETIME cash (meta.lifetimeCash), so they are a permanent ladder. Reaching one unlocks its cards (and tab).
+// feature: 'golden' = Golden Moles start spawning; 'bombs' = bombs join the spawn mix; 'cashout' = information only (the Cash Out button has its own $ lock).
+var GOALS = [
+  { at: 25,       label: 'ADD A HOLE',        unlocks: ['holes', 'bait'] },
+  { at: 80,       label: 'BUILD A BOT',       unlocks: ['gnomes'] },
+  { at: 150,      label: 'TRAIN YOUR CREW',   unlocks: ['crewSpeed', 'crewAcc'] },
+  { at: 250,      label: 'ZIPPY PACK',        unlocks: ['lure:zippy'] },
+  { at: 500,      label: 'PRIZE PAYOUT',      unlocks: ['fert'] },
+  { at: 1000,     label: 'FEVER + GOLDEN',    unlocks: ['drum'], feature: 'golden' },
+  { at: 2000,     label: 'HARD HATS + POWER', unlocks: ['lure:hardhat', 'hammer', 'crewPower'] },
+  { at: 4000,     label: "FOREMAN'S BONUS",   unlocks: ['foreman'] },
+  { at: 6000,     label: 'SLOW SPRINGS',      unlocks: ['soil'] },
+  { at: 10000,    label: 'BOMB SENSE',        unlocks: ['smarts1'], feature: 'bombs' },
+  { at: 25000,    label: 'CASH OUT',          unlocks: [], feature: 'cashout' },
+  { at: 60000,    label: 'BIG GAME',          unlocks: ['smarts2'] },
+  { at: 150000,   label: 'PIGGY PACK',        unlocks: ['lure:piggy'] },
+  { at: 300000,   label: 'MAMA PACK',         unlocks: ['lure:mama'] },
+  { at: 750000,   label: 'TEAMWORK',          unlocks: ['smarts3'] },
+  { at: 1250000,  label: 'JUMPY PACK',        unlocks: ['lure:jumpy'] },
+  { at: 1500000,  label: 'LUCKY PACK',        unlocks: ['lure:lucky'] },
+  { at: 2500000,  label: 'GHOST PACK',        unlocks: ['lure:ghost'] },
+  { at: 10000000, label: 'IRON PACK',         unlocks: ['lure:iron'] }
+];
+// After the last unlock the goals go on forever: each is step x the one before and pays +bonus of ALL mole value (permanent).
+var GOAL_ENDLESS = { step: 2.5, bonus: 0.05 };
+
 /* ---------- Shop lines (cost of next = ceil(base * growth^level)) ---------- */
-// shown: when the card first appears (then it stays discovered forever). Conditions:
-//   {start:1}  {earned:N} this run's cash  {gnomes:N}  {holes:N}  {line:'id', level:N}  {node:'id'}
+// A card appears when its money goal (GOALS above) is reached; it then stays unlocked forever.
 var SHOP_LINES = {
-  hammer:    { tab: 'hand', name: 'Hammer Power',    base: 20,   growth: 2.2, max: 0,  ms: [25, 50, 100, 150, 200], shown: { start: 1 } },
-  foreman:   { tab: 'hand', name: "Foreman's Bonus", base: 400,  growth: 1.15, max: 12, shown: { gnomes: 3 } },
-  drum:      { tab: 'hand', name: 'Fever Drum',     base: 1000, growth: 2.0,  max: 7,  shown: { earned: 1000 } },
+  hammer:    { tab: 'hand', name: 'Hammer Power',    base: 20,   growth: 2.2, max: 0,  ms: [25, 50, 100, 150, 200] },
+  foreman:   { tab: 'hand', name: "Foreman's Bonus", base: 400,  growth: 1.15, max: 12 },
+  drum:      { tab: 'hand', name: 'Fever Drum',     base: 1000, growth: 2.0,  max: 7 },
 
-  gnomes:    { tab: 'crew', name: 'Build a Bot',      base: 100,  growth: 1.37, max: 25, shown: { earned: 80 } },
-  crewPower: { tab: 'crew', name: 'Crew Power',      base: 100,  growth: 1.6,  max: 0,  ms: [25, 50, 100], shown: { gnomes: 1 } },
-  crewSpeed: { tab: 'crew', name: 'Crew Speed',      base: 120,  growth: 1.27, max: 15, shown: { gnomes: 1 } },
-  crewAcc:   { tab: 'crew', name: 'Crew Accuracy',   base: 80,   growth: 1.5,  max: 0,  shown: { gnomes: 1 } },
+  gnomes:    { tab: 'crew', name: 'Build a Bot',      base: 100,  growth: 1.37, max: 25 },
+  crewPower: { tab: 'crew', name: 'Crew Power',      base: 100,  growth: 1.6,  max: 0,  ms: [25, 50, 100] },
+  crewSpeed: { tab: 'crew', name: 'Crew Speed',      base: 120,  growth: 1.27, max: 15 },
+  crewAcc:   { tab: 'crew', name: 'Crew Accuracy',   base: 80,   growth: 1.5,  max: 0 },
 
-  holes:     { tab: 'lawn', name: 'Add Hole',        base: 0,    growth: 1,    max: 16, shown: { earned: 40 } },
-  bait:      { tab: 'lawn', name: 'Pop-Up Springs',       base: 40,   growth: 1.2,  max: 15, shown: { earned: 40 } },
-  fert:      { tab: 'lawn', name: 'Prize Payout',      base: 750,  growth: 1.75, max: 0,  ms: [25, 50, 100], shown: { earned: 500 } },
-  soil:      { tab: 'lawn', name: 'Slow Springs',       base: 400,  growth: 1.5,  max: 10, shown: { earned: 2000 } }
+  holes:     { tab: 'lawn', name: 'Add Hole',        base: 0,    growth: 1,    max: 16 },
+  bait:      { tab: 'lawn', name: 'Pop-Up Springs',       base: 40,   growth: 1.2,  max: 15 },
+  fert:      { tab: 'lawn', name: 'Prize Payout',      base: 750,  growth: 1.75, max: 0,  ms: [25, 50, 100] },
+  soil:      { tab: 'lawn', name: 'Slow Springs',       base: 400,  growth: 1.5,  max: 10 }
 };
 var SHOP_LINE_ORDER = ['hammer', 'foreman', 'drum', 'gnomes', 'crewPower', 'crewSpeed', 'crewAcc', 'holes', 'bait', 'fert', 'soil'];
 var SHOP_TABS = ['hand', 'crew', 'lawn', 'moles', 'shed'];
@@ -171,21 +202,21 @@ var BIG_LAWN_PRICES = [12000000, 30000000, 75000000, 200000000];
 
 // Smarts: one-time levels
 var SMARTS = [
-  { id: 'smarts1', level: 1, name: 'Bomb Sense', price: 5000,   shown: { holes: 10 },                         text: 'Bots never swing at bombs' },
-  { id: 'smarts2', level: 2, name: 'Big Game',   price: 60000,  shown: { line: 'smarts', level: 1 },        text: 'Bots pick the best mole they can still reach' },
-  { id: 'smarts3', level: 3, name: 'Teamwork',   price: 750000, shown: { line: 'smarts', level: 2 },        text: 'No two bots chase a mole one hit would finish' }
+  { id: 'smarts1', level: 1, name: 'Bomb Sense', price: 5000,                         text: 'Bots never swing at bombs' },
+  { id: 'smarts2', level: 2, name: 'Big Game',   price: 60000,        text: 'Bots pick the best mole they can still reach' },
+  { id: 'smarts3', level: 3, name: 'Teamwork',   price: 750000,        text: 'No two bots chase a mole one hit would finish' }
 ];
 
 // Lures (one-time; each has an on/off switch afterwards)
 var LURES = [
-  { id: 'zippy',   type: 'zippy',   price: 300,      shown: { earned: 250 } },
-  { id: 'hardhat', type: 'hardhat', price: 3000,     shown: { earned: 2000 } },
-  { id: 'piggy',   type: 'piggy',   price: 150000,   shown: { earned: 6000 } },
-  { id: 'mama',    type: 'mama',    price: 300000,   shown: { earned: 10000 } },
-  { id: 'jumpy',   type: 'jumpy',   price: 1250000,  shown: { earned: 40000 } },
-  { id: 'lucky',   type: 'lucky',   price: 1500000,  shown: { earned: 120000 } },
-  { id: 'ghost',   type: 'ghost',   price: 3750000,  shown: { earned: 200000 }, needs: 'spookySeason' },
-  { id: 'iron',    type: 'iron',    price: 25000000, shown: { earned: 1000000 }, needs: 'royalRumours' }
+  { id: 'zippy',   type: 'zippy',   price: 300 },
+  { id: 'hardhat', type: 'hardhat', price: 3000 },
+  { id: 'piggy',   type: 'piggy',   price: 150000 },
+  { id: 'mama',    type: 'mama',    price: 300000 },
+  { id: 'jumpy',   type: 'jumpy',   price: 1250000 },
+  { id: 'lucky',   type: 'lucky',   price: 1500000 },
+  { id: 'ghost',   type: 'ghost',   price: 3750000, needs: 'spookySeason' },
+  { id: 'iron',    type: 'iron',    price: 25000000, needs: 'royalRumours' }
 ];
 
 /* ---------- Workshop ---------- */
@@ -193,13 +224,13 @@ var LURES = [
 var NODES = [
   // Hammer
   { id: 'gripTape',     branch: 'hammer', tier: 1, name: 'Grip Tape',      cost: 3,   parents: [],               text: 'Hand damage x' + TUNING.hand.gripMult },
-  { id: 'goldenEye',    branch: 'hammer', tier: 2, name: 'Golden Eye',     cost: 8,   parents: ['gripTape'],     text: 'Golden Moles every 30-60 s and up for 2.0 s' },
+  { id: 'goldenEye',    branch: 'hammer', tier: 2, name: 'Golden Eye',     cost: 8,   parents: ['gripTape'],     text: 'Golden Moles are twice as likely and stay up 2.0 s' },
   { id: 'frenzyStarter',branch: 'hammer', tier: 2, name: 'Fever Starter', cost: 12,  parents: ['gripTape'],     text: 'Fever bar starts at 50%; a Golden KO fills it' },
   { id: 'wide',         branch: 'hammer', tier: 3, name: 'Wide Swing',     cost: 20,  parents: ['frenzyStarter'], fork: 'A', text: 'Hand hits also hit the 4 neighbouring holes for 50%' },
   { id: 'heavy',        branch: 'hammer', tier: 3, name: 'Heavy Head',     cost: 20,  parents: ['frenzyStarter'], fork: 'A', text: 'Hand damage x' + TUNING.hand.heavyMult + ' and ignores armor' },
   { id: 'thunderClap',  branch: 'hammer', tier: 4, name: 'Thunder Clap',   cost: 70,  parents: ['A'],            text: 'Freeze all moles for 3 s (45 s cooldown)' },
   { id: 'goldRush',     branch: 'hammer', tier: 4, name: 'Gold Rush',      cost: 60,  parents: ['goldenEye'],    text: 'A Golden KO starts 6 s where every mole pays x5' },
-  { id: 'luckyStrike',  branch: 'hammer', tier: 5, name: 'Lucky Strike',   cost: 145, parents: ['thunderClap'],  text: 'Hand hits crit 10% for x10' },
+  { id: 'luckyStrike',  branch: 'hammer', tier: 5, name: 'Lucky Strike',   cost: 145, parents: ['thunderClap'],  text: 'Hand hits crit 10% of the time: x10 damage and x5 pay on that hit' },
   // Crew
   { id: 'starterCrew',  branch: 'crew',   tier: 1, name: 'Starter Crew',   cost: 3,   parents: [],               text: 'Start each run with 2 bots (and get them now)' },
   { id: 'gnomeSchool',  branch: 'crew',   tier: 2, name: 'Bot Calibration',   cost: 8,   parents: ['starterCrew'],  text: 'Crew accuracy starts at 75' },
@@ -274,16 +305,16 @@ var SIM_FORK_PICKS = { A: 'heavy', B: 'elite', C: 'richLawn' };
 // on = what makes Rules emit {type:'tip', id} (once, tracked in meta.tipsSeen). 'ui' tips are sent by the page.
 var TIPS = [
   { id: 'firstMole',    on: 'first mole appears',          text: 'Tap the mole! Every hit pays.' },
-  { id: 'firstCard',    on: 'first card affordable',       text: 'Hammer Power: every hit pays its damage.' },
+  { id: 'firstCard',    on: 'first card affordable',       text: 'Mole Value: every Mole you knock out pays more.' },
   { id: 'lawnTab',      on: 'Board tab shown',              text: 'More holes and faster respawns mean more moles.' },
   { id: 'gnomeShown',   on: 'Build a Bot shown',            text: 'Tired? Build a Bot. It swings on its own.' },
   { id: 'firstWhiff',   on: 'first bot whiff',           text: 'Bots miss sometimes. That is Accuracy.' },
-  { id: 'firstGolden',  on: 'first Golden Mole',           text: 'Golden Mole! Only your hand can catch it. Worth about 20 s of income.' },
-  { id: 'zippyShown',   on: 'Zippy Mole Pack shown',            text: 'Zippies are worth 4x but duck fast. Slow bots miss them.' },
+  { id: 'firstGolden',  on: 'first Golden Mole',           text: 'Golden Mole! Only your hand can catch it. Pays 30x your best mole.' },
+  { id: 'zippyShown',   on: 'Zippy Mole Pack shown',            text: 'Zippies pay double but duck fast. Slow bots miss them.' },
   { id: 'chipChange',   on: 'bottleneck chip first changes', text: 'NEED MOLES: your crew is waiting. NEED CREW: moles are escaping.' },
   { id: 'frenzyShown',  on: 'Frenzy shown',                text: 'Keep tapping to fill the FEVER bar: x2 cash for everyone.' },
   { id: 'foremanShown', on: "Foreman's Bonus shown",       text: 'Your taps can pay a cut of what the crew earns.' },
-  { id: 'hardHatBought',on: 'Hard Hat Mole Pack bought',        text: 'Armor: weak hammers barely dent it. Raise Crew Power.' },
+  { id: 'hardHatBought',on: 'Hard Hat Mole Pack bought',        text: 'Armor: weak hammers barely dent it. Raise Hammer or Crew Power.' },
   { id: 'firstBomb',    on: 'first bomb',                  text: "Don't tap bombs! Smarts I teaches the bots too." },
   { id: 'endUnlocked',  on: 'Cash out unlocked',           text: 'Cash Out: keep Tokens, lose cash and upgrades, and the next run starts at once. It is faster.' },
   { id: 'endGlows',     on: 'Cash out glows',              text: 'Now is a good time: this would add 50%+ to your Tokens.' },

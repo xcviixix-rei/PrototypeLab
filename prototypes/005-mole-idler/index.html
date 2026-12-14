@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- CACHE VERSION: every local <script src> and stylesheet below ends in ?v=16. Bump it on EVERY change (also in dev/gallery.html) so GitHub Pages never serves a mixed cache. -->
+<!-- CACHE VERSION: every local <script src> and stylesheet below ends in ?v=17. Bump it on EVERY change (also in dev/gallery.html) so GitHub Pages never serves a mixed cache. -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Monoton&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../../assets/lab.css">
-  <link rel="stylesheet" href="css/style.css?v=16">
+  <link rel="stylesheet" href="css/style.css?v=17">
 </head>
 <body>
   <nav class="lab-bar">
@@ -58,6 +58,10 @@
 
     <main class="play" id="play">
       <section class="lawn-col">
+        <div class="goalbar" id="goalBar">
+          <div class="goal-row"><span class="goal-tag">GOAL</span><span class="goal-text" id="goalText"></span><span class="goal-pct" id="goalPct"></span></div>
+          <div class="goal-track" id="goalTrack" role="progressbar" aria-label="Money goal" aria-valuemin="0" aria-valuemax="100"><div class="goal-fill" id="goalFill"></div></div>
+        </div>
         <div class="lawn-wrap" id="lawnWrap">
           <canvas id="lawn" aria-label="The board: tap the moles. Keys 1234 QWER ASDF ZXCV" role="img"></canvas>
           <div class="boss" id="boss" hidden>
@@ -122,20 +126,20 @@
     <aside class="dev" id="dev" hidden aria-label="Dev panel"></aside>
   </div>
 
-  <script src="js/util.js?v=16"></script>
-  <script src="js/data.js?v=16"></script>
-  <script src="js/rules.js?v=16"></script>
-  <script src="js/sim.js?v=16"></script>
-  <script src="js/art-core.js?v=16"></script>
-  <script src="js/art-scene.js?v=16"></script>
-  <script src="js/art-moles.js?v=16"></script>
-  <script src="js/art-bots.js?v=16"></script>
-  <script src="js/fx.js?v=16"></script>
-  <script src="js/audio.js?v=16"></script>
-  <script src="js/render.js?v=16"></script>
-  <script src="js/ui.js?v=16"></script>
-  <script src="js/dev.js?v=16"></script>
-  <script src="js/main.js?v=16"></script>
+  <script src="js/util.js?v=17"></script>
+  <script src="js/data.js?v=17"></script>
+  <script src="js/rules.js?v=17"></script>
+  <script src="js/sim.js?v=17"></script>
+  <script src="js/art-core.js?v=17"></script>
+  <script src="js/art-scene.js?v=17"></script>
+  <script src="js/art-moles.js?v=17"></script>
+  <script src="js/art-bots.js?v=17"></script>
+  <script src="js/fx.js?v=17"></script>
+  <script src="js/audio.js?v=17"></script>
+  <script src="js/render.js?v=17"></script>
+  <script src="js/ui.js?v=17"></script>
+  <script src="js/dev.js?v=17"></script>
+  <script src="js/main.js?v=17"></script>
   <script src="../../assets/lab-capture.js"></script>
 </body>
 </html>

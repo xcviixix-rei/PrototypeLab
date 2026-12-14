@@ -293,8 +293,8 @@
       var g = Rules.create(null, { seed: 7 });
       setGame(g);
       Rules.cheat(g, 'preset', 'tier3');
-      var m = g.meta; m.season = 4; m.shovelsEarned = 440; m.shovels = 0; m.lifetimeCash = 100 * 440 * 440; m.firstSeasonDone = true;
-      var L = g.run.levels; L.holes = 16; L.gnomes = 15; L.hammer = 18; L.crewPower = 9; L.crewSpeed = 8; L.crewAcc = 10; L.bait = 9; L.fert = 12; L.drum = 4; L.foreman = 3; L.smarts = 2; L.soil = 2;
+      var m = g.meta; m.season = 4; m.shovelsEarned = 440; m.shovels = 0; m.lifetimeCash = 100 * 440 * 440; m.firstSeasonDone = true; Rules.cheat(g, 'goals');
+      var L = g.run.levels; L.holes = 16; L.gnomes = 15; L.hammer = 18; L.crewPower = 9; L.crewSpeed = 8; L.crewAcc = 10; L.bait = 9; L.fert = 12; L.drum = 4; L.foreman = 3; L.smarts = 2; L.soil = 2; L.val_mole = 14; L.val_zippy = 11; L.val_hardhat = 8; L.val_piggy = 3;
       Rules.cheat(g, 'lures');
       g.run.seasonTime = 8 * 60 + 12;
       for (var i = 0; i < g.holes.length; i++) if (g.holes[i].dug) g.holes[i].timer = 0.1 + i * 0.07;

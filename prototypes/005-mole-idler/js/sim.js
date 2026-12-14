@@ -49,7 +49,7 @@
     for (i = 0; i < MOLE_ORDER.length; i++) {
       var mt = MOLE_TYPES[MOLE_ORDER[i]], w = 0;
       if (mt.id === 'mole') w = mt.w;
-      else if (mt.bomb) w = holes >= T.lawn.bombsFromHoles ? mt.w : 0;
+      else if (mt.bomb) w = Rules.featureOn(g, 'bombs') ? mt.w : 0;
       else if (mt.lure) {
         var lu = g.run.lures[mt.lure];
         if ((lu && lu.owned && lu.on) || opt.lure === mt.lure) w = mt.w;
@@ -68,7 +68,7 @@
       var dh = d.handIgnoreArmor ? hd : Math.max(1, hd - t.armor), nh = Math.ceil(t.hp / dh);
       var dc = Math.max(1, gd - t.armor), nc = Math.ceil(t.hp / dc);
       var pc = Rules.hitPct(acc, t.eva);
-      var cH = t.hit * nh * dh + t.ko, cC = t.hit * nc * dc + t.ko;
+      var cH = d.val[t.id], cC = cH;               // a knocked-out mole pays its value, whatever the damage
       sw += pw; sCashH += pw * cH; sCashC += pw * cC; sNH += pw * nh; sNC += pw * nc;
       sP += pw * cC * pc; sPW += pw * cC;
     }
@@ -126,23 +126,30 @@
       if (own) o[own] = level;
       return o;
     }
+    function levelFor(key, need) {           // the smallest level of a damage line whose damage reaches `need` (capped a few dozen levels up)
+      var lv = L[key], q = {};
+      for (var n = 0; n < 40; n++, lv++) { q[key] = lv; var dd = Rules.derive(g, q); if ((key === 'hammer' ? dd.handDmg : dd.gnomeDmg) >= need) return lv; }
+      return lv;
+    }
     function addLine(id) {
       if (!Rules.isShown(g, id)) return;
-      var mx = Rules.maxLevel(g, id);
+      var mx = id.indexOf('val:') === 0 ? 0 : Rules.maxLevel(g, id);
       if (mx && L[id] >= mx) return;
-      var price = Rules.linePrice(g, id, L[id]), gain;
+      var key = id.indexOf('val:') === 0 ? 'val_' + id.slice(4) : id;
+      var price = Rules.linePrice(g, id, L[key]), gain;
       if (CREW[id]) gain = model(g, mk([crewP, suppP], id, L[id] + 1), opt) - model(g, mk([crewP, suppP], id, L[id]), opt);
       else if (SUPP[id]) gain = model(g, mk([crewP, suppP], id, L[id] + 1), opt) - model(g, mk([crewP, suppP], id, L[id]), opt);
       else if (id === 'drum') {
         var o2 = { h: hNow, drum: true }, ovd = {}; ovd[id] = L[id] + 1;
         gain = model(g, ovd, o2) - model(g, null, o2);
       } else {
-        var ov = {}; ov[id] = L[id] + 1;
+        var ov = {}; ov[key] = L[key] + 1;
         gain = model(g, ov, opt) - base;
       }
       out.push({ id: id, price: price, gain: gain });
     }
     for (i = 0; i < SHOP_LINE_ORDER.length; i++) addLine(SHOP_LINE_ORDER[i]);
+    for (i = 0; i < VALUE_UP.order.length; i++) addLine('val:' + VALUE_UP.order[i]);       // the per-type value upgrades (the Moles tab)
     for (i = 0; i < SMARTS.length; i++) {
       var sm = SMARTS[i];
       if (L.smarts === sm.level - 1 && Rules.isShown(g, sm.id)) {
@@ -154,7 +161,14 @@
       if (st.owned || !Rules.isShown(g, 'lure:' + lu.id) || (lu.needs && !Rules.node(g, lu.needs))) continue;
       var o3 = { h: hNow, drum: opt.drum, lure: lu.id };
       var pl = mk([crewP, suppP]);
-      out.push({ id: 'lure:' + lu.id, price: Rules.lurePrice(g, lu), gain: model(g, pl, o3) - model(g, pl, opt) });
+      // a tough mole only pays once hammers and bots can take it down: value the pack with the damage a player would plan for it
+      var tm = MOLE_TYPES[lu.type], need = tm.hp / 2 + tm.armor;
+      pl.hammer = Math.max(L.hammer, levelFor('hammer', need)); pl.crewPower = Math.max(pl.crewPower, levelFor('crewPower', need));
+      // ... and with the value upgrades a player would buy for it so it is not worse than the Mole they have been upgrading (their price counts too)
+      var vkey = 'val_' + lu.type, extra = 0, lvl = L[vkey], moleNow = Rules.derive(g, null).val.mole;
+      while (lvl < 30 && tm.value * (1 + VALUE_UP.per * lvl) * Math.pow(2, VALUE_UP.ms.filter(function (m) { return lvl >= m; }).length) < moleNow) { extra += Rules.linePrice(g, 'val:' + lu.type, lvl); lvl++; }
+      pl[vkey] = lvl;
+      out.push({ id: 'lure:' + lu.id, price: Rules.lurePrice(g, lu) + extra, gain: model(g, pl, o3) - model(g, pl, opt), buyPrice: Rules.lurePrice(g, lu) });
     }
     return { list: out, base: base };
   }
@@ -196,7 +210,7 @@
       var tp = MOLE_TYPES[m.type];
       var d = g.d, dealt = d.handIgnoreArmor ? d.handDmg : Math.max(1, d.handDmg - m.armor);
       var nh = Math.ceil(m.hp / dealt);
-      var v = ((tp.hit * dealt * Math.min(nh, 1) + tp.ko / nh) * m.mult) / (1 + 0.2 * Math.max(0, m.upLeft)) * (m.mark > 0 ? 0.7 : 1);
+      var v = (d.val[m.type] * m.mult / nh) / (1 + 0.2 * Math.max(0, m.upLeft)) * (m.mark > 0 ? 0.7 : 1);       // cash per tap
       if (claimed[h.cell] && !P.steal && m.upLeft > 0.35 && m.hp <= d.handDmg) continue;   // leave a mole a gnome is already swinging at, unless it is about to leave
       if (v > bestV) { bestV = v; best = h.cell; }
     }
@@ -344,7 +358,7 @@
 
     function newSeasonRecord() {
       S = { n: g.meta.season, start: tNow, len: 0, firstUpgrade: 0, firstShovel: 0, firstGnome: 0, firstLure: 0, frenzy: 0, d1k: 0, unlock: 0, glow: 0,
-            kingVisits: 0, kingDefeats: 0, half: 0, passPrev: 0, cash: 0, shovels: 0, shovelsTotal: 0, handShare: 0, ratios: [], shares: [], flips: 0, endReason: '', gnomes: 0, holes: 0,
+            kingVisits: 0, kingDefeats: 0, goals: [], half: 0, passPrev: 0, cash: 0, shovels: 0, shovelsTotal: 0, handShare: 0, ratios: [], shares: [], flips: 0, endReason: '', gnomes: 0, holes: 0,
             st0: { sw: g.meta.stats.crewSwings, late: g.meta.stats.whiffsLate, roll: g.meta.stats.whiffsRoll }, cum0: { all: g.cum.all, hand: g.cum.hand, crew: g.cum.crew, golden: g.cum.golden }, startCash: g.run.cash, lifeStart: g.meta.lifetimeCash };
       probeIdx = 0;
     }
@@ -364,6 +378,8 @@
           if (!S.firstGnome && E.id === 'gnomes') S.firstGnome = st;
           if (!S.firstLure && E.id.indexOf('lure:') === 0) S.firstLure = st;
           if (S.n === 1 && st < 190) report.firstSeasonPurchases.push(+st.toFixed(2));
+        } else if (E.type === 'goal') {
+          S.goals.push({ at: E.at, label: E.label, t: st });
         } else if (E.type === 'kingPhase') {
           if (E.phase === 'arrive') { kingFights.push({ at: tNow / 60, start: tNow, season: S.n, level: E.level, hp: E.hp }); S.kingVisits++; if (!report.shovelsAtKing) report.shovelsAtKing = g.meta.shovelsEarned; }
           else if (E.phase === 'defeat') { var kw = kingFights[kingFights.length - 1]; kw.win = true; kw.len = E.time; kw.payout = E.payout; kw.payoutSecs = E.payout / Math.max(1, r.income30); kw.doneAt = tNow / 60; S.kingDefeats++; }
@@ -461,6 +477,7 @@
     var s1 = r.seasons[0];
     if (s1) say('Run 1 milestones: first upgrade ' + mmss(s1.firstUpgrade) + ' | first Token ' + mmss(s1.firstShovel) + ' | first bot ' + mmss(s1.firstGnome) +
                 ' | first Mole Pack ' + mmss(s1.firstLure) + ' | $1k ' + mmss(s1.d1k) + ' | Cash out unlocked ' + mmss(s1.unlock) + ' | glow ' + mmss(s1.glow) + ' | crew >= half ' + mmss(s1.half));
+    if (s1 && s1.goals.length) say('Run 1 goals: ' + s1.goals.map(function (q) { return money(q.at) + ' ' + mmss(q.t); }).join(' | '));
     if (r.seasons[1]) say('Run 2 passes run 1 total cash at ' + mmss(r.seasons[1].passPrev) + ' into run 2');
     if (r.king && r.king.fights.length) {
       var f = [];
@@ -560,6 +577,6 @@
   globalThis.SimBot = Bot;
   globalThis.runBalanceSim = runBalanceSim;
   globalThis.printReport = printReport;
-  globalThis.simInternals = { candidates: candidates, model: model };
+  globalThis.simInternals = { candidates: candidates, model: model, shop: shop };
   globalThis.simFmt = { mmss: mmss, money: money, pad: pad };
 })();

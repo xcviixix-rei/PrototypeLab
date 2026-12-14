@@ -77,6 +77,7 @@ var comboN = 0, comboLast = -9;   // visual hand combo (no rules change)
     FX.setScreen(lay.screen.x, lay.screen.y, lay.screen.w, lay.screen.h, lay.screen.r);
   }
   function kingCenter() {
+    if (!lay) return { x: 0, y: 0, r: 40 };           // no layout yet (page opened in a background tab): effects land nowhere, nothing throws
     var cells = kv.cells.length ? kv.cells : [0], x = 0, y = 0;
     for (var i = 0; i < cells.length; i++) { var h = lay.holes[cells[i]]; x += h.x; y += h.y; }
     return { x: x / cells.length, y: y / cells.length, r: lay.r };
@@ -375,6 +376,7 @@ var comboN = 0, comboLast = -9;   // visual hand combo (no rules change)
           break;
         case 'lucky': FX.burst('clover', W / 2, H * 0.4, { n: 22 }); SFX.lucky(); FX.callout('LUCKY'); FX.borderFlash('#7dff4a', 480); break;
         case 'goldRush': if (e.on) { FX.burst('sparkle', W / 2, H * 0.4, { n: 8 }); FX.flash('#ffe27a', 160); FX.callout('GOLDRUSH'); FX.borderFlash('#ffe14a', 520); } break;
+        case 'goal': FX.burst('confetti', W / 2, H * 0.4, { n: 18 }); FX.flash('#fff2b0', 140); FX.callout('GOAL'); FX.borderFlash('#20e3ff', 520); break;
         case 'clap':
           FX.flash('#cfeaff', 220); FX.shake(5, 300); SFX.clap();
           for (var hI = 0; hI < game.holes.length; hI++) if (game.holes[hI].dug && game.holes[hI].mole) { P = head(hI); FX.burst('ice', P.x, P.y, { n: 2 }); }

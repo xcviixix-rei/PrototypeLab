@@ -31,15 +31,17 @@ Can whack-a-mole carry a pure, endless idle incremental (like Click the Button o
 
 Built and playable. Every number below comes from `js/data.js`.
 
-- **Tap moles for cash.** Every hit pays its damage times the mole's value, and a knockout pays a bonus. Your hand never misses.
+- **Tap moles for cash.** Every mole type has a value ($5 Mole, $10 Zippy, $30 Hard Hat ... $800 Iron), paid as it is knocked out: each hit pays its share of the HP removed, so a whole mole always pays exactly its value and a bigger hammer only gets there faster. Your hand never misses.
+- **Money goals unlock everything.** A GOAL bar above the board shows the next goal ("EARN $80 → BUILD A BOT"). Goals count all the cash you ever earned, so each unlock (a card, a tab, a Mole Pack) stays for good. After the last unlock, endless goals keep coming, each worth +5% mole value. Nothing is unlocked by time.
+- **Value upgrades:** the Moles tab has a "Mole Value" card from the start ($5 → $6 ...) and one for every other type you own.
 - **Build Whack-Bots** (up to 25) that swing on their own. Upgrade their Speed, Power and Accuracy, then Smarts (avoid bombs, pick the best target, teamwork).
   - Hit chance = accuracy − the mole's evasion, between 5% and 95%.
   - Misses are visible and a bit silly: a toe-hop, a hammer to the face, a dizzy spin.
-- **Grow the board:** add holes (3 → 16), buy Pop-Up Springs (moles respawn faster), Prize Payout (+20% cash per level) and Slow Springs (moles stay up longer).
+- **Grow the board:** add holes (3 → 16), buy Pop-Up Springs (moles respawn faster), Prize Payout (+20% on every mole's value per level) and Slow Springs (moles stay up longer). Cards say "$X to go" or "Ready!".
 - **Add Mole Packs** (new mole types): Zippy (fast), Hard Hat (armored), Piggy Bank (a fat KO payout), Mama (pops Babies), Jumpy (hops away), Lucky (a Lucky Break buff), Ghost (dodgy) and Iron (a tank). Plus Golden Moles (hand only) and Bombs in disguise.
   - A live chip says NEED MOLES or NEED CREW.
 - **Keep tapping worth it:**
-  - Golden Moles only your hand can catch (each pays about 2 s of income, 4 s on the knockout).
+  - Golden Moles only your hand can catch (a rare spawn once the $1K goal is reached, no timer; each pays 30× your best mole's value).
   - Fever (the old Frenzy): ×2 cash for everyone, filled by your taps (1/60 per hit), 6 s long, up to 13 s with the Fever Drum.
   - Foreman's Bonus: each tap pays 1.5% of the crew's income per level, up to 18% at level 12.
 - **One non-stop run, no Seasons.** **Cash Out** whenever you like for **Gold Tokens**: floor(sqrt(lifetime cash ÷ 100)). The first Cash Out unlocks at $25,000 earned in the run (the HUD button reads CASH OUT AT $25K, then CASH OUT +N TOKENS, and glows when it is a good time).
@@ -52,12 +54,12 @@ Built and playable. Every number below comes from `js/data.js`.
 - **Background play, no offline progress:** the game keeps running while the page is open but hidden or unfocused (a hidden tab catches up silently from a ~1 s timer, never more than 120 s at once). Closing the page or reloading pays nothing, and there is no "While you were away" popup.
   - **The Break Room branch** of the Workshop pays for the time you are not tapping (10 s without a hand hit): Night Shift +10 crew accuracy, Overtime 30% faster swings, Long Nights fills the Fever bar by itself, Morning Coffee makes your first 20 hits after 60+ s of rest pay ×3, Sleepwalkers ×1.5 crew damage.
 - **The Mole King (a recurring boss):** owning King's Burrow (a Workshop node) makes him visit the board on his own. There is no summon card and no cost.
-  - **Visits:** the first one 60–90 s into a run that has the node, then every 6–10 min of run time (a Cash Out starts the timer again). About 3 s before, a WARNING! THE MOLE KING APPROACHES banner and rumble, then he takes the middle 2×2. The Moles tab shows a read-only "Next visit in m:ss".
+  - **Visits:** he comes when this run's earnings reach his mark: $1M first, then ×5 after each visit (the mark never resets). The moment it is crossed, a WARNING! THE MOLE KING APPROACHES banner and rumble start, and 3 s later he takes the middle 2×2. The Moles tab shows a read-only "Appears at $X earned this run".
   - **The fight:** 25 hand hits knock off his crown (bot hammers just clang), then he has armor 30 and evasion 30, and the Royal Guard (4 Iron Moles) arrives at half HP. You have 90 s.
   - **His HP** is set at each visit from your current damage (an expected crew DPS against his armor and evasion, plus a hand estimate) and grows 6% for each time you have beaten him, so he stays beatable forever. An active player with a decent crew beats him in about 50–80 s.
-  - **Beat him** and he pays a big cash prize (about 90 s of your income to start, +10% per earlier defeat, with a floor). It shows KING DOWN!, coins and a border flash. No Tokens, no ending, and he leaves.
-  - **Time runs out:** he slips away with a small toast. No penalty, no cooldown beyond the normal next-visit timer.
-  - **A hidden tab** just runs the visit silently (the crown needs hand hits, so he almost always slips away). A reload mid-fight just sends him away; the next-visit timer stays.
+  - **Beat him** and he pays a big cash prize (about 90 s of your income to start, +10% per earlier defeat, with a floor). It shows KING DOWN!, coins and a border flash. His hits pay nothing; only the defeat does. No Tokens, no ending, and he leaves.
+  - **Time runs out:** he slips away with a small toast. No penalty, no cooldown beyond the next earnings mark.
+  - **A hidden tab** just runs the visit silently (the crown needs hand hits, so he almost always slips away). A reload mid-fight just sends him away; his next mark has already moved on.
   - **MOLE KING LV n** (n = defeats + 1), visits, defeats and best time are on the HIGH SCORES sheet.
 - **HIGH SCORES sheet:** the trophy button in the HUD (next to sound and settings, and also in Settings) opens your stats, the Mole King's level, defeats and best time, the best five runs by cash ("RUN 3 · $2.76B · 12:04"), and moles bonked, any time.
 - **Endless:** nothing ends the game. Numbers go to Qa, Qi... Dc and then e-notation; Reputation keeps growing with every Token; with the whole Workshop owned, the Workshop says so and Tokens still raise Reputation.
@@ -118,8 +120,9 @@ Progress auto-saves in this browser using the lab's `save` helper. It is one `lo
 
 - **`meta`:** lifetime cash, Tokens, the Workshop and forks, the run number (`meta.season`, 1 + cash outs), discovered tabs and moles, tips seen, settings, King record (`meta.king`: defeats, visits, bestTime, lastPayout) and stats.
   - **HI-SCORE stat:** `meta.stats.bestSeasonCash` is the best cash earned in one run, and `meta.stats.seasonScores` is the top 5 runs as `{ season (the run number), cash, time }`. `Rules.cashOut` updates both. The HUD shows the larger of the best and the live run, and the HIGH SCORES sheet lists the table with the running run marked. Old saves load fine (the fields default to 0 and an empty list). The numbers are display only and never touch the balance.
-- **`run`:** the run in progress (since the last Cash Out). That is cash, every shop level, Mole Packs and their switches, auto-buy toggles, the Frenzy meter, the Golden Mole timer, the idle clock, the income averages and `kingIn` (seconds to the Mole King's next visit, −1 until it is rolled).
+- **`run`:** the run in progress (since the last Cash Out). That is cash, every shop level (including each mole type's Value level, `val_<type>`), Mole Packs and their switches, auto-buy toggles, the Frenzy meter, the idle clock, the income averages and `kingWarn` (seconds until the Mole King arrives once his earnings mark is crossed, −1 until then).
 - **`rng`:** the seeded random generator's state, so a reload can't reroll the next spawn or Golden Mole.
+- **Goals:** `meta.goals` = `{ reached, bonus }` (money goals reached on lifetime cash, and endless goals reached). A save from before goals has none, so it is given every goal its lifetime cash already reached, silently. `meta.king.markIdx` counts the Mole King's earnings marks passed.
 
 When it saves:
 
@@ -127,7 +130,7 @@ When it saves:
 - on Cash Out, Workshop purchases and a Mole King payout
 - when the tab is hidden or closed, and every 15 s while it stays hidden
 
-Moles and bots on screen aren't saved; the board refills within a second after a reload. The King fight isn't saved either (a reload mid-fight just sends him away; the next-visit timer stays). Old saves from the earlier finite version load as they are: the removed fields (`kingFails`, `kingCooldown`, `kingPaid`, `king.beaten`, `king.attempts`) are dropped, and a save that had beaten the old King simply carries on. A save made on the old Workshop screen between Seasons (`meta.phase: 'between'`) loads into a running game: a fresh run starts with the nodes it owns and its Tokens ready to spend. There is no offline progress: `savedAt` is written but never used for any payout, so a reload resumes exactly where the save was written.
+Moles and bots on screen aren't saved; the board refills within a second after a reload. The King fight isn't saved either (a reload mid-fight just sends him away; his next earnings mark has already moved on). Old saves from the earlier finite version load as they are: the removed fields (`kingFails`, `kingCooldown`, `kingPaid`, `king.beaten`, `king.attempts`) are dropped, and a save that had beaten the old King simply carries on. A save made on the old Workshop screen between Seasons (`meta.phase: 'between'`) loads into a running game: a fresh run starts with the nodes it owns and its Tokens ready to spend. There is no offline progress: `savedAt` is written but never used for any payout, so a reload resumes exactly where the save was written.
 
 If a save can't be read, the game starts fresh and keeps a copy of the old one under `prototype-lab:005-mole-idler:save-broken`.
 
@@ -180,14 +183,14 @@ Sounds and music are CC0 files copied from 004.
 
 Built, not yet playtested with people. All of this is from the balance sim (active bot, 3 seeds); it says nothing yet about how the game feels.
 
-- **First run:** first bot at about 1:17. Cash Out unlocks at about 6:30–7:00 and glows at about 8:30–9:10. The chip flips 9–11 times.
-- **Run 2** passes run 1's cash at about 2:20.
-- **Without Seasons:** the sim cashes out and buys Workshop nodes into the running run, and every number above is the same as with the old Season screens (the first spawns of a fresh run are rolled on its first tick, so buying head starts right after a Cash Out costs no extra random rolls).
-- **Taps stay worth it:** active ÷ idle is about 1.95× (mean) in runs 2–5, and the hand makes 30–51% of income (the Break Room bonuses help only while you are not tapping, so the ratio stayed in the band).
+- **First run:** first bot at about 1:15. Cash Out unlocks at about 4:50–5:40 and glows at about 7:15–8:30. The chip flips 5 times. The goals come at $25 0:05, $80 0:16, $150 0:26, $250 0:40, $500 1:02, $1K 1:30, $2K 2:03, $4K 2:47, $6K 3:12, $10K 3:52, $25K 4:56, $60K 6:23 (active bot, seed 1).
+- **Run 2** passes run 1's cash at about 2:30.
+- **Economy v2 (money goals, pay by mole type):** replacing damage-based pay with a value per mole type took the hand's built-in edge away, so three numbers needed retuning to keep the old bands: Mole Value cards cost `base × 1.3^level` (the first draft's 1.17 made Cash Out unlock at 3:42), Golden Moles are 0.4% of spawns (1.5% made them worth more than all other income), and the chip's NEED MOLES line is "crew busy < 94%" (at 90% it never flipped). The sim bot also had to learn that a Mole Pack is only worth buying with its own value upgrades: an upgraded plain Mole ($18 at level 13) out-pays a new Zippy ($10), so a player who puts everything into Mole Value will skip the packs. That is a real tension for playtesters.
+- **Taps stay worth it:** active ÷ idle is about 2.05× (mean) in runs 2–5, and the hand makes 49–57% of income. The first 3 minutes are the one miss: active ÷ idle is 3.3× (the old economy had 7.9×), because a tap now pays what a bot's bonk pays.
 - **The Mole King as a recurring boss** (active bot, 3 seeds; the bot brings the Burrow in from run 8 and minute 50, so the first visit is not before about minute 50):
-  - The first visit comes at about 52–55 min and every visit so far is beaten (6 of 6 on 3 seeds, 16 of 16 on 8 seeds), in 56–79 s of his 90 (the crown takes about 6 s).
-  - The payout is about 90–108 s of the bot's income at that moment (LV1 90 s, LV2 99 s, LV3 108 s), a few billion at LV1 in run 8.
-  - The bot sees about 7 visits and defeats per hour in the last Burrow runs, because runs last 3–6 min and each run has its own first visit 60–90 s in.
+  - The first visit comes at about 52–56 min and every visit so far is beaten (15 of 15 on 3 seeds), in 66–79 s of his 90.
+  - The payout is about 117–170 s of the bot's income after the first (LV1 can pay a lot more, 542 s, because the $2M floor is large next to an early income).
+  - The bot sees up to 4 visits in one late run, because its income grows ×5 about once a minute there and his marks are ×5. A bigger step may be needed for humans.
   - At the end of run 5 the player has earned 67% of the Workshop's Tokens (one side of each fork).
   - The visit takes the HP from the player's damage, so what this does not tell us is whether real people find the fight tense or trivial.
 - **Background play:** a 120 s catch-up (2,400 steps) takes about 25 ms in the browser, so a throttled tab catching up is cheap. A gap longer than 120 s (sleep, a frozen mobile tab) is dropped on purpose.

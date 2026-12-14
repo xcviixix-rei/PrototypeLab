@@ -22,7 +22,7 @@
      Rules.setAuto(game, key, on)      keys: 'lure','digger','all', or a crew line id (gnomes, crewPower,
                                        crewSpeed, crewAcc, fert)
      Rules.summonKing(game)            dev panel: the King arrives now (no cost) -> {ok, reason}
-     Rules.kingInfo(game)              -> {unlocked, active, nextIn (s|null), warn, level, defeats, visits, bestTime, nextHp, reward}
+     Rules.kingInfo(game)              -> {unlocked, active, nextAt (run earnings that bring him), earned, togo, warn, level, defeats, visits, bestTime, nextHp, reward}
      Rules.cashOut(game)               the prestige: grant the pending Tokens, reset the run and start the next one AT ONCE (no pause, no screen)
                                        -> {ok, grant, shovelsTotal, repBefore, repAfter, cheapest[], run, ...}.  Rules.endSeason is the same function.
      Rules.newRun(game)                dev / sim: restart the run from the nodes owned now (no Tokens granted)
@@ -36,7 +36,9 @@
    Read-only helpers for cards and screens
      Rules.derived(game)               hand damage, gnome damage/accuracy/swing, respawn, multipliers...
      Rules.preview(game, id, count)    -> {id,name,tab,level,max,shown,available,reason,count,price,afford,
-                                           eta (s to afford), before, after, text}
+                                           togo ($ still missing), before, after, text}   id also 'val:<type>' (a mole type's Value upgrade)
+     Rules.goalInfo(game)              -> {index, at, label, unlocks[], endless, progress 0..1, togo, lifetime, bonus, bonusPct}   the next money goal (lifetime cash)
+     Rules.bestValue(game)             -> value of your best owned mole type with its upgrades (a Golden Mole pays 30x this)
      Rules.cards(game, tab)            previews for every card of a tab, in order (lines, smarts, lures)
      Rules.nodeInfo(game, id)          -> {id,cost,owned,visible,fog,canBuy,reason,fork,forkLocked}
      Rules.nodes(game)                 -> nodeInfo for all 39 nodes; Rules.pathToKing(game) -> {have, need} (the two Workshop nodes that unlock his visits)
@@ -59,8 +61,8 @@
                       'miss1'|'miss2'|'late'|'return'|'dazed'|'dance', dazeLeft}
      game.king       null | {phase:'crown'|'rumble', time, crownHits, crownNeed, hp, maxHp, cells[], guard, level}
      game.run        (the current run: since the last cash out)  cash, seasonCash (= cash earned this run), seasonTime (= run clock), levels{}, lures{}, frenzy{meter,left}, luckyLeft,
-                     goldRushLeft, coffeeLeft, freeze, clapCd, handDaze, kingIn (s to the next visit, -1 = not rolled), crewIncome, income30
-     game.meta       lifetimeCash, shovelsEarned, shovels, nodes, forks, season (= the run number, 1 + cash outs), discovered, tipsSeen,
+                     goldRushLeft, coffeeLeft, freeze, clapCd, handDaze, kingWarn (s until he arrives once his earnings mark is crossed, -1 = not yet), crewIncome, income30
+     game.meta       lifetimeCash, goals {reached, bonus}, shovelsEarned, shovels, nodes, forks, season (= the run number, 1 + cash outs), discovered, tipsSeen,
                      settings, king {defeats, visits, bestTime, lastPayout}, stats, firstSeasonDone (= has cashed out once)
      There are no Seasons and no 'between' phase: the game is one non-stop run; a cash out just starts the next run.
      game.live       readouts, refreshed once per second: {molesPerSec, caught, busy, escapes:{fast,missed,
@@ -68,7 +70,7 @@
                      crewIncome, handIncome, supply, crewCap, chipFlips}
 
    Events (game.events, drained by Rules.drain). Every event has {type, t}:
-     spawn{hole,mole,id,golden,shiny,gold}   hit{by:'hand'|'gnome',hole,mole,id,dmg,cash,crit,clank,ko,wide,
+     spawn{hole,mole,id,golden,shiny,gold}   goal{index,at,label,unlocks,endless}  hit{by:'hand'|'gnome',hole,mole,id,dmg,cash,crit,clank,ko,wide,
      gnome,king,clang,golden,hp}   ko{hole,mole,id,by,cash,gnome,golden}   escape{hole,mole,cause}
      whiff{kind:'late'|'roll',reason:'escaped'|'ko'|'jumped'|'gone'|'missed'|'frozen',gag,gnome,hole,mole}
      jump{from,to,mole}  babies{from,holes[]}  bomb{hole,by,gnome}  bombFizzle{hole}  golden{hole}
@@ -126,6 +128,29 @@
   function has(g, id) { return !!g.meta.nodes[id]; }
   function hitPct(acc, eva) { return clamp(acc - eva, T.crew.hitMin, T.crew.hitMax) / 100; }
 
+  /* ---------- money goals ---------- */
+  var GOAL_FEATURE = {};                       // feature name -> index of the goal that turns it on
+  for (var gfi = 0; gfi < GOALS.length; gfi++) if (GOALS[gfi].feature) GOAL_FEATURE[GOALS[gfi].feature] = gfi;
+  function goalAt(i) { return i < GOALS.length ? GOALS[i].at : GOALS[GOALS.length - 1].at * Math.pow(GOAL_ENDLESS.step, i - GOALS.length + 1); }
+  function featureOn(g, name) { return g.meta.goals.reached > GOAL_FEATURE[name]; }
+  function goalInfo(g) {
+    var G = g.meta.goals, i = G.reached, at = goalAt(i), life = g.meta.lifetimeCash, def = i < GOALS.length ? GOALS[i] : null;
+    return { index: i, at: at, label: def ? def.label : 'MOLE VALUE +' + Math.round(GOAL_ENDLESS.bonus * 100) + '%', unlocks: def ? def.unlocks.slice() : [], endless: !def,
+             progress: clamp(life / at, 0, 1), togo: Math.max(0, at - life), lifetime: life, bonus: G.bonus, bonusPct: Math.round(GOAL_ENDLESS.bonus * G.bonus * 100) };
+  }
+  // value of the best mole type you own (with its upgrades): what a Golden Mole is worth x30
+  function valueOwned(g, t) {
+    if (t === 'mole') return true;
+    var lu = g.run.lures[t === 'baby' ? 'mama' : t];
+    return !!(lu && lu.owned);
+  }
+  function bestValue(g) {
+    var best = 0;
+    for (var i = 0; i < VALUE_UP.order.length; i++) { var t = VALUE_UP.order[i]; if (valueOwned(g, t) && g.d.val[t] > best) best = g.d.val[t]; }
+    return best;
+  }
+  function valuePrice(t, level) { return Math.ceil(VALUE_UP.base[t] * Math.pow(VALUE_UP.growth, level)); }
+
   /* ---------- new state ---------- */
   function newMeta() {
     var nodes = {};
@@ -133,10 +158,11 @@
       lifetimeCash: 0, shovelsEarned: 0, shovels: 0,
       nodes: nodes, forks: { A: null, B: null, C: null },
       season: 1,                       // the run number (1 + cash outs); internal name kept so saves load
-      discovered: { tabs: { hand: true }, cards: {}, moles: { mole: true } },
+      discovered: { tabs: { moles: true }, cards: {}, moles: { mole: true } },
+      goals: { reached: 0, bonus: 0 },   // money goals reached (lifetime cash ladder) and endless goals reached (+5% all mole value each)
       tipsSeen: {},
       settings: { sound: 0.7, music: 0.5, shake: true, numbers: 'all', tips: 'on', reduceMotion: false },
-      king: { defeats: 0, visits: 0, bestTime: 0, lastPayout: 0 },
+      king: { defeats: 0, visits: 0, bestTime: 0, lastPayout: 0, markIdx: 0 },   // markIdx: how many earnings marks he has been through (the next one is firstMark x markStep^markIdx)
       stats: { taps: 0, handHits: 0, crewSwings: 0, crewWhiffs: 0, whiffsLate: 0, whiffsRoll: 0,
                kosByType: {}, goldenCaught: 0, bestRate: 0, fastestSeason: 0, playTime: 0, seasonsEnded: 0,
                bestSeasonCash: 0, seasonScores: [] },   // HI-SCORE: best Season cash, and the top 5 Seasons {season, cash, time}
@@ -158,14 +184,14 @@
         crewPower: 0, crewSpeed: 0, crewAcc: 0,
         smarts: n.smartStart ? 2 : 0,
         holes: n.preDug ? 5 : T.lawn.startHoles,
-        bait: n.baitBucket ? 5 : 0, soil: 0, fert: 0
+        bait: n.baitBucket ? 5 : 0, soil: 0, fert: 0,
+        val_mole: 0, val_zippy: 0, val_hardhat: 0, val_piggy: 0, val_mama: 0, val_baby: 0, val_jumpy: 0, val_lucky: 0, val_ghost: 0, val_iron: 0   // per-type value upgrades
       },
       lures: lures,
       autoBuy: { lure: true, digger: true, all: true, crew: { gnomes: true, crewPower: true, crewSpeed: true, crewAcc: true, fert: true } },
       frenzy: { meter: n.frenzyStarter ? T.hand.frenzyStarterMeter : 0, left: 0, idle: false },   // idle: started by Long Nights, so its extra cash is the crew's
-      goldenIn: -1,
       crewIncome: 0, income30: 0,
-      kingIn: -1,
+      kingWarn: -1,                                // s until he arrives once this run's earnings crossed his mark (-1 = not yet)
       clapCd: 0, luckyLeft: 0, goldRushLeft: 0, coffeeLeft: 0, freeze: 0, handDaze: 0, sinceHand: 99   // sinceHand: seconds since the last hand hit (the one idle clock)
     };
   }
@@ -223,7 +249,14 @@
     d.fert = (1 + T.money.fertPerLevel * lv.fert) * Math.pow(2, msCount(lv.fert, SHOP_LINES.fert.ms));
     d.rep = repFor(g.meta.shovelsEarned);
     d.rich = n.richLawn ? T.money.richLawn : 1;
-    d.mBase = d.fert * d.rep * d.rich;
+    d.goalMult = 1 + GOAL_ENDLESS.bonus * g.meta.goals.bonus;      // endless goals: +5% of all mole value each
+    d.mBase = d.fert * d.rep * d.rich * d.goalMult;
+    // what each mole type pays when knocked out (before the global multiplier d.mBase)
+    d.val = {};
+    for (var vi = 0; vi < VALUE_UP.order.length; vi++) {
+      var vt = VALUE_UP.order[vi], vl = lv['val_' + vt] || 0;
+      d.val[vt] = MOLE_TYPES[vt].value * (1 + VALUE_UP.per * vl) * Math.pow(2, msCount(vl, VALUE_UP.ms));
+    }
     return d;
   }
 
@@ -234,7 +267,7 @@
     for (var i = 0; i < MOLE_ORDER.length; i++) {
       var mt = MOLE_TYPES[MOLE_ORDER[i]], w = 0;
       if (mt.id === 'mole') w = mt.w;
-      else if (mt.bomb) w = (g.run.levels.holes >= T.lawn.bombsFromHoles) ? mt.w : 0;
+      else if (mt.bomb) w = featureOn(g, 'bombs') ? mt.w : 0;
       else if (mt.lure) {
         var lu = g.run.lures[mt.lure];
         if (lu && lu.owned && lu.on) w = mt.w;
@@ -297,6 +330,7 @@
       g.rng = { s: seed };
     }
     if (!g.run) g.run = freshRun(g);
+    if (saved && saved.meta && !saved.meta.goals) checkGoals(g, true);          // a save from before money goals: it keeps every goal its lifetime cash already reached (silently)
     buildLawn(g, !!saved);
     recompute(g);
     initLive(g);
@@ -396,24 +430,14 @@
   }
 
   /* ---------- discovery / tips ---------- */
-  function condMet(g, c) {
-    if (!c) return true;
-    var L = g.run.levels;
-    if (c.start) return true;
-    if (c.earned != null && g.run.seasonCash < c.earned) return false;
-    if (c.gnomes != null && L.gnomes < c.gnomes) return false;
-    if (c.holes != null && L.holes < c.holes) return false;
-    if (c.line && L[c.line] < c.level) return false;
-    if (c.node && !has(g, c.node)) return false;
-    return true;
-  }
   function tip(g, id) {
     if (g.meta.tipsSeen[id]) return;
     g.meta.tipsSeen[id] = true;
     ev(g, 'tip', { id: id });
   }
-  function discoverCard(g, id, tab) {
+  function discoverCard(g, id, tab, silent) {
     var D = g.meta.discovered;
+    if (silent) { D.cards[id] = true; if (tab) D.tabs[tab] = true; return; }
     if (!D.cards[id]) {
       D.cards[id] = true; ev(g, 'discover', { kind: 'card', id: id });
       if (id === 'gnomes') tip(g, 'gnomeShown');
@@ -424,13 +448,23 @@
     }
     if (tab && !D.tabs[tab]) { D.tabs[tab] = true; ev(g, 'discover', { kind: 'tab', id: tab }); if (tab === 'lawn') tip(g, 'lawnTab'); }
   }
+  function cardTab(id) { return id.indexOf('lure:') === 0 ? 'moles' : id.indexOf('smarts') === 0 ? 'crew' : SHOP_LINES[id].tab; }
+  // Money goals: reaching one (lifetime cash) unlocks its cards and tab for good. silent = old save / load: no events.
+  function checkGoals(g, silent) {
+    var G = g.meta.goals, did = false;
+    while (g.meta.lifetimeCash >= goalAt(G.reached)) {
+      var i = G.reached, def = i < GOALS.length ? GOALS[i] : null;
+      G.reached++; did = true;
+      if (def) { for (var k = 0; k < def.unlocks.length; k++) discoverCard(g, def.unlocks[k], cardTab(def.unlocks[k]), silent); }
+      else G.bonus++;
+      if (!silent) ev(g, 'goal', { index: i, at: goalAt(i), label: def ? def.label : 'MOLE VALUE +' + Math.round(GOAL_ENDLESS.bonus * 100) + '%', unlocks: def ? def.unlocks.slice() : [], endless: !def, feature: def && def.feature || '' });
+    }
+    if (did) { recompute(g); if (g.d) g.d = derive(g); }
+  }
   function checkDisclosure(g) {
-    var i, id, l;
-    for (i = 0; i < SHOP_LINE_ORDER.length; i++) { id = SHOP_LINE_ORDER[i]; l = SHOP_LINES[id]; if (!g.meta.discovered.cards[id] && condMet(g, l.shown)) discoverCard(g, id, l.tab); }
-    for (i = 0; i < SMARTS.length; i++) { l = SMARTS[i]; if (!g.meta.discovered.cards[l.id] && condMet(g, l.shown)) discoverCard(g, l.id, 'crew'); }
-    for (i = 0; i < LURES.length; i++) { l = LURES[i]; id = 'lure:' + l.id; if (!g.meta.discovered.cards[id] && condMet(g, l.shown)) discoverCard(g, id, 'moles'); }
+    checkGoals(g, false);
     // first card affordable
-    if (!g.meta.tipsSeen.firstCard && g.run.cash >= 20) tip(g, 'firstCard');
+    if (!g.meta.tipsSeen.firstCard && g.run.cash >= VALUE_UP.base.mole) tip(g, 'firstCard');
     // Cash out unlock / glow
     var si = shovelInfo(g);
     if (si.canEnd && !g._endUnlocked) { g._endUnlocked = true; ev(g, 'endUnlocked', {}); tip(g, 'endUnlocked'); if (!g.meta.discovered.tabs.shed) { g.meta.discovered.tabs.shed = true; ev(g, 'discover', { kind: 'tab', id: 'shed' }); } }
@@ -590,6 +624,7 @@
 
   /* ---------- shop ---------- */
   function linePrice(g, id, level) {
+    if (id.indexOf('val:') === 0) return valuePrice(id.slice(4), level);
     if (id === 'holes') {
       var i = level - T.lawn.startHoles;
       return i < DIG_PRICES.length ? DIG_PRICES[i] : BIG_LAWN_PRICES[Math.min(BIG_LAWN_PRICES.length - 1, level - T.lawn.maxHoles)];
@@ -603,12 +638,15 @@
   var SMARTS_BY_ID = {};
   for (var si0 = 0; si0 < SMARTS.length; si0++) SMARTS_BY_ID[SMARTS[si0].id] = SMARTS[si0];
 
-  function isShown(g, id) { return !!g.meta.discovered.cards[id]; }
+  function isShown(g, id) { return id.indexOf('val:') === 0 ? valueOwned(g, id.slice(4)) : !!g.meta.discovered.cards[id]; }
+  function lvKey(id) { return id.indexOf('val:') === 0 ? 'val_' + id.slice(4) : id; }   // run.levels key of a line
+  function money(x) { var r = Math.round(x * 100) / 100; return '$' + String(r).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 
   // describes the effect of a line at a level (used for before -> after)
   function describe(g, id, level) {
-    var ov = {}; ov[id] = level;
+    var ov = {}; ov[lvKey(id)] = level;
     var d = derive(g, ov);
+    if (id.indexOf('val:') === 0) return 'Pays ' + money(d.val[id.slice(4)]);
     switch (id) {
       case 'hammer': return 'Hand damage ' + Math.round(d.handDmg * 100) / 100;
       case 'foreman': return '+' + Math.round(d.foreman * 100) + '% of crew income per tap';
@@ -628,8 +666,7 @@
   function preview(g, id, count) {
     count = count || 1;
     var out = { id: id, name: '', tab: '', level: 0, max: 0, shown: false, available: false, reason: '', count: 0,
-                price: 0, afford: false, eta: 0, before: '', after: '', text: '' };
-    var inc = Math.max(0.0001, g.run.income30);
+                price: 0, afford: false, togo: 0, before: '', after: '', text: '' };
     var cash = g.run.cash, i, lv, price, n, tot;
     if (id.indexOf('lure:') === 0) {
       var lu = LURE_BY_ID[id.slice(5)]; if (!lu) return out;
@@ -638,7 +675,7 @@
       out.price = lurePrice(g, lu); out.count = st.owned ? 0 : 1; out.afford = cash >= out.price && !st.owned;
       out.available = !st.owned && (!lu.needs || has(g, lu.needs));
       out.reason = st.owned ? 'owned' : (lu.needs && !has(g, lu.needs) ? 'Needs the ' + NODE_BY_ID[lu.needs].name + ' node' : '');
-      out.eta = out.afford ? 0 : (out.price - cash) / inc; out.on = st.on;
+      out.togo = out.afford ? 0 : Math.max(0, out.price - cash); out.on = st.on;
       out.text = 'HP ' + mt.hp + ', armor ' + mt.armor + ', evasion ' + mt.eva + '%, up ' + mt.up + ' s';
       return out;
     }
@@ -648,11 +685,12 @@
       out.level = g.run.levels.smarts >= sm.level ? 1 : 0; out.max = 1; out.price = sm.price; out.count = out.level ? 0 : 1;
       out.available = !out.level && g.run.levels.smarts === sm.level - 1;
       out.reason = out.level ? 'owned' : (out.available ? '' : 'Needs Smarts ' + ['', '', 'I', 'II'][sm.level]);
-      out.afford = out.available && cash >= sm.price; out.eta = out.afford ? 0 : (sm.price - cash) / inc; out.text = sm.text;
+      out.afford = out.available && cash >= sm.price; out.togo = out.afford ? 0 : Math.max(0, sm.price - cash); out.text = sm.text;
       return out;
     }
-    var line = SHOP_LINES[id]; if (!line) return out;
-    lv = g.run.levels[id]; var mx = maxLevel(g, id);
+    var isVal = id.indexOf('val:') === 0;
+    var line = isVal ? (MOLE_TYPES[id.slice(4)] ? { name: MOLE_TYPES[id.slice(4)].name + ' Value', tab: 'moles' } : null) : SHOP_LINES[id]; if (!line) return out;
+    lv = g.run.levels[lvKey(id)] || 0; var mx = isVal ? 0 : maxLevel(g, id);
     out.name = line.name; out.tab = line.tab; out.level = lv; out.max = mx; out.shown = isShown(g, id);
     if (mx && lv >= mx) { out.reason = 'max'; out.before = describe(g, id, lv); out.after = out.before; return out; }
     out.available = true;
@@ -666,15 +704,18 @@
     }
     if (n === 0) { n = 1; tot = linePrice(g, id, lv); }
     out.count = n; out.price = tot; out.afford = cash >= tot;
-    out.eta = out.afford ? 0 : (tot - cash) / inc;
+    out.togo = out.afford ? 0 : Math.max(0, tot - cash);
     out.before = describe(g, id, lv); out.after = describe(g, id, lv + n);
     return out;
   }
 
+  // Moles tab order: each Mole Pack, then its Value upgrade (the plain Mole's Value card first)
+  var MOLE_CARD_ORDER = ['val:mole'];
+  (function () { for (var i = 0; i < LURES.length; i++) { MOLE_CARD_ORDER.push('lure:' + LURES[i].id); MOLE_CARD_ORDER.push('val:' + LURES[i].type); if (LURES[i].type === 'mama') MOLE_CARD_ORDER.push('val:baby'); } })();
   function cards(g, tab) {
     var out = [], i;
     if (tab === 'moles') {
-      for (i = 0; i < LURES.length; i++) out.push(preview(g, 'lure:' + LURES[i].id));
+      for (i = 0; i < MOLE_CARD_ORDER.length; i++) out.push(preview(g, MOLE_CARD_ORDER[i], 1));
       return out;
     }
     for (i = 0; i < SHOP_LINE_ORDER.length; i++) if (SHOP_LINES[SHOP_LINE_ORDER[i]].tab === tab) out.push(preview(g, SHOP_LINE_ORDER[i], 1));
@@ -689,8 +730,9 @@
   }
 
   function buyLine(g, id, count) {
-    var line = SHOP_LINES[id];
-    var lv = g.run.levels[id], mx = maxLevel(g, id), bought = 0, spent = 0;
+    var isVal = id.indexOf('val:') === 0, key = lvKey(id);
+    var line = isVal ? { ms: VALUE_UP.ms } : SHOP_LINES[id];
+    var lv = g.run.levels[key] || 0, mx = isVal ? 0 : maxLevel(g, id), bought = 0, spent = 0;
     var want = (count === 'max') ? 9999 : count;
     if (count === 'max' && !has(g, 'buyMax')) return { ok: false, reason: 'Buy Max is a Workshop node' };
     while (bought < want) {
@@ -698,17 +740,16 @@
       var p = linePrice(g, id, lv);
       if (g.run.cash < p) break;
       g.run.cash -= p; spent += p; lv++; bought++;
-      g.run.levels[id] = lv;
+      g.run.levels[key] = lv;
       if (id === 'holes') { var cell = g.holeOrder[lv - 1]; ev(g, 'dig', { cell: cell }); }
       if (id === 'gnomes') ev(g, 'hired', { index: lv - 1 });
       if (line.ms && line.ms.indexOf(lv) >= 0) ev(g, 'milestone', { id: id, level: lv, what: 'x2' });
       if (id === 'gnomes' && (lv === 10 || lv === 20)) ev(g, 'milestone', { id: id, level: lv, what: '+10 accuracy' });
-      if (id === 'holes' && lv === T.lawn.bombsFromHoles) ev(g, 'milestone', { id: id, level: lv, what: 'bombs' });
       if (id === 'holes' || id === 'gnomes') { syncHoles(g); }
     }
     if (!bought) return { ok: false, reason: (mx && lv >= mx) ? 'max' : 'Not enough cash' };
     afterBuy(g, id);
-    ev(g, 'buy', { id: id, count: bought, level: g.run.levels[id], spent: spent });
+    ev(g, 'buy', { id: id, count: bought, level: g.run.levels[key], spent: spent });
     return { ok: true, bought: bought, spent: spent };
   }
 
@@ -741,7 +782,7 @@
       ev(g, 'buy', { id: id, count: 1, level: sm.level, spent: sm.price });
       return { ok: true, bought: 1, spent: sm.price };
     }
-    if (!SHOP_LINES[id]) return { ok: false, reason: 'Unknown item' };
+    if (!SHOP_LINES[id] && !(id.indexOf('val:') === 0 && VALUE_UP.base[id.slice(4)])) return { ok: false, reason: 'Unknown item' };
     if (!isShown(g, id)) return { ok: false, reason: 'Not discovered yet' };
     return buyLine(g, id, count);
   }
@@ -769,7 +810,7 @@
     var f = T.auto.fraction;
     function tryLine(lid) {
       if (!isShown(g, lid)) return;
-      var mx = maxLevel(g, lid), lv = r.levels[lid];
+      var mx = lid.indexOf('val:') === 0 ? 0 : maxLevel(g, lid), lv = r.levels[lvKey(lid)];
       if (mx && lv >= mx) return;
       if (linePrice(g, lid, lv) <= r.cash * f) buyLine(g, lid, 1);
     }
@@ -781,6 +822,7 @@
     if (n.autopilot && a.all) {
       var al = ['hammer', 'foreman', 'drum', 'gnomes', 'crewPower', 'crewSpeed', 'crewAcc', 'holes', 'bait', 'fert', 'soil'];
       for (i = 0; i < al.length; i++) tryLine(al[i]);
+      for (i = 0; i < VALUE_UP.order.length; i++) tryLine('val:' + VALUE_UP.order[i]);
       for (i = 0; i < SMARTS.length; i++) {
         var sm = SMARTS[i];
         if (r.levels.smarts === sm.level - 1 && isShown(g, sm.id) && sm.price <= r.cash * f) buy(g, sm.id);
@@ -811,7 +853,16 @@
     if (m.bomb) tip(g, 'firstBomb');
     else if (!g.meta.tipsSeen.firstMole) tip(g, 'firstMole');
   }
+  // a normal spawn can be Golden once the Golden Moles goal is reached: a small chance, no timer
+  function spawnGolden(g, hole) {
+    var eye = g.meta.nodes.goldenEye;
+    var m = newMole(g, 'golden', hole, { golden: true, upLeft: eye ? T.golden.upEye : T.golden.up });
+    placeMole(g, hole, m);
+    ev(g, 'golden', { hole: hole.cell });
+    tip(g, 'firstGolden');
+  }
   function spawnNormal(g, hole) {
+    if (featureOn(g, 'golden') && rnd(g) < (g.meta.nodes.goldenEye ? T.golden.chanceEye : T.golden.chance)) { spawnGolden(g, hole); return; }
     var tid = pickType(g), o = null;
     var n = g.meta.nodes;
     var shiny = n.shinyMoles && tid !== 'bomb' && rnd(g) < T.shiny.chance;
@@ -846,23 +897,21 @@
     if (m.golden) dealt = Math.max(1, dmg);
     else if (o.ignoreArmor) dealt = Math.max(1, dmg);
     else { dealt = Math.max(1, dmg - m.armor); if (m.armor > 0 && dmg - m.armor < dmg) res.clank = true; }
+    var removed = Math.min(dealt, Math.max(0, m.hp));          // HP actually taken off: overkill pays nothing extra
     m.hp -= dealt; m.hurt = true;
     res.dealt = dealt;
     var base = payBase(g) * coffeeMult(g, src), cash;
     var ko = m.hp <= 0;
     res.ko = ko;
-    if (m.golden) {
-      var inc = Math.max(0, run.income30);
-      cash = Math.max(T.golden.minHit, inc * T.golden.hitSecs);
-      if (ko) cash += Math.max(T.golden.minKo, inc * T.golden.koSecs);
-      var paid = addCash(g, cash, 'golden');
-      res.cash = paid;
+    var frac = removed / m.maxHp, critPay = o.crit ? T.hand.critCash : 1;
+    if (m.golden) {                                           // pays 30x your best mole's value, split over its HP like any mole
+      cash = bestValue(g) * T.golden.bestMult * frac * base * critPay;
+      res.cash = addCash(g, cash, 'golden');
     } else {
       var mm = m.mult * (m.type === 'baby' && g.meta.nodes.moleFamilies ? T.money.babyMultFamilies : 1);
-      cash = dealt * tp.hit * base * mm;
-      var koc = ko ? tp.ko * base * mm * (o.crit ? T.hand.critMult : 1) : 0;
-      res.cash = addCash(g, cash + koc, src);
-      res.hitCash = cash; res.koCash = koc;
+      cash = g.d.val[m.type] * frac * base * mm * critPay;     // value x (HP removed / max HP): a whole mole always pays exactly its value
+      res.cash = addCash(g, cash, src);
+      res.hitCash = cash; res.koCash = 0;
     }
     ev(g, 'hit', { by: src, hole: hole.cell, mole: m.type, id: m.id, dmg: dealt, cash: res.cash, crit: !!o.crit, clank: res.clank,
                    ko: ko, wide: !!o.wide, gnome: o.gnome != null ? o.gnome : -1, golden: m.golden, hp: Math.max(0, m.hp), maxHp: m.maxHp,
@@ -1024,12 +1073,13 @@
     var K = T.king, r = g.run;
     return Math.max(K.koCash * payBase(g), K.rewardSecs * r.income30) * (1 + K.rewardStep * g.meta.king.defeats);
   }
+  // the run earnings that bring the next visit: firstMark, then x markStep after each visit (the mark never resets, a Cash Out only restarts the earnings)
+  function kingMark(g) { return T.king.firstMark * Math.pow(T.king.markStep, g.meta.king.markIdx); }
   function kingInfo(g) {
-    var K = g.meta.king, un = has(g, 'kingsBurrow');
-    return { unlocked: un, active: !!g.king, nextIn: un && g.run.kingIn >= 0 ? g.run.kingIn : null, warn: !!g._kingWarned && !g.king,
+    var K = g.meta.king, un = has(g, 'kingsBurrow'), mark = kingMark(g);
+    return { unlocked: un, active: !!g.king, nextAt: mark, earned: g.run.seasonCash, togo: Math.max(0, mark - g.run.seasonCash), warn: !!g._kingWarned && !g.king,
              level: K.defeats + 1, defeats: K.defeats, visits: K.visits, bestTime: K.bestTime, nextHp: un ? kingVisitHp(g) : 0, reward: un ? kingReward(g) : 0 };
   }
-  function kingGap(g) { return T.king.gapMin + (T.king.gapMax - T.king.gapMin) * krnd(g); }
   // He arrives: takes the middle 2x2 (the first four holes), hand-only crown first
   function kingArrive(g) {
     var cells = [], i, hole;
@@ -1037,12 +1087,14 @@
     for (i = 0; i < cells.length; i++) { hole = g.holes[cells[i]]; hole.mole = null; hole.king = true; }
     var kingHp = kingVisitHp(g), level = g.meta.king.defeats + 1;
     var km = { id: g.nextId++, type: 'king', hole: cells[0], hp: kingHp, maxHp: kingHp, armor: T.king.armor, eva: T.king.evasion,
-               upLeft: 999, age: 0, rise: 1, mult: 1, golden: false, bomb: false, king: true, hurt: false, missed: false, claim: 0, mark: 0, hit: T.king.hitCash, ko: T.king.koCash };
+               upLeft: 999, age: 0, rise: 1, mult: 1, golden: false, bomb: false, king: true, hurt: false, missed: false, claim: 0, mark: 0 };
     g.king = { phase: 'crown', time: T.king.time, elapsed: 0, crownHits: 0, crownNeed: T.king.crownHits, hp: kingHp, maxHp: kingHp, level: level,
                armor: T.king.armor, eva: T.king.evasion, cells: cells, guard: false, mole: km,
                hole: { cell: cells[0], r: g.holes[cells[0]].r, c: g.holes[cells[0]].c, king: true, dug: true, mole: km, timer: 0 } };
     g.meta.king.visits++;
-    g.run.kingIn = kingGap(g);                  // the next visit is rolled now and counts down once he has left
+    g.run.kingWarn = -1;                          // the next mark: x5 the last one, and past everything this run has already earned
+    g.meta.king.markIdx++;
+    while (kingMark(g) <= g.run.seasonCash) g.meta.king.markIdx++;
     g._kingWarned = false;
     ev(g, 'kingPhase', { phase: 'arrive', cells: cells, level: level, hp: kingHp });
     ev(g, 'kingPhase', { phase: 'crown' });
@@ -1099,10 +1151,8 @@
     if (o.crit) dmg *= T.hand.critMult;
     var dealt = o.ignoreArmor ? Math.max(1, dmg) : Math.max(1, dmg - king.armor);
     king.hp -= dealt; m.hp = king.hp;
-    var base = payBase(g) * coffeeMult(g, src), cash = dealt * T.king.hitCash * base;
     var ko = king.hp <= 0;
-    if (ko) cash += T.king.koCash * base;
-    var paid = addCash(g, cash, src);
+    var paid = 0;                                              // his hits pay nothing: the defeat pays the lump sum (kingWin)
     ev(g, 'hit', { by: src, hole: king.cells[0], mole: 'king', id: m.id, dmg: dealt, cash: paid, crit: !!o.crit, clank: !o.ignoreArmor && king.armor > 0,
                    ko: ko, wide: false, gnome: o.gnome != null ? o.gnome : -1, king: true, golden: false, hp: Math.max(0, king.hp), maxHp: king.maxHp });
     if (!king.guard && king.hp <= king.maxHp * T.king.guardAt && !ko) kingGuard(g);
@@ -1156,11 +1206,9 @@
     return s;
   }
   function moleValue(g, m, dmg) {
-    var tp = m.king ? { hit: T.king.hitCash, ko: T.king.koCash } : MOLE_TYPES[m.type];
-    if (m.king && g.king && g.king.phase === 'crown') return 0;
+    if (m.king) return g.king && g.king.phase === 'crown' ? 0 : 2 * bestValue(g);   // the boss is worth chasing: about twice your best mole
     var dealt = Math.max(1, dmg - m.armor);
-    var f = Math.min(1, dealt / Math.max(1, m.hp));
-    return (tp.hit * dealt + tp.ko * f) * m.mult;
+    return g.d.val[m.type] * Math.min(dealt, m.hp) / m.maxHp * m.mult;                 // cash per landed swing
   }
 
   function pickTarget(g, gn, cands, land) {
@@ -1322,24 +1370,6 @@
     g.ring.acc.gsec += n * dt;
   }
 
-  /* ---------- Golden Moles ---------- */
-  function updateGolden(g, dt) {
-    var r = g.run;
-    if (r.goldenIn < 0) { if (r.levels.gnomes > 0) r.goldenIn = T.golden.firstAfterGnome; else return; }
-    r.goldenIn -= dt;
-    if (r.goldenIn > 0) return;
-    var empties = emptyHoles(g, null);
-    if (!empties.length) { r.goldenIn = T.golden.retry; return; }
-    var hole = empties[Math.floor(rnd(g) * empties.length)];
-    var eye = g.meta.nodes.goldenEye;
-    var m = newMole(g, 'golden', hole, { golden: true, upLeft: eye ? T.golden.upEye : T.golden.up });
-    placeMole(g, hole, m);
-    ev(g, 'golden', { hole: hole.cell });
-    tip(g, 'firstGolden');
-    var rg = eye ? T.golden.everyEye : T.golden.every;
-    r.goldenIn = rrange(g, rg[0], rg[1]);
-  }
-
   /* ---------- the tick ---------- */
   function classifyEscape(g, m) {
     var a = g.ring.acc;
@@ -1400,20 +1430,20 @@
         if (h.timer <= 0) spawnNormal(g, h);
       }
     }
-    updateGolden(g, dt);
     updateGnomes(g, dt);
     // the King
     if (g.king) {
       g.king.time -= dt; g.king.elapsed += dt;
       if (g.king.time <= 0) kingLeave(g);
     } else if (has(g, 'kingsBurrow')) {
-      if (r.kingIn < 0) r.kingIn = T.king.firstMin + (T.king.firstMax - T.king.firstMin) * krnd(g);   // first visit of this run
-      else {
-        r.kingIn -= dt;
-        if (r.kingIn <= T.king.warnTime && !g._kingWarned) { g._kingWarned = true; ev(g, 'kingPhase', { phase: 'warn', in: Math.max(0, r.kingIn) }); }
-        if (r.kingIn <= 0) { if (r.levels.holes >= 4) kingArrive(g); else r.kingIn = 5; }   // the 2x2 must be dug
+      if (r.kingWarn < 0) {
+        if (r.seasonCash >= kingMark(g)) { r.kingWarn = T.king.warnTime; g._kingWarned = true; ev(g, 'kingPhase', { phase: 'warn', in: T.king.warnTime }); }   // this run's earnings crossed his mark
+      } else {
+        r.kingWarn -= dt;
+        if (r.kingWarn <= 0) { if (r.levels.holes >= 4) kingArrive(g); else r.kingWarn = 5; }   // the 2x2 must be dug
       }
     }
+    if (g.meta.lifetimeCash >= goalAt(g.meta.goals.reached)) checkGoals(g, false);
     // once per 0.5 s: auto-buy and disclosure
     g._autoT += dt;
     if (g._autoT >= T.auto.every) { g._autoT -= T.auto.every; autoBuyTick(g); checkDisclosure(g); }
@@ -1441,7 +1471,7 @@
     return { playTime: s.playTime, seasons: m.season, seasonsEnded: s.seasonsEnded, shovels: m.shovelsEarned, taps: s.taps, handHits: s.handHits,
              crewSwings: s.crewSwings, crewWhiffs: s.crewWhiffs, whiffsLate: s.whiffsLate, whiffsRoll: s.whiffsRoll,
              kosByType: s.kosByType, goldenCaught: s.goldenCaught, bestRate: s.bestRate, fastestSeason: s.fastestSeason,
-             kingLevel: m.king.defeats + 1, kingDefeats: m.king.defeats, kingVisits: m.king.visits, kingBest: m.king.bestTime, kingLastPayout: m.king.lastPayout,
+             kingLevel: m.king.defeats + 1, goalsReached: m.goals.reached, goalBonusPct: Math.round(GOAL_ENDLESS.bonus * m.goals.bonus * 100), kingDefeats: m.king.defeats, kingVisits: m.king.visits, kingBest: m.king.bestTime, kingLastPayout: m.king.lastPayout,
              bestSeasonCash: s.bestSeasonCash || 0, seasonScores: (s.seasonScores || []).slice(), liveSeason: { season: m.season, cash: g.run.seasonCash, time: g.run.seasonTime } };
   }
 
@@ -1478,7 +1508,8 @@
       case 'lures': for (i = 0; i < LURES.length; i++) { r.lures[LURES[i].id].owned = true; g.meta.discovered.moles[LURES[i].type] = true; } break;
       case 'nodes': ownNodes(g, null); settleBoard(g); break;
       case 'preset': preset(g, arg); settleBoard(g); break;
-      case 'golden': r.goldenIn = 0.01; break;
+      case 'goals': checkGoals(g, true); break;           // dev / capture: take every goal the lifetime cash already reached, silently
+      case 'golden': { var ge = emptyHoles(g, null); if (ge.length) spawnGolden(g, ge[Math.floor(rnd(g) * ge.length)]); break; }
       case 'frenzy': r.frenzy.meter = 1; checkFrenzyFull(g); break;
     }
     recompute(g); syncHoles(g); checkDisclosure(g);
@@ -1509,6 +1540,7 @@
     pathToKing: pathToKing, shovelInfo: shovelInfo, hitChance: hitChance, moneyMult: moneyMult, estimate: estimate,
     scores: scores, kingInfo: kingInfo, node: has, fmtTime: fmtTime, hitPct: hitPct, linePrice: linePrice, lurePrice: lurePrice,
     maxLevel: maxLevel, shovelsFor: shovelsFor, gnomeStats: gnomeStats, recompute: recompute,
+    goalInfo: goalInfo, goalAt: goalAt, bestValue: bestValue, valuePrice: valuePrice, valueOwned: valueOwned, featureOn: featureOn, moleCardIds: MOLE_CARD_ORDER,
     endPreview: endPreview, repFor: repFor, isShown: isShown, ownedNodeCount: ownedCount
   };
   globalThis.Rules = Rules;
