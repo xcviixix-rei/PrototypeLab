@@ -1,0 +1,7 @@
+node_modules/
+dist/
+tools/sim/out/
+assets/incoming/
+*.blend1
+# Old 3D sources: reference only, kept on this computer
+/art/

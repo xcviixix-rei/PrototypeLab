@@ -67,4 +67,14 @@ window.PROTOTYPES = [
     created: "2026-12-13",
     thumbnail: "thumbnail.webp",
   },
+  {
+    id: "006-lucky-lure",
+    title: "Lucky Lure",
+    description: "Pixel-art fishing incremental: can luring with taps, hooking on the beat and rolling for rarity fill 3–5 hours with no waiting, and stay fun each time you start over stronger?",
+    status: "exploring",
+    tags: ["game", "incremental", "fishing", "prestige", "skill-tree", "pixel-art", "desktop"],
+    author: "phongnn",
+    created: "2026-12-15",
+    thumbnail: "thumbnail.webp",
+  },
 ];

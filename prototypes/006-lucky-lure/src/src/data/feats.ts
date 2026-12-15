@@ -1,0 +1,52 @@
+// Feats (GDD §8.3 B): one-time bounties paid in Pearls at the next prestige. The game checks each
+// feat in the system that owns the deed; this table only names and prices them.
+
+export interface FeatDef { id: string; name: string; desc: string; pearls: number; /** Needs hook timing: not earned with Relaxed timing on (GDD §10.3). */ timing?: boolean }
+
+export const FEATS: FeatDef[] = [
+  { id: 'streak25', name: 'On a Roll', desc: 'Hit a 25 streak', pearls: 2 },
+  { id: 'streak50', name: 'Unstoppable', desc: 'Hit a 50 streak', pearls: 4 },
+  { id: 'streak100', name: 'Tidal Wave', desc: 'Hit a 100 streak', pearls: 8 },
+  { id: 'perfect10', name: 'Metronome', desc: '10 Perfects in a row', pearls: 4, timing: true },
+  { id: 'perfect25', name: 'Clockwork', desc: '25 Perfects in a row', pearls: 8, timing: true },
+  { id: 'pondking', name: 'Long Live the King', desc: 'Catch a Pond King', pearls: 3 },
+  { id: 'epic3', name: 'Hat Trick', desc: 'Catch 3 Epic+ fish within 60 s', pearls: 5 },
+  { id: 'legendary', name: 'The Stuff of Legends', desc: 'Catch a Legendary fish', pearls: 3 },
+  { id: 'mythic', name: 'Myth Busted', desc: 'Catch a Mythic fish', pearls: 6 },
+  { id: 'cursed', name: 'Gambler', desc: 'Catch a Cursed fish and keep your streak through the curse', pearls: 5 },
+  { id: 'allrods', name: 'Four on the Floor', desc: 'Land a fish on all 4 rods within 2 s', pearls: 6 },
+  { id: 'net10', name: 'Trawler', desc: 'Net 10+ fish in one throw', pearls: 3 },
+  { id: 'duck', name: 'Quack', desc: 'Fish up the Rubber Duck', pearls: 5 },
+  { id: 'river', name: 'Downstream', desc: 'Reach the River', pearls: 2 },
+  { id: 'sea', name: 'The Sea is Calling', desc: 'Reach the Sea', pearls: 3 },
+  { id: 'deep', name: 'Lights Out', desc: 'Reach the Deep Sea', pearls: 4 },
+  { id: 'abyss', name: 'Pressure Point', desc: 'Reach the Abyss', pearls: 6 },
+  { id: 'decoy', name: 'Not Fooled', desc: 'Let 10 anglerfish lights go out without touching them', pearls: 3 },
+  { id: 'tension', name: 'Steel Nerves', desc: 'Win a reel fight at full line tension', pearls: 4, timing: true },
+  { id: 'seafast', name: 'Speedrunner', desc: 'Reach the Sea in under 15 minutes of a run', pearls: 8 },
+  { id: 'trophy5', name: 'Taxidermist', desc: 'Catch 5 trophy-size fish in one run', pearls: 2 },
+  { id: 'gulls10', name: 'Gull Friend', desc: 'Catch the pouch from 10 gulls in one run', pearls: 2 },
+  { id: 'aquarium', name: 'Full Tank', desc: 'Fill every aquarium slot', pearls: 3 },
+  { id: 'crew2', name: 'Family Business', desc: 'Hire the Nephew and Old Salt in one run', pearls: 3 },
+  { id: 'golden', name: 'Midas', desc: 'Catch a Golden fish', pearls: 2 },
+  { id: 'albino', name: 'Ghostly', desc: 'Catch an Albino fish', pearls: 2 },
+  { id: 'giant', name: 'Big Boy', desc: 'Catch a Giant fish', pearls: 2 },
+  { id: 'whale', name: 'Barnacle Bill', desc: "Hook the whale's barnacle during a Whale Pass", pearls: 4 },
+  { id: 'salmon10', name: 'Upstream Battle', desc: 'Catch 10 salmon in one Salmon Run', pearls: 3 },
+  { id: 'chest', name: 'X Marks the Spot', desc: 'Fish up a Treasure Chest', pearls: 3 },
+  { id: 'nomiss100', name: 'Flawless', desc: '100 catches in a row without a miss', pearls: 5, timing: true },
+  { id: 'reel5', name: 'Arm Day', desc: 'Win 5 reel fights in a row', pearls: 3, timing: true },
+  { id: 'fever', name: 'Catch the Fever', desc: 'Enter Fever', pearls: 3 },
+  { id: 'million', name: 'Millionaire', desc: 'Earn 1M coins in one run', pearls: 2 },
+  { id: 'billion', name: 'Billionaire', desc: 'Earn 1B coins in one run', pearls: 5 },
+  { id: 'pondall', name: 'Pond Naturalist', desc: 'Catch every Pond species', pearls: 3 },
+  { id: 'riverall', name: 'River Naturalist', desc: 'Catch every River species', pearls: 4 },
+  { id: 'seaall', name: 'Sea Naturalist', desc: 'Catch every Sea species', pearls: 5 },
+  { id: 'deepall', name: 'Deep Naturalist', desc: 'Catch every Deep Sea species', pearls: 6 },
+  { id: 'abyssall', name: 'Abyss Naturalist', desc: 'Catch every Abyss species', pearls: 8 },
+  { id: 'deeproots', name: 'Deep Roots', desc: 'Fill a Tide Tree skill with 3 or more ranks', pearls: 3 },
+  { id: 'fullbloom', name: 'Full Bloom', desc: 'Own 50 skill ranks on the Tide Tree', pearls: 8 },
+  { id: 'deepmaw', name: 'Leviathan', desc: 'Land the Deepmaw', pearls: 15 },
+];
+
+export const FEAT_BY_ID = Object.fromEntries(FEATS.map(f => [f.id, f])) as Record<string, FeatDef>;

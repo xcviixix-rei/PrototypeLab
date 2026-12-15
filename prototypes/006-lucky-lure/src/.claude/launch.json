@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "lucky-lure", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "--port", "5176", "--strictPort"], "port": 5176 }
+  ]
+}
