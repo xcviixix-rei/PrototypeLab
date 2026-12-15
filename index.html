@@ -190,7 +190,8 @@
   </template>
 
   <!-- The list of prototypes. Edit this file to add yours. -->
-  <script src="prototypes/registry.js"></script>
+  <!-- GitHub Pages lets browsers reuse files for 10 minutes. The time in the address makes the list always fresh. -->
+  <script>document.write('<script src="prototypes/registry.js?t=' + Date.now() + '"><\/script>');</script>
   <script src="assets/home.js"></script>
 </body>
 </html>
