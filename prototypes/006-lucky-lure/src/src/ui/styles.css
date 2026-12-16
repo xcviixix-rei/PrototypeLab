@@ -470,6 +470,11 @@ body.pixel-ui {
   --btn-h: url("/art/na/ui/button_hover.png") 2 fill / 6px stretch;
   --btn-p: url("/art/na/ui/button_pressed.png") 2 fill / 6px stretch;
   --btn-d: url("/art/na/ui/button_disabled.png") 2 fill / 6px stretch;
+  --grab: url("/art/na/ui/h_slidder_grabber.png");
+  --grab-h: url("/art/na/ui/h_slidder_grabber_hover.png");
+  --check: url("/art/na/ui/checked.png");
+  --uncheck: url("/art/na/ui/unchecked.png");
+  --arrow: url("/art/na/ui/arrow_down.png");
 }
 /* Big frames: the side panel and pop-ups. The frame's inner dark line is the panel colour, so they join. */
 body.pixel-ui #panel, body.pixel-ui #modal .box {
@@ -552,7 +557,7 @@ body.pixel-ui #order.done { background-color: #4e5a44; }
 body.pixel-ui #netbtn { color: var(--ink); }
 body.pixel-ui #netbtn.armed, body.pixel-ui #sonarbtn.on { background-color: var(--wood); }
 body.pixel-ui #travelfade { background: #1e1a14; color: var(--ink); }
-body.pixel-ui #modal select, body.pixel-ui #modal textarea { background: var(--well); color: var(--ink); border: 3px solid var(--wood); }
+body.pixel-ui #modal select, body.pixel-ui #modal textarea { background: var(--well); color: var(--ink); border: 3px solid var(--wood); font: 600 16px var(--font); padding: 4px 8px; }
 /* Pack scrollbar, slider grabber and check boxes. */
 body.pixel-ui #panel::-webkit-scrollbar { width: 12px; }
 body.pixel-ui #panel::-webkit-scrollbar-track { background: var(--well); box-shadow: none; }
@@ -561,14 +566,14 @@ body.pixel-ui #modal input[type=range] { height: 22px; }
 body.pixel-ui #modal input[type=range]::-webkit-slider-runnable-track { height: 8px; background: var(--well); box-shadow: inset 0 0 0 2px var(--wood); }
 body.pixel-ui #modal input[type=range]::-webkit-slider-thumb {
   width: 26px; height: 22px; margin-top: -7px; border: none; box-shadow: none; image-rendering: pixelated;
-  background: url("/art/na/ui/h_slidder_grabber.png") center / 26px 22px no-repeat;
+  background: var(--grab) center / 26px 22px no-repeat;
 }
-body.pixel-ui #modal input[type=range]:hover::-webkit-slider-thumb { background-image: url("/art/na/ui/h_slidder_grabber_hover.png"); }
+body.pixel-ui #modal input[type=range]:hover::-webkit-slider-thumb { background-image: var(--grab-h); }
 body.pixel-ui #modal input[type=checkbox], body.pixel-ui #modal input[type=checkbox]:checked {
   width: 32px; height: 32px; border: none; box-shadow: none; image-rendering: pixelated;
-  background: url("/art/na/ui/unchecked.png") center / 32px 32px no-repeat;
+  background: var(--uncheck) center / 32px 32px no-repeat;
 }
-body.pixel-ui #modal input[type=checkbox]:checked { background-image: url("/art/na/ui/checked.png"); }
+body.pixel-ui #modal input[type=checkbox]:checked { background-image: var(--check); }
 
 /* ---------------------------------------------------------------- onboarding coach (GDD §10.5)
    A wooden speech bubble, the pack's arrow bobbing at the target, and a pulsing frame around HUD
@@ -576,21 +581,21 @@ body.pixel-ui #modal input[type=checkbox]:checked { background-image: url("/art/
 #coach {
   position: absolute; left: 0; top: 0; z-index: 40; display: none; max-width: 300px; padding: 8px 12px 9px;
   font: 600 16px/1.3 var(--font); color: var(--ink, #f6ead0); pointer-events: none; transform-origin: 50% 100%;
-  border: 10px solid transparent; border-image: url("/art/na/ui/nine_path_panel.png") 5 / 10px stretch;
+  border: 10px solid transparent; border-image: var(--frame-s);
   background: #46402e padding-box; image-rendering: pixelated; filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.35));
 }
 #coach.show { display: block; }
 #coach b { color: #ffad55; }
 #coach .ok { display: none; margin: 8px 0 0 auto; pointer-events: auto; cursor: pointer; font: 700 14px var(--font); padding: 1px 10px; color: #fff;
-  border: 6px solid transparent; border-image: url("/art/na/ui/button_normal.png") 2 fill / 6px stretch; background: none; text-shadow: 0 2px 0 #9b513c; image-rendering: pixelated; }
-#coach .ok:hover { border-image: url("/art/na/ui/button_hover.png") 2 fill / 6px stretch; }
-#coach .ok:active { border-image: url("/art/na/ui/button_pressed.png") 2 fill / 6px stretch; transform: translateY(2px); }
+  border: 6px solid transparent; border-image: var(--btn); background: none; text-shadow: 0 2px 0 #9b513c; image-rendering: pixelated; }
+#coach .ok:hover { border-image: var(--btn-h); }
+#coach .ok:active { border-image: var(--btn-p); transform: translateY(2px); }
 #coach.info .ok { display: block; }
 #coacharrow { position: absolute; left: 0; top: 0; z-index: 41; width: 39px; height: 39px; display: none; pointer-events: none; }
 #coacharrow.show { display: block; }
 #coacharrow i {
   display: block; width: 39px; height: 39px; image-rendering: pixelated; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.4));
-  background: url("/art/na/ui/arrow_down.png") center / 39px 39px no-repeat; animation: coachbob-down 0.7s ease-in-out infinite alternate;
+  background: var(--arrow) center / 39px 39px no-repeat; animation: coachbob-down 0.7s ease-in-out infinite alternate;
 }
 #coacharrow[data-side=down] i { transform: rotate(180deg); animation-name: coachbob-up; }
 #coacharrow[data-side=left] i { transform: rotate(-90deg); animation-name: coachbob-left; }
@@ -685,6 +690,40 @@ body.pixel-ui .tree-tip .tn { font-size: 18px; text-shadow: 0 2px 0 var(--dark);
 .tree-tip .rk.next { color: var(--dark); background: var(--gold); }
 .tree-tip .rk .pearl { margin-right: 4px; flex: none; }
 .tree-tip .rk > span { display: flex; align-items: center; }
+
+/* ---------------------------------------------------------------- the Limited palette art style (GDD §11.6)
+   The wood theme's sprites come repainted from skin.ts; here its flat colours become the zone's palette
+   (--p-*). Rarity names, Tide Tree branches and warnings keep their own colours: they carry meaning. */
+body.limited {
+  --ink: var(--p-cream); --dark: var(--p-ink); --edge: var(--p-ink); --paper: var(--p-deep); --panel: var(--p-deep);
+  --well: var(--p-ink); --wood: var(--p-ink); --orange: var(--p-red); --gold: var(--p-gold);
+}
+body.limited .item, body.limited .log-card:not(.unknown), body.limited .feat.got { background: var(--p-deep); box-shadow: inset 0 0 0 3px var(--p-water); }
+body.limited .item:hover { background: var(--p-deep); box-shadow: inset 0 0 0 3px var(--p-leaf); }
+body.limited .item.can { box-shadow: inset 0 0 0 3px var(--p-gold); }
+body.limited .item.maxed { box-shadow: inset 0 0 0 3px var(--p-leaf); }
+body.limited .item.new { animation: newitem-limited 1.2s ease-out; }
+@keyframes newitem-limited { 0% { background: var(--p-water); transform: scale(1.04); } 100% { background: var(--p-deep); transform: scale(1); } }
+body.limited .item .name { color: var(--p-cream); }
+body.limited .item .desc, body.limited .item:not(.can):not(.maxed):not(.owned) .name { color: var(--p-light); }
+body.limited .item .lvl, body.limited .item .pips.bar em { color: var(--p-light); }
+body.limited .item.maxed .lvl { color: var(--p-ink); background: var(--p-leaf); }
+body.limited .item button:disabled { color: var(--p-light); text-shadow: none; }
+body.limited .item.maxed button:disabled { color: var(--p-light); }
+body.limited .item .ic { background: var(--p-light) !important; }
+body.limited .item .pips i, body.limited .item .pips.bar { box-shadow: inset 0 0 0 1px var(--p-water); }
+body.limited .tab.on { text-shadow: none; }
+body.limited .log-card.unknown, body.limited .feat { color: var(--p-leaf); }
+body.limited .feat, body.limited .log-zone, body.limited .pp, body.limited .chip { border-color: var(--p-water); }
+body.limited #order.done { background-color: var(--p-water); }
+body.limited #travelfade { background: var(--p-ink); }
+body.limited #coach { background: var(--p-deep) padding-box; }
+body.limited #coach b { color: var(--p-gold); }
+body.limited #coach .ok { text-shadow: 0 2px 0 var(--p-ink); }
+body.limited #coachring { box-shadow: 0 0 0 3px var(--p-ink), inset 0 0 0 3px var(--p-gold), inset 0 0 0 6px var(--p-ink); }
+body.limited #tree { background: var(--p-deep); }
+body.limited .tree-tip .rk { color: var(--p-light); }
+body.limited #modal select option { background: var(--p-ink); color: var(--p-cream); }
 
 /* ---------- Prototype Lab back link: a small chip, as in 001, because the game fills the window. */
 .lab-chip { position: fixed; right: 12px; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 4px 10px;

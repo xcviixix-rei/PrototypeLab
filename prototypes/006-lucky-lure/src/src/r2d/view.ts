@@ -6,6 +6,8 @@ import { ctx2d, blit, ring, disc, line, curve, hash, shade, mix, silhouette, typ
 import { Layout, buildZone, waterEdge, ROD_SPOTS, BOAT_BOX, type ZoneArt } from './board';
 import { SPR, crewLook, type Pose } from './sprites';
 import { drawFishAt, fishFrames } from './fishart';
+import { palette, rippleRings, setPalette, snap } from './limited';
+import type { ArtStyle } from '../data/palettes';
 import { charFrame, sheet, keyed, FACE } from './pack';
 import { RARITIES } from '../data/rarity';
 import { TUNING } from '../data/tuning';
@@ -60,6 +62,9 @@ export class View {
   private lights: { radius: number; extra: { x: number; z: number; r: number; s: number }[]; lift: number } = { radius: 6, extra: [], lift: 0 };
   private waterMask: Uint8Array = new Uint8Array(0);
   private dark: HTMLCanvasElement;
+  private style: ArtStyle = 'pixel';
+  /** Limited palette only: the frame is drawn here in full colour, then snapped to the palette onto the screen. */
+  private buf: Ctx | null = null;
   private shadowPhase = new Map<number, number>();
   glow = 0;
 
@@ -77,11 +82,28 @@ export class View {
     this.canvas.style.width = '100vw'; this.canvas.style.height = '100vh';
     this.canvas.classList.add('pixel');
     this.x = ctx2d(this.canvas);
+    this.buf = null;
+    if (this.style === 'limited') {
+      const c = document.createElement('canvas');
+      c.width = this.L.vw; c.height = this.L.vh;
+      // Read back every frame, so it lives in main memory.
+      this.buf = this.x = c.getContext('2d', { willReadFrequently: true })!;
+      this.buf.imageSmoothingEnabled = false;
+    }
     this.dark.width = this.L.vw; this.dark.height = this.L.vh;
+  }
+
+  /** Settings → Art style: repaints the board in the new style. */
+  setStyle(s: ArtStyle) {
+    if (s === this.style) return;
+    this.style = s;
+    this.resize();
+    this.setZone(this.zone);
   }
 
   setZone(id: ZoneId) {
     this.zone = id;
+    setPalette(this.style === 'limited' ? id : null);
     this.art = buildZone(this.L, id);
     const { vw, vh } = this.L;
     this.waterMask = new Uint8Array(vw * vh);
@@ -187,6 +209,12 @@ export class View {
     this.drawRain(dt);
     if (this.rise > 0) this.drawSky();
     x.setTransform(1, 0, 0, 1, 0, 0);
+    const pal = palette();
+    if (this.buf && pal) {
+      const img = this.buf.getImageData(0, 0, L.vw, L.vh);
+      snap(img, pal);
+      ctx2d(this.canvas).putImageData(img, 0, 0);
+    }
   }
 
   // ------------------------------------------------------------------ water
@@ -198,7 +226,7 @@ export class View {
     // The pack's animated water ripples: each spot plays its 4-frame ring now and then (drifting with
     // the River's current), golden while the water glows.
     if (!art.dark) {
-      const rip = keyed(this.zone === 'abyss' ? 'ripplesPurple' : 'ripples');
+      const rip = rippleRings(keyed(this.zone === 'abyss' ? 'ripplesPurple' : 'ripples'));
       for (const s of art.sparkles) {
         const cyc = (this.time * 0.35 + s.ph) % 3;
         if (cyc > 1) continue;
@@ -744,7 +772,7 @@ export class View {
       // Rarity aura: the fish's shape in the rarity colour, two pixels out all round, pulsing.
       if (lp.r.rarity >= 2) {
         const glow = this.tinted(f, RARITIES[lp.r.rarity].color);
-        x.globalAlpha = 0.6 + 0.4 * Math.sin(this.time * 18);
+        x.globalAlpha = this.buf ? 1 : 0.6 + 0.4 * Math.sin(this.time * 18);
         for (const [ox, oy] of [[-2, 0], [2, 0], [0, -2], [0, 2], [-1, -1], [1, -1], [-1, 1], [1, 1]]) blit(x, glow, X + ox, Y + oy, flip);
         x.globalAlpha = 1;
       }
@@ -776,7 +804,8 @@ export class View {
         if (!under) continue;
         // Eight rotating rays in alternating lengths, two pixels wide, fading at the end.
         const n = 10, len = b.size * Math.min(1, k * 5), rot = this.time * 1.2;
-        x.globalAlpha = (k > 0.7 ? (1 - k) / 0.3 : 1) * 0.75;
+        // Half-clear colours would snap to the water in the limited palette, so there the rays stay solid.
+        x.globalAlpha = this.buf ? 1 : (k > 0.7 ? (1 - k) / 0.3 : 1) * 0.75;
         for (let i = 0; i < n; i++) {
           const a = rot + (i / n) * Math.PI * 2, l = len * (i % 2 ? 0.6 : 1);
           const ex = b.x + Math.cos(a) * l, ey = b.y + Math.sin(a) * l * 0.8;

@@ -2,6 +2,7 @@
 import { loadPack } from './r2d/pack';
 import './ui/styles.css';
 import { fishPortrait } from './r2d/fishart';
+import { palette } from './r2d/limited';
 import { View } from './r2d/view';
 import { setIconPixel } from './ui/icons';
 import { installPixelSprites } from './ui/pixelart';
@@ -16,6 +17,7 @@ import { TREE_BY_ID } from './data/tree';
 import { CREW } from './data/shop';
 import { Coach } from './ui/coach';
 import { TIP_BY_ID } from './data/tutorial';
+import { skinUi } from './ui/skin';
 import { Hud } from './ui/hud';
 import { TreeScreen } from './ui/tree';
 import { Audio } from './audio/audio';
@@ -62,6 +64,8 @@ async function boot() {
     audio.vol = { master: s.master, sfx: s.sfx, music: s.music };
     audio.applyVolume();
     view.shakeScale = s.shake;
+    view.setStyle(s.art);
+    void skinUi(palette());
     setIconPixel(true);
     document.body.classList.add('pixel-ui');
   };
@@ -148,6 +152,7 @@ async function boot() {
     fade.textContent = z.name;
     await fade.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, fill: 'forwards' }).finished;
     view.setZone(z.id);
+    void skinUi(palette());
     audio.setZone(z.index);
     shownZone = z.id;
     await new Promise(r => setTimeout(r, 350));

@@ -2,6 +2,7 @@ import type { OrderState } from '../data/orders';
 
 // Persistent save shape. `run` resets on prestige, `meta` and `settings` never do.
 import type { ZoneId } from '../data/species';
+import { ART_STYLES, type ArtStyle } from '../data/palettes';
 import { TUNING } from '../data/tuning';
 import { foldOldTree } from '../data/tree';
 
@@ -107,8 +108,8 @@ export interface Settings {
   tips: boolean;
   /** Render quality: 'auto' lowers the resolution when the frame rate drops (GDD §11.5). */
   quality: 'auto' | 'high' | 'low';
-  /** Art style: pixel art (default) or the smooth full-resolution render. */
-  art: 'pixel' | 'smooth';
+  /** Art style (GDD §11.6): full colour (default) or the limited palette. */
+  art: ArtStyle;
 }
 
 export interface SaveState {
@@ -189,6 +190,8 @@ export function migrate(s: SaveState): SaveState {
   s.run = { ...fresh.run, ...s.run };
   s.meta = { ...fresh.meta, ...s.meta, stats: { ...fresh.meta.stats, ...(s.meta?.stats ?? {}) } };
   s.settings = { ...fresh.settings, ...s.settings };
+  // Saves from before v1.0 may still name the removed smooth render.
+  if (!ART_STYLES.some(a => a.id === s.settings.art)) s.settings.art = 'pixel';
   // v3: Tide Tree levels became ranks of one skill.
   if ((s.version ?? 0) < 3) s.meta.tree = foldOldTree(s.meta.tree);
   s.version = TUNING.save.version;

@@ -1,0 +1,24 @@
+// The "Limited palette" art style (GDD §11.6): six colours per zone, dark to light, plus red and gold
+// kept for the things the player must see (the ring, the bobber, coins).
+import type { ZoneId } from './species';
+
+export type ArtStyle = 'pixel' | 'limited';
+
+/** Settings → Art style, in menu order. */
+export const ART_STYLES: { id: ArtStyle; name: string }[] = [
+  { id: 'pixel', name: 'Full colour' },
+  { id: 'limited', name: 'Limited palette' },
+];
+
+export interface Palette {
+  ink: string; deep: string; water: string; leaf: string; light: string; cream: string;
+  red: string; gold: string;
+}
+
+export const PALETTES: Record<ZoneId, Palette> = {
+  pond: { ink: '#12211f', deep: '#1b4a4c', water: '#2f7f78', leaf: '#7fb35a', light: '#d3dd7c', cream: '#f8f3d2', red: '#e2502f', gold: '#ffc53d' },
+  river: { ink: '#1d1a2c', deep: '#274463', water: '#3f7f9c', leaf: '#c98a4e', light: '#eec27c', cream: '#fdf1d6', red: '#d8402f', gold: '#ffd23d' },
+  sea: { ink: '#0f1a3a', deep: '#1f4483', water: '#2f7fc0', leaf: '#62bfc8', light: '#b9e6cf', cream: '#fdf6e0', red: '#e8503a', gold: '#ffc53d' },
+  deep: { ink: '#080c1e', deep: '#15284f', water: '#25547e', leaf: '#4f97a3', light: '#a4d6bd', cream: '#f4efcf', red: '#e8503a', gold: '#ffc53d' },
+  abyss: { ink: '#0d0717', deep: '#2b1449', water: '#50287c', leaf: '#9257b4', light: '#dc9fd8', cream: '#faeaf2', red: '#ff5a5a', gold: '#ffc53d' },
+};

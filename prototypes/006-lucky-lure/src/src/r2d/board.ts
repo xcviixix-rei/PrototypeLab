@@ -4,7 +4,8 @@
 //   over  - things standing over the water or ground: lily pads, reeds, trees, the dock or the boat
 import { canvas, ctx2d, hash, mix, shade, blit, type Ctx } from './pix';
 import { SPR } from './sprites';
-import { tile, sheet, nature, keyedTile, type NatureId } from './pack';
+import { tile, sheet, crop, nature, keyedTile, type NatureId } from './pack';
+import { palette, repaintGround, tone } from './limited';
 import { ZONE_BY_ID } from '../data/zones';
 import type { ZoneId } from '../data/species';
 
@@ -154,22 +155,26 @@ export function buildZone(L: Layout, id: ZoneId): ZoneArt {
       land[Y * W + X] = bl > r + 40 && bl > g - 10 ? 0 : 1;
     }
   }
-  // Depth: pixels far from the shore darken in two soft-edged steps.
-  b.save();
-  for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
-    if (land[Y * W + X]) continue;
-    const e = edgeAt(X, Y);
+  const depthAt = (X: number, Y: number) => {
     const n = (vnoise(X * 0.09, Y * 0.09) - 0.5) * 0.12;
-    const depth = hasLand ? (1 - e) + n : 0.3 + (-L.wz(Y) / 22) * 0.5 + n;
+    return hasLand ? (1 - edgeAt(X, Y)) + n : 0.3 + (-L.wz(Y) / 22) * 0.5 + n;
+  };
+  // Depth: pixels far from the shore darken in two soft-edged steps.
+  const pal = palette();
+  if (pal) repaintGround(b, W, H, (X, Y) => (land[Y * W + X] ? null : depthAt(X, Y)));
+  b.save();
+  if (!pal) for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
+    if (land[Y * W + X]) continue;
+    const depth = depthAt(X, Y);
     const a = depth > 0.62 ? 0.2 : depth > 0.36 ? 0.1 : 0;
     if (!a) continue;
     b.fillStyle = `rgba(20,70,110,${a})`;
     b.fillRect(X, Y, 1, 1);
   }
-  if (tint) { b.globalAlpha = tint[1]; b.fillStyle = tint[0]; for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) if (!land[Y * W + X]) b.fillRect(X, Y, 1, 1); }
+  if (tint && !pal) { b.globalAlpha = tint[1]; b.fillStyle = tint[0]; for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) if (!land[Y * W + X]) b.fillRect(X, Y, 1, 1); }
   b.restore();
 
-  for (const [X, Y] of lilies) b.drawImage(keyedTile('water', 11, 3), X, Y);
+  for (const [X, Y] of lilies) b.drawImage(tone(keyedTile('water', 11, 3), 'leaf', 'leaf', 'light'), X, Y);
 
   // Shore foam pixels: water pixels next to the bank.
   const shore: ZoneArt['shore'] = [];
@@ -196,6 +201,8 @@ export function buildZone(L: Layout, id: ZoneId): ZoneArt {
       const dx = Math.round(X - s.width / 2), dy = Math.round(Y - s.height);
       items.push({ Y, draw: () => (onTop ? o : b).drawImage(s, dx, dy) });
     };
+    // In the limited palette greenery is darker than the grass, so it stands out from it.
+    const tree = (n: NatureId) => tone(nature(n), 'deep', 'water', 'leaf');
     const pondTrees: NatureId[] = ['treeGreen', 'treeGreen2', 'treeRound', 'pine', 'treeGreen', 'treeLeafy', 'treeGreen2'];
     const riverTrees: NatureId[] = ['pine', 'pine', 'treeRound', 'treeGreen', 'pine', 'treeLeafy'];
     const bigs: NatureId[] = id === 'river' ? ['bigPine', 'bigGreen', 'bigPine'] : ['bigGreen', 'bigLime', 'bigLime2', 'bigGreen', 'bigPine', 'bigLime', 'bigPink'];
@@ -209,11 +216,11 @@ export function buildZone(L: Layout, id: ZoneId): ZoneArt {
       const far = edgeAt(X, Y);
       if (far < 1.08) continue;
       // Big trees in the far woods and the corners; smaller trees, bushes, flowers and rocks elsewhere.
-      if (r < 0.08 && far > 1.3 && dry(X, Y, 44)) put(nature(bigs[k % bigs.length]), X, Y, true);
-      else if (r < 0.24 && far > 1.16 && dry(X, Y, 26)) put(nature((id === 'river' ? riverTrees : pondTrees)[k % 7 % (id === 'river' ? 6 : 7)]), X, Y, true);
-      else if (r < 0.36 && dry(X, Y, 12)) put(nature(smalls[k % smalls.length]), X, Y, true);
-      else if (r < 0.5 && dry(X, Y, 10)) put(nature(flowers[k % flowers.length]), X, Y, false);
-      else if (r < 0.56 && dry(X, Y, 10)) put(nature(rocks[k % rocks.length]), X, Y, false);
+      if (r < 0.08 && far > 1.3 && dry(X, Y, 44)) put(tree(bigs[k % bigs.length]), X, Y, true);
+      else if (r < 0.24 && far > 1.16 && dry(X, Y, 26)) put(tree((id === 'river' ? riverTrees : pondTrees)[k % 7 % (id === 'river' ? 6 : 7)]), X, Y, true);
+      else if (r < 0.36 && dry(X, Y, 12)) put(tree(smalls[k % smalls.length]), X, Y, true);
+      else if (r < 0.5 && dry(X, Y, 10)) put(tone(nature(flowers[k % flowers.length]), 'deep', 'water', 'light', true), X, Y, false);
+      else if (r < 0.56 && dry(X, Y, 10)) put(tone(nature(rocks[k % rocks.length]), 'water', 'light', 'cream'), X, Y, false);
     }
     items.sort((a, c) => a.Y - c.Y);
     for (const it of items) it.draw();
@@ -222,7 +229,7 @@ export function buildZone(L: Layout, id: ZoneId): ZoneArt {
       const X = Math.floor(hash(k, 33) * W), Y = Math.floor(hash(33, k) * H);
       const e = edgeAt(X, Y), x = L.wx(X), zz = L.wz(Y);
       if (e < 0.97 || e > 1.04 || nearDock(x, zz) || hash(k, 34) > (id === 'river' ? 0.25 : 0.4)) continue;
-      const s = nature(hash(k, 35) < 0.6 ? 'reeds' : 'tallGrass');
+      const s = tone(nature(hash(k, 35) < 0.6 ? 'reeds' : 'tallGrass'), 'water', 'leaf', 'light');
       o.drawImage(s, Math.round(X - s.width / 2), Math.round(Y - s.height + 3));
     }
   }
@@ -250,11 +257,11 @@ export function buildZone(L: Layout, id: ZoneId): ZoneArt {
   return {
     id, base, over, sparkles, shore, hull, crests, dark, boat,
     col: {
-      foam: '#ffffff', shallow, deep,
-      shadow: dark ? 'rgba(0,0,0,0.55)' : `rgba(${sh[0]},${sh[1]},${sh[2]},0.5)`,
+      foam: pal?.cream ?? '#ffffff', shallow, deep,
+      shadow: pal ? pal.ink : dark ? 'rgba(0,0,0,0.55)' : `rgba(${sh[0]},${sh[1]},${sh[2]},0.5)`,
       spark: dark ? shade(deep, 0.1) : '#ffffff',
-      line: dark ? '#9ab0c8' : '#f4f4f0',
-      crest: mix(shallow, '#ffffff', 0.45),
+      line: pal ? pal.light : dark ? '#9ab0c8' : '#f4f4f0',
+      crest: pal ? pal.leaf : mix(shallow, '#ffffff', 0.45),
     },
   };
   void foam;
@@ -270,7 +277,7 @@ function drawDock(b: Ctx, o: Ctx, L: Layout) {
   b.globalAlpha = 0.3; b.fillStyle = '#0a2a3a'; b.fillRect(X0 + 3, Y0 + 3, w, h); b.globalAlpha = 1;
   // Posts standing in the water at the far end.
   for (const px of [X0 + 2, X0 + w - 6]) { o.fillStyle = ink; o.fillRect(px - 1, Y0 - 5, 6, 8); o.fillStyle = '#8a4a2a'; o.fillRect(px, Y0 - 4, 4, 6); o.fillStyle = '#c8784a'; o.fillRect(px, Y0 - 4, 4, 1); }
-  for (let j = 0; j < tilesH; j++) for (let i = 0; i < tilesW; i++) tile(o, 'water', 1, 13, X0 + i * 16, Y0 + j * 16);
+  for (let j = 0; j < tilesH; j++) for (let i = 0; i < tilesW; i++) o.drawImage(tone(crop('water', 16, 13 * 16, 16, 16), 'leaf', 'light', 'light'), X0 + i * 16, Y0 + j * 16);
   o.fillStyle = ink;
   o.fillRect(X0 - 1, Y0 - 1, w + 2, 1); o.fillRect(X0 - 1, Y0, 1, h); o.fillRect(X0 + w, Y0, 1, h);
   // A cross beam under the far edge.
@@ -288,7 +295,7 @@ function drawBoat(b: Ctx, o: Ctx, L: Layout, hull: ZoneArt['hull']) {
   const d = m.getImageData(0, 0, s.width, s.height).data;
   for (let y = 0; y < s.height; y++) for (let x = 0; x < s.width; x++) if (d[(y * s.width + x) * 4 + 3] > 8) b.fillRect(X0 + x + 2, Y0 + y + 3, 1, 1);
   b.globalAlpha = 1;
-  o.drawImage(s, X0, Y0);
+  o.drawImage(tone(crop('boat', 0, 0, s.width, s.height), 'leaf', 'light', 'cream'), X0, Y0);
   for (let y = 0; y < s.height; y++) for (let x = 0; x < s.width; x++) {
     const a = d[(y * s.width + x) * 4 + 3] > 8;
     if (a) continue;

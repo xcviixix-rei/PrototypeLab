@@ -1,6 +1,6 @@
 # Lucky Lure — Game Design Document
 
-> Working title. Version 1.11 (document brought in line with the game), 2026-12-16.
+> Working title. Version 1.12 (a second art style), 2026-12-16.
 > The numbers live in `src/data/`; this document says what they mean and what they aim at, and lists the current
 > values. They are tuned with the economy simulator (`tools/sim`) and by playtests. If the two disagree, the code is what
 > players get: fix one of them.
@@ -1045,7 +1045,25 @@ during a Rainstorm or a Squall. All decorative and kept away from the casting la
 60 fps at 1080p on integrated graphics; ≤ 40 MB total download for the web build (v1.10: about 540 KB before compression).
 
 Measured (v1.1, 1280×720, 320×180 art pixels): a frame costs 0.12 ms (Sea) to 0.24 ms (Deep);
-painting a zone's static layers takes 16–54 ms once, on travel.
+painting a zone's static layers takes 16–54 ms once, on travel. The limited palette style (§11.6) adds about 1.2 ms a
+frame at 1600×900, for snapping the finished frame to the palette.
+
+### 11.6 Art styles: full colour and limited palette (v1.12)
+
+**Settings → Art style** switches between *Full colour* (the default) and *Limited palette*, live and saved with the
+settings. It is a look only: rules, numbers, sounds and layout are the same.
+
+- **Limited palette:** each zone uses six colours from dark to light, plus red and gold (`src/data/palettes.ts`).
+  Pond: teal and green. River: blue water, amber woods. Sea: blues. Deep: navy. Abyss: violet. The boat and pier
+  take the zone's light tones.
+- **Red and gold are signals:** "click now" is always gold and "last breath" always red. Rarity colours also keep
+  their own hue on glows, rays and names, as do the Tide Tree's branch badges.
+- **How it is drawn** (`src/r2d/limited.ts`): scenery is recoloured sprite by sprite by the order of its own shades,
+  so trees keep their volume, and greenery is darker than the grass. Depth steps meet in a checkerboard. Moving
+  things are drawn as usual, then the finished frame goes through a colour lookup table. Half-clear effects snap to
+  a solid colour, so an effect that must be seen is drawn solid in this style.
+- The HUD's wood sprites are repainted in the zone's palette (`src/ui/skin.ts`), and the Fish Log portraits and
+  the Tide Tree map follow it too.
 
 ---
 
@@ -1181,3 +1199,4 @@ capture mode (hides the UI, forces a Mythic).
 | 2026-12-16 | 1.9 | **Reel on the ring** (§4.5a, 4.5; playtest: a fixed number of taps felt "a bit dull"). The ring closes again after every click; a gold click pulls ×3, any other ×1. A Perfect hook and only gold pulls is **Flawless**: +30% value. Fights and the Deepmaw's first phase use the same ring. Pull needed: 8 (was 6 taps), fights 14 / 16 / 20 / 22 (were 8 / 10 / 15 / 20), drag 3% for all, Deepmaw 48 (was 40). The fight bar moved to the top so it never covers the ring. New `pull` tip replaces `reel`. Sim, 24 seeds: casual 4.3–5.0 h, skilled 2.6–3.0 h |
 | 2026-12-16 | 1.10 | **Calmer tips** (§10.5; playtest: tips such as catching a fish were "constantly shown"). The lure tip needed 3 clicks in one showing and came back on every cast; the coins tip restarted whenever a bite interrupted it; the cast tip could appear after the first catch. Now doing a thing retires its tip whether or not it is up, a tip shows at most twice and for 7–8 s in all, quiet between tips is 5 s (was 0.8), the bite, pull and fight texts are one short line, and progress is saved at once |
 | 2026-12-16 | 1.11 | **Document pass, no game change.** Everything was checked against the code. Corrected: the fish roster (values, weights and notes now come from `species.ts`), shop, bait, rod gear and Sea travel prices (still the pre-v0.3 numbers), reveals (§4.6), the run 1 schedule (§7.10), run structure (§8.5) and pacing (§9, now with a measured column), the Cursed effect, layout and art notes left over from the 3D version, and the debug API. Tide Tree tables now show the real price (were half, with a note). Removed ideas that were never built (per-species ring speeds, the frog, skipping a reveal, the screenshot prompt). New open questions in §15: gold on every fish, real timing skill, two thin Tree visits |
+| 2026-12-16 | 1.12 | **A second art style** (§11.6): Settings → Art style switches between full colour (default) and a limited palette of six colours per zone plus red and gold, on the board, HUD, portraits and Tide Tree map. Game rules and numbers unchanged |

@@ -72,7 +72,6 @@ export class TreeScreen {
     this.links = document.createElement('canvas');
     this.links.width = MAP_W; this.links.height = MAP_H;
     this.map.appendChild(this.links);
-    this.map.style.setProperty('--rip', rippleUrl());
     for (let i = 0; i < 24; i++) {
       const r = document.createElement('i');
       r.className = 'rip';
@@ -212,7 +211,8 @@ export class TreeScreen {
 
   open(mode: 'prestige' | 'view') {
     this.mode = mode;
-    if (!this.map.querySelector('.sea')) { const s = paintSea(); s.className = 'sea'; this.map.prepend(s); }
+    const s = paintSea(), old = this.map.querySelector('.sea');
+    if (s !== old) { old?.remove(); s.className = 'sea'; this.map.prepend(s); this.map.style.setProperty('--rip', rippleUrl()); }
     this.el.classList.add('show');
     // A new visit after a prestige starts at the root; from the tab the map is where it was left.
     if (mode === 'prestige' || !this.cam.z) this.cam = { x: MAP_W / 2, y: MAP_H / 2, z: this.homeZoom() };

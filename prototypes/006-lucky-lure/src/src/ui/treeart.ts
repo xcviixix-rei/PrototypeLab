@@ -3,6 +3,8 @@
 // painted at one art pixel per map pixel and cached; the screen zooms it by whole numbers.
 import { canvas, ctx2d, mix, hash, blit } from '../r2d/pix';
 import { tile, nature, keyed, keyedTile, type NatureId } from '../r2d/pack';
+import { palette, repaintGround, rippleRings, tone } from '../r2d/limited';
+import type { Palette } from '../data/palettes';
 import { SHORE, GRASS_TILES } from '../r2d/board';
 import { TREE, parseReq, type TreeNode } from '../data/tree';
 
@@ -34,11 +36,13 @@ export const LINKS: { from: string; to: string; rank: number }[] = TREE.flatMap(
 
 // ------------------------------------------------------------------ the sea and the island
 
-let sea: HTMLCanvasElement | null = null;
+let sea: HTMLCanvasElement | null = null, seaPal: Palette | null = null;
 
-/** The backdrop, painted once. */
+/** The backdrop, painted once per palette. */
 export function paintSea(): HTMLCanvasElement {
-  if (sea) return sea;
+  const pal = palette();
+  if (sea && seaPal === pal) return sea;
+  seaPal = pal;
   const W = MAP_W, H = MAP_H, cx = W / 2, cy = H / 2;
   const c = canvas(W, H), b = ctx2d(c);
   // Land: the root island, an islet under every keystone and gate, and empty isles out at the rim.
@@ -72,7 +76,14 @@ export function paintSea(): HTMLCanvasElement {
   }
   // The sea deepens away from land in flat steps, drawn over water pixels only (worked out per 2 × 2 block).
   const img = b.getImageData(0, 0, W, H), d = img.data;
-  for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) {
+  if (pal) {
+    repaintGround(b, W, H, (x, y) => {
+      const k = (y * W + x) * 4;
+      if (!(d[k + 2] > d[k] + 40 && d[k + 2] > d[k + 1] - 10)) return null;
+      const f = far(x, y) + Math.sin(x * 0.07 + y * 0.03) * 0.08 + Math.sin(y * 0.11 - x * 0.04) * 0.06;
+      return f < 1.35 ? 0 : f < 2 ? 0.5 : 1;
+    });
+  } else for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) {
     const f = far(x, y) + Math.sin(x * 0.07 + y * 0.03) * 0.08 + Math.sin(y * 0.11 - x * 0.04) * 0.06;
     const t = f < 1.35 ? 0.12 : f < 2 ? 0.3 : 0.44;
     for (let q = 0; q < 4; q++) {
@@ -81,13 +92,13 @@ export function paintSea(): HTMLCanvasElement {
       d[k] += (26 - d[k]) * t; d[k + 1] += (74 - d[k + 1]) * t; d[k + 2] += (138 - d[k + 2]) * t;
     }
   }
-  b.putImageData(img, 0, 0);
+  if (!pal) b.putImageData(img, 0, 0);
   // Lily pads in the open water, never under a node.
   const spots = TREE.map(nodeAt);
   for (let i = 0; i < 60; i++) {
     const x = Math.round(hash(i, 91) * (W - 40)) + 12, y = Math.round(hash(i, 17) * (H - 40)) + 12;
     if (far(x + 8, y + 8) < 1.5 || spots.some(p => Math.abs(p.x - x - 8) < 34 && Math.abs(p.y - y - 8) < 36)) continue;
-    b.drawImage(keyedTile('water', 11, 3), x, y);
+    b.drawImage(tone(keyedTile('water', 11, 3), 'leaf', 'leaf', 'light'), x, y);
   }
   // Scenery stands on its feet at (x, y).
   const items: [NatureId, number, number][] = [
@@ -108,7 +119,7 @@ export function paintSea(): HTMLCanvasElement {
     }
   });
   for (const [id, x, y] of items.sort((p, q) => p[2] - q[2])) {
-    const t = nature(id);
+    const t = id === 'treePink' ? tone(nature(id), 'red', 'cream', 'cream') : tone(nature(id), 'deep', 'water', 'leaf', /daisy|clover|Flower|sunflower/.test(id));
     blit(b, t, x, y - t.height / 2);
   }
   return sea = c;
@@ -121,22 +132,23 @@ export function paintLink(b: CanvasRenderingContext2D, p: Pt, q: Pt, state: 'on'
     b.fillStyle = col;
     b.fillRect(Math.round(p.x + ux * t - uy * o - w / 2), Math.round(p.y + uy * t + ux * o - w / 2), w, w);
   };
+  const pal = palette();
   if (state === 'on') {
-    for (let t = 0; t <= len; t++) dot(t, 0, 7, DARK);
-    for (let t = 0; t <= len; t++) dot(t, 0, 5, '#9b513c');
-    for (let t = 0; t <= len; t++) if (t % 4 < 3) dot(t, 0, 3, '#ffad55');
+    for (let t = 0; t <= len; t++) dot(t, 0, 7, pal?.ink ?? DARK);
+    for (let t = 0; t <= len; t++) dot(t, 0, 5, pal?.water ?? '#9b513c');
+    for (let t = 0; t <= len; t++) if (t % 4 < 3) dot(t, 0, 3, pal?.light ?? '#ffad55');
     // A painted stripe in the branch colour down the middle.
     for (let t = 0; t <= len; t++) if (t % 4 < 2) dot(t, 0, 1, color);
     return;
   }
   for (let t = 8; t < len - 5; t += 6) {
-    dot(t, 0, 4, state === 'next' ? DARK : '#1d4a70');
-    dot(t - ux * 0.5, 0, 2, state === 'next' ? '#eecf9b' : '#5f93b4');
+    dot(t, 0, 4, state === 'next' ? pal?.ink ?? DARK : pal?.ink ?? '#1d4a70');
+    dot(t - ux * 0.5, 0, 2, state === 'next' ? pal?.gold ?? '#eecf9b' : pal?.water ?? '#5f93b4');
   }
 }
 
 /** The pack's ripple animation with its water keyed out, as a CSS image (4 frames, 64 × 16). */
-export const rippleUrl = () => `url("${keyed('ripples').toDataURL('image/png')}")`;
+export const rippleUrl = () => `url("${rippleRings(keyed('ripples')).toDataURL('image/png')}")`;
 
 // ------------------------------------------------------------------ node badges
 

@@ -2,6 +2,7 @@
 // (body shape, colours, pattern, fins, tail, snout), so the whole roster shares one style: a 1-pixel dark
 // outline, a light back highlight, a pale belly, and a tail that wags over 4 frames. Odd shapes
 // (octopus, jelly, turtle, ray, junk) are drawn from character grids.
+import { palette, snapped } from './limited';
 import { canvas, ctx2d, grid, outline, shade, mix, INK, type Ctx } from './pix';
 
 type Tail = 'fork' | 'round' | 'fan' | 'point' | 'none' | 'moon';
@@ -361,7 +362,9 @@ function recolorLoose(src: HTMLCanvasElement, map: Record<string, string>): HTML
 /** A portrait image for the UI (the first frame on a transparent card, pixel size 1). */
 const portraits = new Map<string, string>();
 export function fishPortrait(id: string): Promise<string> {
-  let p = portraits.get(id);
+  // One set of portraits per palette (the Limited palette style recolours them by zone).
+  const key = `${palette()?.ink ?? ''}:${id}`;
+  let p = portraits.get(key);
   if (!p) {
     const s = fishFrames(id)[0];
     const W = 72, H = 42;
@@ -374,8 +377,8 @@ export function fishPortrait(id: string): Promise<string> {
     const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
     const k = Math.max(1, Math.min(Math.floor((W - 4) / bw), Math.floor((H - 4) / bh)));
     x.drawImage(s, x0, y0, bw, bh, Math.round((W - bw * k) / 2), Math.round((H - bh * k) / 2), bw * k, bh * k);
-    p = c.toDataURL('image/png');
-    portraits.set(id, p);
+    p = snapped(c).toDataURL('image/png');
+    portraits.set(key, p);
   }
   return Promise.resolve(p);
 }

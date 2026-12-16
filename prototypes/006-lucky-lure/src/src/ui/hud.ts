@@ -1,6 +1,7 @@
 // DOM HUD: coins, streak, Pearls, tabs and panels, toasts, banners, reel bar, catch cards, tutorial.
 import type { Game, CatchResult, ShopEntry } from '../sim/game';
 import { RARITIES } from '../data/rarity';
+import { ART_STYLES } from '../data/palettes';
 import { orderText } from '../data/orders';
 import { itemIcon } from './icons';
 import { SPECIES, SPECIES_BY_ID } from '../data/species';
@@ -592,6 +593,7 @@ export class Hud {
       <label>Music <input type="range" min="0" max="1" step="0.05" data-k="music" value="${s.music}"></label>
       <label>Screen shake <input type="range" min="0" max="1" step="0.05" data-k="shake" value="${s.shake}"></label>
       <label>Flashes <input type="range" min="0" max="1" step="0.05" data-k="flash" value="${s.flash}"></label>
+      <label>Art style <select data-k="art">${ART_STYLES.map(a => `<option value="${a.id}" ${a.id === s.art ? 'selected' : ''}>${a.name}</option>`).join('')}</select></label>
       <label>Show tips (each one appears once, when it is needed) <input type="checkbox" data-k="tips" ${s.tips ? 'checked' : ''}></label>
       <div style="font-size:13px;opacity:.75;margin-top:8px">Played ${fmtTime(this.g.meta.totalTime)} · ${st.catches} catches · ${st.perfects} Perfect hooks · best streak ${st.bestStreak}</div>
       <div class="row"><button data-a="close">Resume</button><button data-a="export">Export save</button><button data-a="import">Import save</button><button data-a="tips">Replay tips</button><button class="danger" data-a="reset">Reset game</button></div>

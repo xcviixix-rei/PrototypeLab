@@ -44,6 +44,8 @@ fish, hook them and pull them in on a breathing ring, roll for rarity, and dive 
   and plank buttons from `public/art/na/ui/`, whole-number scales) over walnut panels.
   The old Three.js renderer and the 3D models were removed in v1.0.
   Screenshots come down at 800 px wide: blow up a region of the art canvas to judge pixels.
+- Two art styles (GDD §11.6, Settings → Art style): full colour and **limited palette** (`src/data/palettes.ts`,
+  `src/r2d/limited.ts`, `src/ui/skin.ts`, `body.limited` in `styles.css`). Check new art, effects and HUD colours in both.
 - Performance (GDD §11.5): a 2D frame costs well under 1 ms; keep per-pixel work out of the frame loop
   (paint static layers in `buildZone`).
 - Economy checks: `npx tsx tools/sim/run.ts` (one run, minute by minute) and
