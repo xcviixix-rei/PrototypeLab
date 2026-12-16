@@ -1,8 +1,9 @@
 # Lucky Lure — Game Design Document
 
-> Working title. Version 1.10 (calmer tips), 2026-12-16.
-> Every number in this document is a **starting value** for the economy simulator to tune, not a final
-> one. Numbers live in `src/data/` once built; this document says what they mean and what they aim at.
+> Working title. Version 1.11 (document brought in line with the game), 2026-12-16.
+> The numbers live in `src/data/`; this document says what they mean and what they aim at, and lists the current
+> values. They are tuned with the economy simulator (`tools/sim`) and by playtests. If the two disagree, the code is what
+> players get: fix one of them.
 
 ---
 
@@ -15,12 +16,12 @@
 | **Platform** | Web (2D canvas) first, Steam later. PC, **mouse only**: every action works with the mouse alone; keys are optional shortcuts. Touch / mobile is not planned. |
 | **Length** | 3–5 hours to the ending, plus completion (full Fish Log, all feats) |
 | **Price target** | $3–5 |
-| **Presentation** | Full 3D, stylized low-poly, fixed 3/4 top-down camera over the water |
+| **Presentation** | 2D pixel art: a top-down board that fits the window, like a framed table game (§11) |
 | **Comparable feel** | The chance-driven, one-verb incrementals that did well on Steam recently, but with a fishing theme and a forgiving timing check on every bite |
 
 **The hook in one sentence:** fishing without the waiting. You *make* the fish come by tapping the
-water, you *hook* them as the ring closes, *pull them in* on the same ring, and every catch is a slot-machine roll for species, rarity, size
-and mutation.
+water, you *hook* them as the ring closes, *pull them in* on the same ring, and every
+catch is a slot-machine roll for species, rarity, size and mutation.
 
 **What sets it apart from existing fishing idle games:** they are cozy and slow. This one is fast,
 loud and greedy. The trailer must show that in its first three seconds: rapid hooks, rarity flashes,
@@ -39,7 +40,7 @@ Every feature is checked against these. If a feature breaks one, it is cut or re
 3. **The game keeps changing.** In the first run something new arrives roughly every 5–10 minutes: a
    mechanic, a zone, a tool. Players chase "what does the next thing turn into?", not only bigger numbers.
 4. **Prestige makes you a god of the early game.** The second run should feel dramatically stronger:
-   the pond that took 18 minutes takes 4. The skill tree is where that power lives.
+   the Pond that took 17 minutes takes 6 (skilled: 7, then 2). The skill tree is where that power lives.
 5. **Finite and finishable.** There is a final catch and credits. Completionists get the Fish Log and feats.
 
 ---
@@ -52,8 +53,8 @@ keeps going deeper because the next cast *might* be the one.
 **Emotional arc of a run:**
 - Minutes 0–2: instant tactile joy. Cast, tap, hook, coins. First purchase within 20 seconds.
 - Minutes 2–20: discovery. New baits, bigger shadows, first Rare glow, second rod, juggling.
-- Minutes 20–45: mastery and expansion. New zone, new gimmick, tools that make you feel clever.
-- Minutes 45–60: a soft wall, and the sea "calling you back". The prestige preview shows how much
+- Minutes 20–35: mastery and expansion. New zone, new gimmick, tools that make you feel clever.
+- At the Sea (about 33 minutes in for a casual player): a soft wall, and the sea "calling you back". The prestige preview shows how much
   stronger you will be. Pressing it feels like cashing in, not losing.
 
 **Session shape:** designed for one long sitting (the whole game is beatable in a weekend) but saves
@@ -68,7 +69,7 @@ The core loop takes about **2–3.5 seconds per catch** for an active player:
 ```
 CAST (click water) → WAIT, shown by a countdown arc (tap near the bobber to shorten it)
    → BITE: a ring breathes in and out → HOOK (any click; on the gold moment it is PERFECT)
-   → REEL (keep tapping; the rarity glow builds)  or  TUG OF WAR (Epic+, tap fast)
+   → REEL (click on gold again; the rarity glow builds)  or  TUG OF WAR (Epic+, same ring)
    → REVEAL → coins fly to the counter → CAST
 ```
 
@@ -88,9 +89,9 @@ Each rod (the player gets up to 4) runs this state machine independently:
 | **Casting** | Line arcs out (0.35 s) | — | Lands → Waiting |
 | **Waiting** | Bobber floats, a shadow drifts toward it; a **countdown arc** around the bobber empties (turns yellow in the last 25%) | Click within the lure radius → ripple, shortens the bite timer (the arc jumps) | Timer hits 0 → Bite |
 | **Bite** | Bobber dips; a **ring breathes** in and out, one pip per breath left | Click: hooks; while the ring is gold = Perfect | Landing or Reel; after 4 breaths the fish breaks free |
-| **Landing** (below Epic) | Bobber pulled under and skating toward the dock; the ring closes again after each click, over a growing glow in the rarity colour; pips under it count the pulls left | Click → one reel tap | Last tap → Reveal |
-| **Reel** (Epic+ only) | Tug-of-war bar, the fish pulls back | Tap fast, anywhere | Landed, or it gets away |
-| **Reveal** | Fish leaps out, rarity card | — (click skips) | Returns to Ready (0.4 s) |
+| **Landing** (below Epic) | Bobber pulled under and skating toward the dock; the ring closes again after each click, over a growing glow in the rarity colour; pips under it count the pulls left | Click → one pull, ×3 on gold | Pulled all the way in → Reveal |
+| **Reel** (Epic+; Rare+ in the Abyss) | The same ring, a tug-of-war bar at the top, the fish pulls back | Click anywhere, best on gold | Landed, or it gets away |
+| **Reveal** | Fish leaps out, rarity card | — | Returns to Ready (0.4 s) |
 
 Casting at the end of a reveal is allowed immediately (input buffer 0.2 s), so a skilled player never pauses.
 
@@ -182,18 +183,20 @@ big is on the line. Then a short tug of war on the same ring:
 
 ### 4.6 Reveal
 
-Escalates by rarity so the player learns to read the jackpot from the first frame:
+Escalates by rarity so the player learns to read the jackpot from the first frame. Every catch leaps to the dock, pops
+its value, plays its rarity's stinger and throws coins at the counter; each tier adds to that:
 
-| Rarity | Reveal |
+| Rarity | Adds |
 |---|---|
-| Common | Fish flips out of the water and flies to the cooler; a small value pop |
-| Uncommon | Same plus a green ring and a chime |
-| Rare | Fish spins toward the camera, a blue rarity card (name, size, value), a short pause (0.3 s) |
-| Epic | Purple glow, light beam, camera nudge, the card stays 0.8 s |
-| Legendary | Gold beam, 0.5 s slow motion, camera punch-in, coin shower, music sting |
-| Mythic | Screen-wide colour wash, everything pauses for 1.2 s, unique jingle, auto-screenshot prompt |
+| Common | — |
+| Uncommon | Value pop in the rarity colour, coloured sparks |
+| Rare | A catch card (portrait, name, size, value), glow, a short hang at the top of the leap, a cheer from the angler |
+| Epic | Ten rotating rays, a camera nudge |
+| Legendary | 0.5 s of slow motion, a gold flash, a stronger camera punch-in, a bigger cheer |
+| Mythic | Everything pauses for 1.2 s, a full-screen colour flash |
 
-Clicking skips a reveal after its first 0.2 s. Reveal time never blocks other rods.
+New species, trophies, mutations and junk get a card at any rarity. A Flawless catch adds its own pop and tag. Other rods
+keep running through a reveal, except during the Legendary slow motion and the Mythic pause, which hold the whole game.
 
 ### 4.7 Streak
 
@@ -216,7 +219,7 @@ Clicking skips a reveal after its first 0.2 s. Reveal time never blocks other ro
 | Input | Action |
 |---|---|
 | Left click on water | Cast (Ready rod), ripple (near a Waiting bobber), hook (near a biting bobber), pull (a hooked fish) |
-| Left click anywhere, fast | Reel fight |
+| Left click anywhere | Pull, in a reel fight |
 | Mouse wheel over a panel | Scroll the panel |
 | Tide Tree: mouse wheel | Zoom at the cursor |
 | Tide Tree: right-button drag (or left drag on open water) | Look around the map |
@@ -251,10 +254,10 @@ gives the Fish Log depth (§8.3).
 |---|---|---|---|---|
 | Common | White | 700 | 1 | |
 | Uncommon | Green | 220 | 2.5 | |
-| Rare | Blue | 60 | 6 | First one is a scripted delight moment |
+| Rare | Blue | 60 | 6 | Reel fight in the Abyss |
 | Epic | Purple | 17 | 15 | Reel fight |
 | Legendary | Gold | 2.7 | 60 | Reel fight, slow-mo |
-| Mythic | Prismatic | 0.3 | 300 | Reel fight, full-screen moment |
+| Mythic | Pink | 0.3 | 300 | Reel fight, full-screen moment |
 
 **Luck** (L, starts at 0) scales every non-Common weight by (1 + L)^tier, where tier = 1 for Uncommon
 … 5 for Mythic. Luck therefore helps rare tiers much more than Uncommon:
@@ -288,7 +291,7 @@ inventory to manage; the Aquarium (§7.8) is the only way to keep a fish.
 | Golden | 1% | ×5 value, golden shimmer |
 | Albino | 0.6% | ×3 value, counts as a separate Fish Log mark |
 | Giant | 0.5% | Size ×3 (so value ×~5), comically large leap |
-| **Cursed** | 0.4% | ×10 value, **but curses that rod for 10 s** (bite timers ×2, ring speed ×1.3). Gambler's choice: the tree can remove the downside. |
+| **Cursed** | 0.4% | ×10 value, **but curses that rod for 10 s** (bite timers ×2, fish need 2 more pull). Gambler's choice: *Cursed Affinity* removes the downside. |
 
 ### 5.5 Junk
 
@@ -300,83 +303,86 @@ page and its own jokes. Values are small, except the rare ones.
 | Old Boot | Pond | Classic, 1 coin |
 | Tin Can | Pond | 1 coin |
 | Rubber Duck | Pond | Rare junk: 0.1% of junk rolls, 500 coins, feat |
-| Message in a Bottle | River/Sea | Gives a random 60 s buff |
+| Message in a Bottle | River | Gives a random 60 s buff |
 | Treasure Chest | Sea | Rare junk: 5 minutes of income |
+| Whale's Barnacle | Sea | Only from a Whale Pass (§7.9) |
 
 ### 5.6 Fish roster
 
-Species share sprite builders (§11.1): each is a set of proportions, colours, pattern, tail and snout.
-Base values are per zone tier and will be tuned by the simulator.
+Generated from `src/data/species.ts`. *Weight* is how often a species comes up among the fish of its size in its zone
+(1 = normal). Species differ in value, size and looks only: ideas from the first draft such as faster rings for a pike
+or a fight from every octopus were never built, and the shared ring (§4.4) makes them less needed.
 
-**Pond** (zone value tier ×1)
+**Pond**
 
-| # | Species | Archetype | Shadow | Avg kg | Base coins | Notes |
+| # | Species | Shadow | Avg kg | Base coins | Weight | Notes |
 |---|---|---|---|---|---|---|
-| 1 | Mudminnow | minnow | S | 0.05 | 1 | Most common fish in the game |
-| 2 | Bluegill Bub | panfish | S | 0.2 | 2 | |
-| 3 | Pond Perch | panfish | M | 0.4 | 3 | |
-| 4 | Lily Carp | carp | M | 2 | 5 | |
-| 5 | Whiskered Catfish | catfish | L | 4 | 9 | |
-| 6 | Mirror Koi | carp | L | 3 | 14 | Shimmering scales |
-| 7 | Snapjaw Turtle | turtle | L | 6 | 20 | Not a fish; the Log calls it "close enough" |
-| 8 | Pond King | carp | XL | 12 | 60 | The pond's big one; first XL catch is a feat |
+| 1 | Mudminnow | S | 0.05 | 1 | 1.4 | The most common fish in the game |
+| 2 | Bluegill Bub | S | 0.2 | 2 | 1 |  |
+| 3 | Pond Perch | M | 0.4 | 2 | 1 |  |
+| 4 | Lily Carp | M | 2 | 3 | 1 |  |
+| 5 | Whiskered Catfish | L | 4 | 4 | 1.3 |  |
+| 6 | Mirror Koi | L | 3 | 6 | 0.8 |  |
+| 7 | Snapjaw Turtle | L | 6 | 8 | 0.5 | Not a fish; the Log calls it "close enough" |
+| 8 | Pond King | XL | 12 | 15 | 1 | The pond's big one; catching it is a feat |
 
-**River** (zone value tier ×15)
+**River**
 
-| # | Species | Archetype | Shadow | Base | Notes |
-|---|---|---|---|---|---|
-| 9 | Silver Dace | minnow | S | 15 | |
-| 10 | Rainbow Trout | trout | S | 25 | |
-| 11 | Brook Char | trout | M | 40 | |
-| 12 | River Pike | pike | M | 60 | Bite ring is 15% faster |
-| 13 | Ribbon Eel | eel | M | 70 | Swims against the current |
-| 14 | Leaping Salmon | trout | L | 120 | Salmon Run event fish |
-| 15 | Longnose Gar | pike | L | 150 | |
-| 16 | Old Sturgeon | sturgeon | XL | 600 | |
-| 17 | Golden Mahseer | carp | XL | 900 | |
+| # | Species | Shadow | Avg kg | Base coins | Weight | Notes |
+|---|---|---|---|---|---|---|
+| 9 | Silver Dace | S | 0.15 | 3 | 1.3 |  |
+| 10 | Rainbow Trout | S | 0.9 | 5 | 1 |  |
+| 11 | Brook Char | M | 1.2 | 8 | 1 |  |
+| 12 | River Pike | M | 3 | 12 | 1 |  |
+| 13 | Ribbon Eel | M | 1.5 | 14 | 0.8 |  |
+| 14 | Leaping Salmon | L | 4 | 24 | 1 | Comes in schools during a Salmon Run |
+| 15 | Longnose Gar | L | 5 | 30 | 0.8 |  |
+| 16 | Old Sturgeon | XL | 40 | 120 | 1 |  |
+| 17 | Golden Mahseer | XL | 25 | 180 | 0.6 |  |
 
-**Sea** (zone value tier ×200)
+**Sea**
 
-| # | Species | Archetype | Shadow | Base | Notes |
-|---|---|---|---|---|---|
-| 18 | Sardine | minnow | S | 200 | Comes in schools: the net's best friend |
-| 19 | Mackerel | trout | S | 300 | |
-| 20 | Sea Bass | panfish | M | 500 | |
-| 21 | Flounder | flatfish | M | 600 | Shadow is nearly invisible |
-| 22 | Pufferfish | puffer | M | 800 | Inflates: its ring shrinks 30% faster |
-| 23 | Octopus | octopus | L | 1,200 | Reel fight even at Rare |
-| 24 | Mahi-mahi | trout | L | 1,500 | |
-| 25 | Swordfish | pike | L | 2,200 | |
-| 26 | Bluefin Tuna | tuna | XL | 6,000 | |
-| 27 | Ocean Sunfish | sunfish | XL | 9,000 | Ridiculous leap animation |
+| # | Species | Shadow | Avg kg | Base coins | Weight | Notes |
+|---|---|---|---|---|---|---|
+| 18 | Sardine | S | 0.1 | 30 | 1.4 | The most common Sea fish |
+| 19 | Mackerel | S | 0.6 | 45 | 1 |  |
+| 20 | Sea Bass | M | 2 | 75 | 1 |  |
+| 21 | Flounder | M | 1.5 | 90 | 1 |  |
+| 22 | Pufferfish | M | 0.8 | 120 | 0.8 |  |
+| 23 | Octopus | L | 5 | 180 | 1 |  |
+| 24 | Mahi-mahi | L | 9 | 220 | 1 |  |
+| 25 | Swordfish | L | 60 | 330 | 0.7 |  |
+| 26 | Bluefin Tuna | XL | 200 | 900 | 1 |  |
+| 27 | Ocean Sunfish | XL | 1000 | 1,350 | 0.6 |  |
 
-**Deep Sea** (zone value tier ×4,000)
+**Deep Sea**
 
-| # | Species | Archetype | Shadow | Base | Notes |
-|---|---|---|---|---|---|
-| 28 | Lanternfish | minnow | S | 4k | Glows: visible without sonar |
-| 29 | Hatchetfish | panfish | S | 6k | |
-| 30 | Viperfish | pike | M | 10k | |
-| 31 | Anglerfish | angler | M | 14k | Has a fake "bobber" lure: hooking the fake one is a miss |
-| 32 | Gulper Eel | eel | L | 22k | |
-| 33 | Frilled Shark | shark | L | 30k | |
-| 34 | Coelacanth | sturgeon | L | 45k | "Living fossil" Log entry |
-| 35 | Giant Squid | octopus | XL | 120k | |
-| 36 | Oarfish | eel | XL | 160k | Longest model in the game |
+| # | Species | Shadow | Avg kg | Base coins | Weight | Notes |
+|---|---|---|---|---|---|---|
+| 28 | Lanternfish | S | 0.05 | 85 | 0.4 | Its shadow glows: visible in the dark |
+| 29 | Hatchetfish | S | 0.05 | 125 | 1 |  |
+| 30 | Viperfish | M | 0.2 | 210 | 1 |  |
+| 31 | Anglerfish | M | 3 | 310 | 1 |  |
+| 32 | Gulper Eel | L | 2 | 460 | 1 |  |
+| 33 | Frilled Shark | L | 9 | 630 | 1 |  |
+| 34 | Coelacanth | L | 80 | 980 | 0.6 |  |
+| 35 | Giant Squid | XL | 250 | 2,500 | 1 |  |
+| 36 | Oarfish | XL | 200 | 3,400 | 0.7 | The longest catch in the game |
 
-**Abyss** (zone value tier ×100,000)
+**Abyss**
 
-| # | Species | Archetype | Shadow | Base | Notes |
-|---|---|---|---|---|---|
-| 37 | Glass Squid | octopus | S | 100k | Transparent |
-| 38 | Abyssal Jelly | jelly | S | 150k | Can't be netted |
-| 39 | Ghost Shark | shark | M | 300k | |
-| 40 | Bone-Eater | eel | M | 400k | |
-| 41 | Void Ray | flatfish | L | 900k | |
-| 42 | Star-Eater | angler | XL | 3M | |
-| — | **The Deepmaw** | boss | — | — | The final catch (§6.6) |
+| # | Species | Shadow | Avg kg | Base coins | Weight | Notes |
+|---|---|---|---|---|---|---|
+| 37 | Glass Squid | S | 0.5 | 120 | 1 |  |
+| 38 | Abyssal Jelly | S | 0.4 | 170 | 1 |  |
+| 39 | Ghost Shark | M | 15 | 340 | 1 |  |
+| 40 | Bone-Eater | M | 1 | 450 | 1 |  |
+| 41 | Void Ray | L | 120 | 1,000 | 1 |  |
+| 42 | Star-Eater | XL | 300 | 3,400 | 1 |  |
 
-Total: 42 species + the boss + 5 junk.
+**Boss:** The Deepmaw, the final catch (§6.6).
+
+Total: 42 species, the boss and 6 junk items.
 
 ---
 
@@ -389,7 +395,7 @@ that changes how the core loop plays. Travelling is a coin purchase (the boat) d
 |---|---|---|---|
 | Pond | Start | None (teaches the loop) | Sunny backyard, lily pads, reeds, frogs |
 | River | 5,000 | **Current** | Forest river, rocks, morning light |
-| Sea | 400,000 | **Waves and gulls** | Open sea from a small boat, midday |
+| Sea | 1.5M | **Waves and gulls** | Open sea from a small boat, midday |
 | Deep Sea | 50M + tree node *Diving Bell* | **Darkness** | Night, lantern light only |
 | Abyss | 800M + tree node *Pressure Hull* | **Pressure and the boss** | Bioluminescent black |
 
@@ -398,10 +404,9 @@ Previous zones stay available (a zone selector appears after the first travel) f
 ### 6.1 Pond
 
 Tutorial zone. The first 30 seconds teach the whole loop one step at a time, each step closed by
-doing it (no text walls): *Click the water* → *Click near the bobber* → *Click when the ring closes*
+doing it (no text walls): *Click the water* → *Click near the bobber* → *Click when the ring turns gold*
 (the first bite runs in slow motion) → *Click on gold to pull it in*. Everything else is taught later,
-the first time it appears (§10.5). A lily pad
-cast catches a frog that hops away (joke, no penalty).
+the first time it appears (§10.5).
 
 ### 6.1b Flotsam (Pond and River)
 
@@ -428,8 +433,8 @@ of the Sea's gulls: one more thing worth a click, never something to wait for.
 ### 6.4 Deep Sea — Darkness
 
 - Fish shadows are invisible outside the **lantern cone** (a circle around the dock that upgrades widen).
-- **Sonar ping** (active ability, 20 s cooldown): reveals every shadow on screen for 3 s, with rarity
-  hint glows if the tree's *Sharp Eye* is owned.
+- **Sonar ping** (active ability, 20 s cooldown): reveals every shadow on screen for 3 s, including
+  the glow of lucky ones if the tree's *Sharp Eye* is owned.
 - Anglerfish show fake bobber lights; touching one halves the streak.
 
 ### 6.5 Abyss — Pressure
@@ -442,7 +447,7 @@ of the Sea's gulls: one more thing worth a click, never something to wait for.
 
 - Requirements: the Abyss, the *Titan Line* (an Abyss shop item) and the tree keystone *Leviathan Hook*.
 - Cast at the Deepmaw shadow when it surfaces → a **three-phase reel fight** (~30 s total):
-  1. *The Pull:* one long tug of war (40 taps against a slow drag).
+  1. *The Pull:* one long tug of war on the ring (48 pull against a slow 2% drag).
   2. *The Dive:* all your other rods are dragged in; tap up 4 bobbers one after another (5 taps each, 3.5 s each).
   3. *The Surface:* 8 surges, 4 taps each, with 2.4 s shrinking to 1.6 s; 7 pull wins. Finishing a target with
      half its time left is a Perfect and counts 1.5.
@@ -460,58 +465,58 @@ Everything in this section is **bought with coins and reset by prestige**.
 ### 7.1 The shop
 
 The shop panel lists upgrades; a new upgrade only appears once the player has at least 50% of its
-cost (so the list grows over time and each appearance is a small reveal).
+cost (so the list grows over time and each appearance is a small reveal). What counts is coins *earned* this run, not held.
 
-| Upgrade | Effect per level | Base cost | Cost growth | Max | Appears |
+| Upgrade | Effect per level | Base cost | Cost growth | Max | Appears (casual, run 1) |
 |---|---|---|---|---|---|
-| Strong Line | +25% catch value (additive); ×2 bonus at every 10th level | 10 | ×1.22 | ∞ | 0:15 |
-| Bite Time | Bite timers ×0.93 (shown on the countdown arc) | 25 | ×1.65 | 10 | 0:30 |
-| Reel Strength | Fish need 1 less pull to land (8 → 5; 3 after a Perfect at max) | 45 | ×3.2 | 3 | 1:00 |
-| Chum Bucket | Ripples remove +0.05 s more | 25 | ×1.6 | 10 | 1:00 |
-| Sharp Hook | Perfect window +0.01 s | 40 | ×1.7 | 8 | 1:30 |
-| Wide Ripple | Lure radius +10% | 60 | ×1.8 | 5 | 2:30 |
-| Long Cast | Cast range +15% (reach L/XL shadows sooner) | 150 | ×2.5 | 4 | 4:00 |
-| Lucky Charm | Luck +0.05 | 100 | ×1.5 | 20 | 6:00 |
-| Streak Cap | Streak cap +0.25 | 500 | ×3 | 6 | 10:00 |
-| Almanac | Unlocks mutations (one-off) | 15,000 | — | 1 | River |
-| Lantern | Lantern cone +20% | 60M | ×2 | 5 | Deep Sea |
+| Strong Line | +20% catch value (additive); ×2 bonus at every 25th level | 15 | ×1.3 | ∞ | 0:10 |
+| Bite Time | Bite timers ×0.93 (shown on the countdown arc) | 25 | ×1.65 | 10 | 0:20 |
+| Reel Strength | Fish need 1 less pull to land (8 → 5; 3 after a Perfect at max) | 45 | ×3.2 | 3 | 0:35 |
+| Chum Bucket | Ripples remove +0.05 s more | 40 | ×1.7 | 10 | 0:35 |
+| Sharp Hook | Perfect window +0.01 s (0.18 → 0.26 s at max) | 60 | ×1.75 | 8 | 0:55 |
+| Wide Ripple | Lure radius +10% | 90 | ×1.9 | 5 | 0:55 |
+| Long Cast | Cast range +15% (reach L/XL shadows sooner) | 300 | ×2.6 | 4 | 1:55 |
+| Lucky Charm | Luck +0.03 | 250 | ×1.6 | 10 | 1:50 |
+| Streak Cap | Streak cap +0.25 | 1,500 | ×3.5 | 6 | 4:50 |
+| Brighter Lantern | Lantern light +20% wider | 60M | ×2 | 5 | Deep Sea |
 | Pressure Reel | Abyss line tension builds 10% slower | 250M | ×1.5 | 5 | Abyss |
+| The Almanac | Unlocks mutations (one-off) | 15,000 | — | 1 | River |
 
 ### 7.2 Bait (tier unlocks; the best owned is equipped automatically, players can swap)
 
-| Bait | Cost | Effect | Zone |
-|---|---|---|---|
-| Worm | Free | — | Pond |
-| Cricket | 250 | Luck +0.10; M shadows +30% more common | Pond |
-| Spinner | 3,000 | Luck +0.20; base bite −10% | Pond |
-| Glow Jig | 40,000 | Luck +0.30; Rare+ weights ×1.5 | River |
-| Live Shrimp | 500,000 | Luck +0.40; L/XL shadows +30% | Sea |
-| Squid Strip | 200M | Luck +0.55 | Deep Sea |
-| Abyss Lure | 30B | Luck +0.75; Deepmaw surfaces more often | Abyss |
+| Bait | Cost | Luck | Bite time | Also | Zone |
+|---|---|---|---|---|---|
+| Worm | Free | — | — | — | Pond |
+| Cricket | 600 | +0.10 | — | M shadows +30% | Pond |
+| Spinner | 8,000 | +0.20 | −10% | — | Pond |
+| Glow Jig | 60,000 | +0.30 | −10% | Rare+ weights ×1.5 | River |
+| Live Shrimp | 500,000 | +0.40 | −10% | L/XL shadows +30% | Sea |
+| Squid Strip | 200M | +0.55 | −15% | — | Deep Sea |
+| Abyss Lure | 30B | +0.75 | −15% | The Deepmaw passes twice as often | Abyss |
 
 ### 7.3 Rod gear (value multiplier tiers)
 
 | Rod | Cost | Value × | Zone |
 |---|---|---|---|
-| Bamboo | Start | ×1 | Pond |
-| Fiberglass | 1,000 | ×2 | Pond |
-| Carbon | 80,000 | ×4 | River |
+| Bamboo Rod | Start | ×1 | Pond |
+| Fiberglass Rod | 3,000 | ×2 | Pond |
+| Carbon Rod | 150,000 | ×4 | River |
 | Deep-Sea Rig | 20M | ×8 | Sea |
 | Titan Line | 6B | ×16, required for the Deepmaw | Abyss |
 
 ### 7.4 Extra rods
 
-| Rod slot | Cost | Typical reveal minute (run 1) |
+| Rod slot | Cost | Typically bought in run 1 (casual / skilled) |
 |---|---|---|
-| Rod #2 | 700 | ~5:00 (earlier since v0.8: a second bobber covers the wait of the first) |
-| Rod #3 | 60,000 | ~38:00 |
-| Rod #4 | 3M | Sea / run 2 |
+| Rod #2 | 700 | 9 min / 3.5 min |
+| Rod #3 | 60,000 | 27 min / 13 min |
+| Rod #4 | 3M | 34 min / 16 min, in the Sea |
 
 ### 7.5 The Net (active ability, River)
 
 - Bought for 20,000 in the River. Cooldown 45 s (*Quick Net* down to 22.5 s).
 - Click-drag a circle (radius up to 3 m) on the water: every S shadow inside is caught at once, with
-  luck −0.2. Fish flop into the boat with physics. In the Sea, sardine schools make it shine.
+  luck −0.2. In the Sea, sardine schools make it shine.
 - Netted fish do not add streak but do not break it.
 
 ### 7.6 Crew (auto-anglers, River onward)
@@ -537,12 +542,12 @@ Unlocked by the *Almanac* (River) in run 1, from the start of a run via the tree
 - Unlocked in the Sea for 1M. Slots: 3 (up to 9 with *Bigger Tank*).
 - When a Rare+ fish lands, a "Keep it?" button shows for 3 s. A kept fish is not sold; it sits in the
   aquarium and earns **1% of its value per second** forever (in this run).
-- **Set bonuses:** 3 fish of the same zone → +10% value in that zone; 3 of the same rarity → +luck.
+- **Set bonuses:** 3 fish of the same zone → +10% value in that zone; 3 of the same rarity → luck +0.05.
 - The aquarium is a visible tank on the dock with tiny rarity-coloured fish swimming in it.
 
 ### 7.9 Events
 
-A random event every 4–6 minutes (up to 45% sooner with *Storm Chaser*), lasting 20 s, announced by a banner and a music change.
+A random event every 4–6 minutes (up to 45% sooner with *Storm Chaser*), lasting 18–25 s, announced by a banner and a music change.
 
 | Event | Zones | Effect |
 |---|---|---|
@@ -556,35 +561,41 @@ A random event every 4–6 minutes (up to 45% sooner with *Storm Chaser*), lasti
 | Salmon Run | River | A school of L salmon swims upstream; each catch is +1 streak more |
 | Whale Pass | Sea | An XL whale shadow: hooking its "barnacle" spot gives a huge coin shower |
 | Bloom | Deep, Abyss | Darkness lifts for the event |
-| Squall | Sea | Rain and whitecaps; catches ×1.5, every fish takes one more tap |
+| Squall | Sea | Rain and whitecaps; catches ×1.5, every fish takes one more pull |
 | Bait Ball | Sea | Sardines swarm: shadows ×4, bites −40%, luck +0.2 |
 | Moonrise | Deep | The lantern reaches twice as far; luck +0.3 |
 | Trench Quake | Abyss | Tremors shake the boat; luck +0.5, catches ×1.5 |
 
 Rainstorm and Squall show falling rain, raindrop rings on the water and dimmed light.
 
-### 7.10 Run 1 reveal schedule (target)
+### 7.10 Run 1 reveal schedule
 
-| Minute | Reveal |
-|---|---|
-| 0:00 | Pond, 1 rod, worm. Four-step coached tutorial (cast, lure, hook, reel in); later tips wait for their moment (§10.5) |
-| 0:15 | Shop appears (Strong Line) |
-| 1:00–2:30 | Chum Bucket, Sharp Hook, Wide Ripple |
-| ~3:00 | Bait shop (Cricket) |
-| ~5:00 | L shadows become common enough to chase; first Rare-glow moments |
-| ~5:00 | **Rod #2** (first juggling) |
-| ~9:00 | **Fish Log** tab (after 6 species) |
-| ~11:00 | First event (scripted to be Feeding Frenzy) |
-| ~14:00 | Fiberglass rod, Lucky Charm, Streak Cap |
-| ~18–20:00 | **Travel to River** (boat cutscene, 3 s) |
-| ~24:00 | **Net** |
-| ~28:00 | **The Nephew** (crew) |
-| ~32:00 | **Almanac** → mutations |
-| ~38:00 | Rod #3 |
-| ~45:00 | **Travel to Sea** → "The sea is calling…" — Prestige becomes available |
-| ~45–60:00 | Sea gulls, aquarium; costs steepen into a soft wall; prestige preview keeps growing |
+Measured in the sim at v1.10 (median of 10 seeds; m:ss). "Opens" = the tab or item first shows.
 
----
+| Reveal | Casual | Skilled |
+|---|---|---|
+| Pond, one rod, worm; coached first catch (§10.5) | 0:00 | 0:00 |
+| Shop opens (Strong Line) | 0:10 | 0:05 |
+| First Rare | 0:40 | 0:20 |
+| Bait opens (Cricket) | 2:35 | 1:10 |
+| Gear opens (Rod #2 in sight) | 2:55 | 1:25 |
+| Orders board (40 catches) | 3:10 | 2:25 |
+| First Epic, so the first fight | 3:50 | 2:40 |
+| Fish Log opens (6 species) | 7:55 | 1:30 |
+| **Rod #2** | 9:05 | 3:30 |
+| Travel opens | 9:40 | 3:50 |
+| First event (always Feeding Frenzy) | 11:00 | 11:00 |
+| First Legendary | 12:05 | 3:55 |
+| Fiberglass Rod | 13:40 | 5:55 |
+| **The River**; Net, Almanac and the Nephew come into view | 16:40 | 6:55 |
+| Almanac → mutations | 19:05 | 7:50 |
+| Net | 20:50 | 8:20 |
+| The Nephew (crew) | 21:55 | 9:50 |
+| Rod #3 | 27:00 | 13:10 |
+| **The Sea**: gulls, Aquarium, and Return to the Sea becomes available | 32:00 | 15:25 |
+
+The first three minutes are dense: seven shop upgrades appear in the first two. The tips (§10.5) are spaced so they do
+not add to that.
 
 ### 7.11 Orders board
 
@@ -598,6 +609,8 @@ a streak point as 0.9). It does not count toward income/s, so rewards never comp
 order in a run also banks 1 Pearl. Travelling replaces the order; the player can swap it for a new
 one every 30 s. Numbers in `src/data/orders.ts`.
 
+---
+
 ## 8. Prestige: "Return to the Sea"
 
 ### 8.1 What it is
@@ -606,7 +619,7 @@ The player releases their whole catch back to the sea. In return they gain **Pea
 currency, spent on the **Tide Tree** (skill tree). The tree is **completely hidden until the first
 prestige** — the first time the player opens it is a big reveal.
 
-**Unlock:** the first time the player reaches the Sea (≈45 min). The button sits on the dock as a
+**Unlock:** the first time the player reaches the Sea (about 33 min for a casual player, 15 for a skilled one). The button sits on the dock as a
 glowing conch shell with a live preview: "Return to the Sea: +37 Pearls".
 
 ### 8.2 What resets and what stays
@@ -658,14 +671,15 @@ the 50 limit. This guarantees every prestige pays something even with no new mar
 *Pearl Eye* raises this part by up to 35%, after the limit.
 
 **First prestige:** ~165–250 Pearls in the sim, enough for
-**11–18 ranks** on the first visit at the ×2 cost scale (§8.4). That is the "significantly better at the 2nd
+**11–18 ranks** on the first visit (§8.4). That is the "significantly better at the 2nd
 prestige" moment.
 
 ### 8.4 The Tide Tree
 
 A map of **58 skills with 146 ranks** around the Sea's Blessing: four branches and a column of **gates** that
 unlock zones. A skill opens when a neighbour it hangs from is owned (some need that neighbour at rank 2 or 3).
-Costs grow outward. Source of truth: `src/data/tree.ts`; listed costs are multiplied by `TREE_COST_SCALE` (×2).
+Costs grow outward. Source of truth: `src/data/tree.ts`; the tables give the
+Pearls a player pays, which is twice the number in that file (`TREE_COST_SCALE`).
 
 **Ranks (v1.5).** Most skills fill in 2–5 steps (0/3 → 1/3 → 2/3 → 3/3). The table gives the *total* at each
 rank, and the last step is usually the biggest, so finishing a skill feels better than sampling it. One-rank
@@ -699,127 +713,129 @@ with its total and price, the next one highlighted. Frames are the wood theme (�
 
 | Skill | Ranks | Cost per rank | Total effect at each rank | Requires |
 |---|---|---|---|---|
-| Steady Hands | 3 | 2/4/8 | A reeling pull can count twice: 15% / 30% / 50% chance | Sea's Blessing |
-| Long Arm | 3 | 3/6/12 | Cast further: +10% / +20% / +35% | Steady Hands |
-| Quick Wrist | 3 | 4/8/16 | Each ripple cuts more bite time: +0.10 s / +0.15 s / +0.25 s | Steady Hands |
-| Eagle Eye | 3 | 3/8/16 | Wider Perfect window: +10% / +20% / +35% | Steady Hands |
-| Tandem Reel | 1 | 6 | Reeling one fish also reels in your other hooked fish | Eagle Eye |
-| Iron Grip | 3 | 6/12/20 | Each tap pulls harder in big-fish fights: +20% / +45% / +80% | Tandem Reel |
-| Showtime | 3 | 6/12/22 | Perfect catches are worth more: +15% / +30% / +50% | Eagle Eye 2 |
-| Double Hook | 3 | 10/18/30 | Perfects can land a second fish: 20% chance / 30% chance / 45% chance | Eagle Eye 2 |
-| **Chain Reaction** (keystone) | 1 | 30 | A Perfect cuts every other rod's bite timer by 50% | Double Hook |
-| Hot Streak | 3 | 4/8/16 | Higher streak multiplier cap: +0.5 / +1.0 / +1.5 | Steady Hands 2 |
-| Momentum | 3 | 4/8/14 | Streaks hold longer before they fade: +1.5 s / +3 s / +5 s | Hot Streak |
-| Second Wind | 3 | 6/12/20 | A fading streak drains more slowly: −30% / −50% / −70% | Hot Streak |
-| **Fever** (keystone) | 1 | 20 | At streak 25, enter an 8 s Fever: instant bites, every hook Perfect. 60 s cooldown | Hot Streak 2 |
-| Fever Pitch | 3 | 12/18/28 | Fever lasts longer: +2 s / +4 s / +7 s | Fever |
+| Steady Hands | 3 | 4/8/16 | A reeling pull can count twice: 15% / 30% / 50% chance | Sea's Blessing |
+| Long Arm | 3 | 6/12/24 | Cast further: +10% / +20% / +35% | Steady Hands |
+| Quick Wrist | 3 | 8/16/32 | Each ripple cuts more bite time: +0.10 s / +0.15 s / +0.25 s | Steady Hands |
+| Eagle Eye | 3 | 6/16/32 | Wider Perfect window: +10% / +20% / +35% | Steady Hands |
+| Tandem Reel | 1 | 12 | Reeling one fish also reels in your other hooked fish | Eagle Eye |
+| Iron Grip | 3 | 12/24/40 | Each pull is stronger in big-fish fights: +20% / +45% / +80% | Tandem Reel |
+| Showtime | 3 | 12/24/44 | Perfect catches are worth more: +15% / +30% / +50% | Eagle Eye 2 |
+| Double Hook | 3 | 20/36/60 | Perfects can land a second fish: 20% chance / 30% chance / 45% chance | Eagle Eye 2 |
+| **Chain Reaction** (keystone) | 1 | 60 | A Perfect cuts every other rod's bite timer by 50% | Double Hook |
+| Hot Streak | 3 | 8/16/32 | Higher streak multiplier cap: +0.5 / +1.0 / +1.5 | Steady Hands 2 |
+| Momentum | 3 | 8/16/28 | Streaks hold longer before they fade: +1.5 s / +3 s / +5 s | Hot Streak |
+| Second Wind | 3 | 12/24/40 | A fading streak drains more slowly: −30% / −50% / −70% | Hot Streak |
+| **Fever** (keystone) | 1 | 40 | At streak 25, enter an 8 s Fever: instant bites, every hook Perfect. 60 s cooldown | Hot Streak 2 |
+| Fever Pitch | 3 | 24/36/56 | Fever lasts longer: +2 s / +4 s / +7 s | Fever |
 
 **Merchant (gold) — economy**
 
 | Skill | Ranks | Cost per rank | Total effect at each rank | Requires |
 |---|---|---|---|---|
-| Haggler | 5 | 1/2/4/8/16 | Every catch is worth more: +25% / +50% / +75% / +100% / +130% | Sea's Blessing |
-| Head Start | 3 | 3/8/20 | Start each run with coins: 1K coins / 20K coins / 1M coins | Haggler |
-| Second Rod | 1 | 5 | Start every run with Rod #2 | Head Start |
-| Skip the Pond | 1 | 15 | Start runs in the River with its travel paid | Head Start 2 |
-| **Sea Legs** (keystone) | 1 | 40 | Start runs in the Sea | Skip the Pond |
-| Regular Customers | 3 | 4/8/14 | Orders pay more: +30% / +65% / +120% | Head Start |
-| Bulk Deals | 3 | 8/16/28 | Shop upgrades grow in price more slowly: growth −0.03 / growth −0.04 / growth −0.05 | Haggler 2 |
-| Sponsor Deal | 3 | 6/12/20 | Rods, baits and crew cost less: −10% / −20% / −35% | Bulk Deals |
-| Pawn Shop | 2 | 12/20 | Junk is worth a lot more: ×20 / ×60 | Haggler 3 |
-| Beachcomber | 3 | 4/8/14 | Crates and gull pouches hold more coins: +50% / +100% / +200% | Pawn Shop |
-| Gourmet Market | 3 | 8/16/28 | Rare and better fish are worth more: +15% / +30% / +50% | Pawn Shop |
-| Pearl Eye | 3 | 10/18/30 | A run's coins turn into more Pearls: +10% / +20% / +35% | Gourmet Market |
+| Haggler | 5 | 2/4/8/16/32 | Every catch is worth more: +25% / +50% / +75% / +100% / +130% | Sea's Blessing |
+| Head Start | 3 | 6/16/40 | Start each run with coins: 1K coins / 20K coins / 1M coins | Haggler |
+| Second Rod | 1 | 10 | Start every run with Rod #2 | Head Start |
+| Skip the Pond | 1 | 30 | Start runs in the River with its travel paid | Head Start 2 |
+| **Sea Legs** (keystone) | 1 | 80 | Start runs in the Sea | Skip the Pond |
+| Regular Customers | 3 | 8/16/28 | Orders pay more: +30% / +65% / +120% | Head Start |
+| Bulk Deals | 3 | 16/32/56 | Shop upgrades grow in price more slowly: growth −0.03 / growth −0.04 / growth −0.05 | Haggler 2 |
+| Sponsor Deal | 3 | 12/24/40 | Rods, baits and crew cost less: −10% / −20% / −35% | Bulk Deals |
+| Pawn Shop | 2 | 24/40 | Junk is worth a lot more: ×20 / ×60 | Haggler 3 |
+| Beachcomber | 3 | 8/16/28 | Crates and gull pouches hold more coins: +50% / +100% / +200% | Pawn Shop |
+| Gourmet Market | 3 | 16/32/56 | Rare and better fish are worth more: +15% / +30% / +50% | Pawn Shop |
+| Pearl Eye | 3 | 20/36/60 | A run's coins turn into more Pearls: +10% / +20% / +35% | Gourmet Market |
 
 **Naturalist (green) — luck and collection**
 
 | Skill | Ranks | Cost per rank | Total effect at each rank | Requires |
 |---|---|---|---|---|
-| Lucky | 5 | 2/4/8/12/20 | More luck on every roll: +0.10 / +0.20 / +0.30 / +0.40 / +0.55 | Sea's Blessing |
-| Almanac Memory | 1 | 4 | Mutations are unlocked from the start of every run | Lucky |
-| Golden Touch | 3 | 10/18/30 | Golden fish are more common: ×2 / ×3 / ×4 | Almanac Memory |
-| Strange Waters | 3 | 8/14/24 | Albino, Giant and Cursed fish are more common: +25% / +50% / +100% | Almanac Memory |
-| **Cursed Affinity** (keystone) | 1 | 25 | Cursed fish lose their downside | Golden Touch or Strange Waters |
-| Big Game | 3 | 8/14/24 | L and XL shadows are more common: +50% / +80% / +120% | Lucky 2 |
-| Heavyweights | 3 | 5/10/18 | Every fish is heavier, so worth more and more often a trophy: +4% / +8% / +14% | Big Game |
-| Storm Chaser | 3 | 6/12/20 | Less waiting between events: −15% / −30% / −45% | Big Game |
-| Sharp Eye | 3 | 6/12/20 | Some lucky shadows glow before you cast (+0.5 luck when hooked): 12% glow / 18% glow / 26% glow | Lucky 2 |
-| Second Opinion | 1 | 12 | Perfects roll three times and keep the best | Sharp Eye |
-| Patience | 3 | 5/10/16 | A Rare is certain after a dry spell of catches (normally 45): 38 catches / 30 catches / 22 catches | Second Opinion |
-| **Collector** (keystone) | 1 | 30 | Every finished Log page (a zone, all marks) gives luck +0.1 | Second Opinion |
+| Lucky | 5 | 4/8/16/24/40 | More luck on every roll: +0.10 / +0.20 / +0.30 / +0.40 / +0.55 | Sea's Blessing |
+| Almanac Memory | 1 | 8 | Mutations are unlocked from the start of every run | Lucky |
+| Golden Touch | 3 | 20/36/60 | Golden fish are more common: ×2 / ×3 / ×4 | Almanac Memory |
+| Strange Waters | 3 | 16/28/48 | Albino, Giant and Cursed fish are more common: +25% / +50% / +100% | Almanac Memory |
+| **Cursed Affinity** (keystone) | 1 | 50 | Cursed fish lose their downside | Golden Touch or Strange Waters |
+| Big Game | 3 | 16/28/48 | L and XL shadows are more common: +50% / +80% / +120% | Lucky 2 |
+| Heavyweights | 3 | 10/20/36 | Every fish is heavier, so worth more and more often a trophy: +4% / +8% / +14% | Big Game |
+| Storm Chaser | 3 | 12/24/40 | Less waiting between events: −15% / −30% / −45% | Big Game |
+| Sharp Eye | 3 | 12/24/40 | Some lucky shadows glow before you cast (+0.5 luck when hooked): 12% glow / 18% glow / 26% glow | Lucky 2 |
+| Second Opinion | 1 | 24 | Perfects roll three times and keep the best | Sharp Eye |
+| Patience | 3 | 10/20/32 | A Rare is certain after a dry spell of catches (normally 45): 38 catches / 30 catches / 22 catches | Second Opinion |
+| **Collector** (keystone) | 1 | 60 | Every finished Log page (a zone, all marks) gives luck +0.1 | Second Opinion |
 
 **Crew (blue) — automation and idle**
 
 | Skill | Ranks | Cost per rank | Total effect at each rank | Requires |
 |---|---|---|---|---|
-| Early Hire | 1 | 4 | The Nephew can be hired in the Pond for 500 coins | Sea's Blessing |
-| Trained Crew | 3 | 6/12/20 | Crew ripple at 2/s and hook more often: +10% / +20% / +28% | Early Hire |
-| Overtime | 3 | 6/12/20 | Crew catches are worth more: +20% / +40% / +70% | Trained Crew |
-| Lucky Hats | 3 | 6/12/20 | Crew fish with more luck: +0.10 / +0.20 / +0.35 | Overtime |
-| Net Memory | 1 | 5 | Start every run with the Net | Early Hire |
-| Quick Net | 3 | 5/10/18 | The Net is ready again sooner: −15% / −30% / −50% | Net Memory |
-| Bigger Tank | 3 | 4/8/16 | More aquarium slots: +2 slots / +4 slots / +6 slots | Trained Crew |
-| Polished Glass | 3 | 6/12/20 | Aquarium fish earn more: +50% / +100% / +200% | Bigger Tank |
-| Kept Fish | 2 | 10/18 | Keep aquarium fish through prestige: 3 fish / 5 fish | Bigger Tank 2 |
-| Night Shift | 1 | 8 | Offline crew rate 25% → 60%, cap 8 h → 16 h | Trained Crew 2 |
-| **Ripple Drone** (keystone) | 1 | 25 | Every waiting bobber gets 3 automatic ripples per second | Night Shift |
+| Early Hire | 1 | 8 | The Nephew can be hired in the Pond for 500 coins | Sea's Blessing |
+| Trained Crew | 3 | 12/24/40 | Crew ripple at 2/s and hook more often: +10% / +20% / +28% | Early Hire |
+| Overtime | 3 | 12/24/40 | Crew catches are worth more: +20% / +40% / +70% | Trained Crew |
+| Lucky Hats | 3 | 12/24/40 | Crew fish with more luck: +0.10 / +0.20 / +0.35 | Overtime |
+| Net Memory | 1 | 10 | Start every run with the Net | Early Hire |
+| Quick Net | 3 | 10/20/36 | The Net is ready again sooner: −15% / −30% / −50% | Net Memory |
+| Bigger Tank | 3 | 8/16/32 | More aquarium slots: +2 slots / +4 slots / +6 slots | Trained Crew |
+| Polished Glass | 3 | 12/24/40 | Aquarium fish earn more: +50% / +100% / +200% | Bigger Tank |
+| Kept Fish | 2 | 20/36 | Keep aquarium fish through prestige: 3 fish / 5 fish | Bigger Tank 2 |
+| Night Shift | 1 | 16 | Offline crew rate 25% → 60%, cap 8 h → 16 h | Trained Crew 2 |
+| **Ripple Drone** (keystone) | 1 | 50 | Every waiting bobber gets 3 automatic ripples per second | Night Shift |
 
 **Gates (purple) and deep-water skills**
 
 | Skill | Ranks | Cost per rank | Total effect at each rank | Requires |
 |---|---|---|---|---|
-| Diving Bell | 1 | 15 | The Deep Sea can be travelled to | any 6 ranks |
-| Night Eyes | 3 | 6/12/20 | The lantern reaches further in the Deep Sea: +20% / +40% / +70% | Diving Bell |
-| Long Echo | 3 | 6/12/20 | Sonar is ready again sooner: −20% / −35% / −50% | Diving Bell |
-| Pressure Hull | 1 | 45 | The Abyss can be travelled to | Diving Bell + any 26 ranks |
-| Calm Nerves | 3 | 8/16/28 | Line tension builds more slowly in the Abyss: −15% / −30% / −50% | Pressure Hull |
-| Siren Song | 2 | 10/20 | Less waiting between Deepmaw sightings: −20% / −40% | Pressure Hull |
-| Leviathan Hook | 1 | 60 | The Deepmaw can be fought | Pressure Hull + any 64 ranks |
-| **Tide Mastery** (keystone) | 10 | 20/25/30/35/40/50/60/70/85/100 | The sea itself pays you: every catch is worth more: +20% / +40% / +60% / +80% / +100% / +125% / +150% / +180% / +220% / +300% | Leviathan Hook |
+| Diving Bell | 1 | 30 | The Deep Sea can be travelled to | any 6 ranks |
+| Night Eyes | 3 | 12/24/40 | The lantern reaches further in the Deep Sea: +20% / +40% / +70% | Diving Bell |
+| Long Echo | 3 | 12/24/40 | Sonar is ready again sooner: −20% / −35% / −50% | Diving Bell |
+| Pressure Hull | 1 | 90 | The Abyss can be travelled to | Diving Bell + any 26 ranks |
+| Calm Nerves | 3 | 16/32/56 | Line tension builds more slowly in the Abyss: −15% / −30% / −50% | Pressure Hull |
+| Siren Song | 2 | 20/40 | Less waiting between Deepmaw sightings: −20% / −40% | Pressure Hull |
+| Leviathan Hook | 1 | 120 | The Deepmaw can be fought | Pressure Hull + any 64 ranks |
+| **Tide Mastery** (keystone) | 10 | 40/50/60/70/80/100/120/140/170/200 | The sea itself pays you: every catch is worth more: +20% / +40% / +60% / +80% / +100% / +125% / +150% / +180% / +220% / +300% | Leviathan Hook |
 
-Respec: free at any time on the Tree screen before the run's first cast; costs 5 Pearls (×2) afterwards.
+Respec: free at any time on the Tree screen before the run's first cast; costs 10 Pearls afterwards.
 Encourages build experimentation (an active Angler run vs an idle Crew run).
 
 ### 8.5 Run structure across the game
 
-Measured with `tools/sim/campaign.ts` at v1.6 (24 seeds per profile; typical range, 10th–90th percentile):
+Measured with `tools/sim/campaign.ts` at v1.9 (24 seeds per profile; full range). Times are when the run reaches its
+furthest zone; a run then goes on for about 4 minutes or more.
 
 | Run | Casual | Skilled | Pearls at end | Feel |
 |---|---|---|---|---|
-| 1 | Sea, 24–37 min | Sea, 9–18 min | 165–250 | Learning, discovery |
-| 2 | Deep Sea, 25–35 min | Deep Sea, 13–18 min | 130–165 | "I'm so strong now" |
-| 3 | Deep Sea, 19–26 min | Deep Sea, 12–18 min | 85–140 | Darkness and sonar |
-| 4 | Abyss, 26–38 min | Abyss, 16–20 min | 100–155 | Pressure; first keystones |
-| 5 and on | Abyss, 14–37 min | Abyss, 9–20 min | 85–175 | The build defines the run |
-| The Deepmaw | Run 14–15 | Run 11–13 | — | The ending, a 5–12 min victory lap |
+| 1 | Sea, 24–37 min | Sea, 10–18 min | 165–250 | Learning, discovery |
+| 2 | Deep Sea, 17–25 min | Deep Sea, 6–12 min | 100–140 | "I'm so strong now" |
+| 3 | Deep Sea, 11–19 min | Deep Sea, 4–8 min | 65–110 | Darkness and sonar |
+| 4 | Abyss in half the seeds, 18–29 min | Abyss, 8–14 min | 60–125 | Pressure; first keystones |
+| 5–7 | Abyss, 13–29 min | Abyss, 5–14 min | 65–135 | The build defines the run |
+| 8 and on | Abyss, 1–22 min | Abyss, 1–9 min | 55–165 | Skip the early zones, save for the Hook |
+| The Deepmaw | Run 14–15 | Run 11–13 | — | The ending: a 2–15 min victory lap |
 
 Target to the ending: **2.5–3.5 hours** for a skilled player, 4–5 for a casual one. Measured: casual
-4.3–5.0 h and skilled 2.6–3.0 h over 24 seeds each. The rows for runs 2 and on are from v1.6. Visits to the Tree buy
-several ranks nearly every time (casual leave empty-handed once at most). A second
-prestige layer (e.g. "Tides" resetting Pearls for a meta currency) is **out of scope** unless playtests
+4.3–5.0 h and skilled 2.6–3.0 h. A visit to the Tree buys 11–18 ranks after run 1, 7–14 after run 2 and usually 2–8
+later on. Two visits are thin: after run 3, and the last one or two while saving for the Leviathan Hook (open: §15).
+A second prestige layer (e.g. "Tides" resetting Pearls for a meta currency) is **out of scope** unless playtests
 show the game ends too soon.
 
 ---
 
 ## 9. Pacing targets (the economy simulator checks these)
 
-| Metric | Target |
-|---|---|
-| First catch | ≤ 5 s from load |
-| First purchase | ≤ 20 s |
-| Longest gap with no affordable purchase (run 1) | ≤ 120 s; flag if > 180 s |
-| Gap between reveals (run 1) | 3–10 min |
-| Run 1 to Sea / prestige unlock | 45 min (±10). Measured at v1.9: casual 24–37 min, faster than this aim (open: §15) |
-| Run 2 time to reach the River | ≤ 40% of run 1's |
-| Active vs crew-only income | Active (skilled) ≥ 2.5× crew-only at equal progress |
-| Perfect rate, casual / skilled player | ~50% / ~85% in the sim (assumed aim error 0.1 s / 0.05 s; check against real play) |
-| Flawless rate, casual / skilled player | ~10% / ~65% of catches in the sim, same assumption |
-| Time between Rare+ catches (run 1, active) | ~20–40 s early, ~10 s late |
-| First Legendary | Run 1, typically 25–40 min |
-| First Mythic | Run 2–3 for most players |
-| Ending | 2.5–3.5 h skilled, 4–5 h casual |
+| Metric | Target | Measured (casual / skilled, v1.9–1.10) |
+|---|---|---|
+| First catch | ≤ 5 s from load | 4.6 s / 3.4 s |
+| First purchase | ≤ 20 s | 24 s / 12 s: casual just over |
+| Longest gap with no affordable purchase (run 1) | ≤ 120 s; flag if > 180 s | 77 s / 45 s at worst |
+| Gap between reveals (run 1) | 3–10 min | ≤ 5 min (§7.10) |
+| Run 1 to Sea / prestige unlock | 45 min (±10) | 24–37 min / 10–18 min: faster than this aim (open: §15) |
+| Run 2 time to reach the River | ≤ 40% of run 1's | Met in 18 of 24 / 19 of 24 seeds; median about a third |
+| Active vs crew-only income | Active (skilled) ≥ 2.5× crew-only at equal progress | Far above (§7.6, v1.6) |
+| Perfect rate | — | ~50% / ~85%, from an assumed aim error of 0.1 s / 0.05 s: check against real play |
+| Flawless rate | — | ~10% / ~65% of catches, same assumption |
+| Time between Rare+ catches (run 1, active) | ~20–40 s early, ~10 s late | Not measured since v1.6 |
+| First Legendary | Run 1 | 12 min / 4 min |
+| First Mythic | Run 1 or 2 | 27 min / 15 min |
+| Ending | 4–5 h casual, 2.5–3.5 h skilled | 4.3–5.0 h / 2.6–3.0 h |
 
-Simulator profiles: `casual`, `skilled`, `idle` (see the `economy-sim` agent).
+Simulator profiles: `casual` and `skilled` (`tools/sim/bot.ts`; see the `economy-sim` agent).
 
 ---
 
@@ -837,7 +853,7 @@ Simulator profiles: `casual`, `skilled`, `idle` (see the `economy-sim` agent).
 │ E                                                             │
 │ A                                                             │
 │ K              [dock / boat, rods, cooler]                    │
-│ [Shop] [Bait] [Gear] [Log] [Crew] [Travel] [Tree]             │
+│ [Shop] [Bait] [Gear] [Log] [Travel] [Tree]                    │
 └───────────────────────────────────────────────────────────────┘
 ```
 
@@ -853,8 +869,9 @@ Simulator profiles: `casual`, `skilled`, `idle` (see the `economy-sim` agent).
 - Ripple: a ring on the water, a "bloop" whose pitch rises with consecutive ripples.
 - Bite ring: a smooth breath, a tick at each tight point, gold while Perfect, red on the last breath.
 - Hooked: the bobber goes under, "Hooked!"; a white flash and chime on a Perfect.
-- Hook: rod bend, line snap-taut, short screen shake (scales with rarity).
-- Fish leap: the 3D fish arcs out of the water, spins, droplets.
+- Hook: line snap-taut, a short screen shake on a Perfect.
+- Pull: a splash, a rising bloop and a pulse on the pips; a gold pull adds a chime, a flash and a small shake.
+- Fish leap: the fish sprite arcs out of the water to the dock, dripping (§11.2).
 - Coins: a value pop at the catch point, coins arcing into the counter, the counter rolling up (not jumping).
 - Streak: the meter fills, the number punches on each increment, tier-up flourishes.
 - Fish that gets away: a sad "plip", no harsh red screen.
@@ -865,6 +882,14 @@ Simulator profiles: `casual`, `skilled`, `idle` (see the `economy-sim` agent).
   (`fishPortrait` in `src/r2d/fishart.ts`); undiscovered entries show its black silhouette. Log marks are labelled
   chips (Caught, Rare+, Legend+, Trophy, Albino).
 - Every shop, bait and gear row has an **icon badge** (`src/ui/icons.ts`).
+
+### 10.3 Accessibility
+
+- Space hooks and reels, so the game is playable one-handed.
+- Timing is a bonus, never a gate: a mistimed click still hooks or pulls, and there are four breaths to click in.
+- Colour-blind safe rarity: each rarity also has a distinct shape/icon and sound. Icons: Common ●, Uncommon ◆, Rare ▲, Epic ★, Legendary ✹, Mythic ❖ (beside every rarity name); the catch stinger rises with rarity.
+- Screen shake and flash intensity sliders.
+- A click-rate cap (8/s per bobber) plus Ripple Drone late game, so the game never demands sustained spam.
 
 ### 10.4 Pixel-art UI (board theme)
 
@@ -883,7 +908,7 @@ The HUD and panels match the pixel board (`body.pixel-ui`, always on since v1.0)
   price; rows out of reach grey their icon; maxed rows turn green with a MAX badge. Sliders,
   checkboxes and the scrollbar are drawn as square pixel controls. Fish portraits are the fish's own sprite (§11.1),
   cropped and drawn at the largest whole-number scale that fits a 72×42 card.
-- The fight bars sit just above the dock so they never cover the angler.
+- The fight bar sits at the top, under the banner, so it never covers the ring; toasts move down to make room (v1.9).
 - **Wood theme (v1.2):** the frames and buttons are the Ninja Adventure pack's Wood UI (CC0,
   `public/art/na/ui/`), so the HUD matches the pack board. The side panel, pop-ups, HUD pills, catch
   cards and the orders board use the pack's orange wooden nine-patch frame (CSS `border-image`, ×3 for
@@ -893,7 +918,7 @@ The HUD and panels match the pixel board (`body.pixel-ui`, always on since v1.0)
   Sliders use the pack's grabber and check boxes the pack's check box. The navy colours above stay
   only as fallbacks.
 
-### 10.5 Onboarding: tips at the right moment (v1.3)
+### 10.5 Onboarding: tips at the right moment (v1.3, calmer since v1.10)
 
 The game never front-loads rules. Each feature is explained once, **the first time it appears or is
 first needed**, by a coach mark: a wooden speech bubble (the pack frame) with the pack's bobbing arrow
@@ -908,7 +933,7 @@ their triggers in `src/ui/coach.ts`; which have been shown is saved in `meta.tip
   cast" waits as long as it takes, since nothing works without it. A retired tip is saved at once.
 - **Info tips** explain something, with a *Got it* button.
 - Time-critical tips (bite, fight, crate, gull, keep) push an explanation aside and skip the 5 s of quiet
-  between tips (1 s on the Tide Tree). The first bite and the first fight run at 0.5× speed while their tip is up.
+  between tips (1 s on the Tide Tree). The first bite, the first pull and the first fight run at 0.5× speed while their tip is up.
 - Tips inside the side panel put their bubble outside the panel, so the row stays readable.
   Buttons stacked in the lower-left corner (Return to the Sea, Sonar, Net) get their bubble to the
   right, kept above the tab bar; a tip can also pick its side. While the Tide Tree screen is open only
@@ -931,14 +956,6 @@ their triggers in `src/ui/coach.ts`; which have been shown is saved in `meta.tip
 
 Settings has **Show tips** (off brings back the old one-line toasts for unlocks) and **Replay tips**.
 Saves from before v1.3 mark what the player has already seen, so returning players are not re-taught.
-
-### 10.3 Accessibility
-
-- Space hooks and reels, so the game is playable one-handed.
-- Timing is a bonus, never a gate: a mistimed click still hooks or pulls, and there are four breaths to click in.
-- Colour-blind safe rarity: each rarity also has a distinct shape/icon and sound. Icons: Common ●, Uncommon ◆, Rare ▲, Epic ★, Legendary ✹, Mythic ❖ (beside every rarity name); the catch stinger rises with rarity.
-- Screen shake and flash intensity sliders.
-- A click-rate cap (8/s per bobber) plus Ripple Drone late game, so the game never demands sustained spam.
 
 ---
 
@@ -978,7 +995,7 @@ Saves from before v1.3 mark what the player has already seen, so returning playe
 - **Every frame** (`src/r2d/view.ts`, a 2D canvas): the pack's animated ripples popping up across the
   water, fish shadows rasterized pixel by
   pixel at any heading with a tail wiggle (glow rim for lucky fish), ripples as pixel rings, bobbers,
-  the lure ring and the bite countdown arc, the reel glow, tap pips and boss targets, rod lines that sag when
+  the lure ring and the bite countdown arc, the breathing ring with its pips, the reel glow and boss targets, rod lines that sag when
   slack and go taut when hooked, angler and crew poses by rod state, the catch leaping to the dock as
   its own sprite with a rarity aura, particles, gulls, rain, net, sonar wave, and the ending's rise;
   foam lapping along the shore in travelling waves, foam churning around the boat hull, wave crests
@@ -1019,14 +1036,13 @@ Pixelify Sans font, and code-drawn fish and props. No models or textures are dow
 
 ### 11.4b Ambient life and weather
 
-Pond: dragonflies hovering over the far water, drifting petals. River: leaves riding the current.
-Sea: marker buoys bobbing on the swell, drifting kelp rafts, whitecaps on the crests. Pond, River
-and Sea: drifting cloud shadows, sun glints, and a fish that jumps far from the lanes every 5–12 s.
-All decorative and kept away from the casting lanes. In the 2D board (v1.0): Pond dragonflies, River leaves, Sea buoys and faint coral under the water, a fish jumping (its own sprite) every 5–12 s, and marine snow in the Deep and Abyss.
+Pond: dragonflies over the far water. River: leaves riding the current. Sea: marker buoys and faint coral under the
+water. Pond, River and Sea: a fish that jumps far from the lanes every 5–12 s. Deep and Abyss: marine snow. Rain falls
+during a Rainstorm or a Squall. All decorative and kept away from the casting lanes.
 
 ### 11.5 Performance targets
 
-60 fps at 1080p on integrated graphics; ≤ 40 MB total download for the web build (v1.0: 289 KB).
+60 fps at 1080p on integrated graphics; ≤ 40 MB total download for the web build (v1.10: about 540 KB before compression).
 
 Measured (v1.1, 1280×720, 320×180 art pixels): a frame costs 0.12 ms (Sea) to 0.24 ms (Deep);
 painting a zone's static layers takes 16–54 ms once, on travel.
@@ -1050,15 +1066,14 @@ painting a zone's static layers takes 16–54 ms once, on travel.
 - **Stack:** Vite + TypeScript, a 2D canvas renderer (`src/r2d/`); DOM/CSS overlay for UI; no UI framework. Web Audio for sound.
 - **Structure:** `src/sim` is pure logic (rod state machines, rolls, economy, save) with no rendering
   imports, stepped at a fixed 60 Hz. `src/r2d` reads sim state and draws; `src/ui` is the DOM layer.
-  Rendering interpolates between sim steps.
 - **Data-driven:** species, rarities, upgrades, bait, zones, events, tree nodes and feats are typed
   tables in `src/data/`. The economy simulator (`tools/sim/`, run with Node) imports the same tables and `src/sim`.
 - **RNG:** a seeded PRNG per stream (rolls, shadows, events), so bugs and sim runs are reproducible.
 - **Save:** `localStorage`, versioned JSON, written every 10 s and on prestige / tab hide; one migration
   function per version. Export/import save as text (players love it, and it helps testing).
-- **Input:** pointer events raycast onto a water plane; per-bobber hit circles in world space; a 0.2 s input buffer.
+- **Input:** pointer events are mapped from screen to board position; per-bobber hit circles in world space; a 0.2 s input buffer.
 - **Debug API:** `window.__ll` — `step(dt)`, `grant(coins)`, `pearls(n)`, `forceRarity(r)`, `seed(n)`,
-  `reveal(id)`, `zone(id)`, `state`. A dev overlay (F3) shows fps, draw calls, income/s, time since last purchase.
+  `zone(id)`, `save()`, `game`, `state`. A dev overlay (F3) shows fps, run time, coins, income/s, luck, rod states and Pearls.
   Trailer capture: F8 hides all UI; while it is on, M makes the player's next catch a Mythic.
 - **Steam later:** wrap the web build (Electron or Tauri), add Steam achievements mapped to feats, cloud save.
 
@@ -1070,8 +1085,12 @@ painting a zone's static layers takes 16–54 ms once, on travel.
 are the build order; each one ends in a playable, saved build and is checked (economy sim + playtester)
 before the next starts. Nothing is cut from §4–§13.
 
+**Status (v1.11): all four phases are built** and the game is playable on the Prototype Lab. The 3D art of Phase 1 was
+replaced by pixel art in v1.0–1.2 (§11). Work now is hand playtests and the fixes they turn up; the changelog (§16) has
+the history.
+
 ### Phase 1 — Core loop and the Pond
-- 3D Pond scene: water shader, dock, **the visible angler character** with its animations, set dressing.
+- Pond scene (first in 3D, pixel art since v1.0): water, dock, **the visible angler character** with its animations, set dressing.
 - The full core loop: cast, lure ripples, breathing ring, ring pulls, reel fight
   for Epic+, escalating reveal, streak with decay and tiers, multiple rods.
 - The roll: Pond species + junk, all 6 rarities, sizes and trophies.
@@ -1103,14 +1122,21 @@ capture mode (hides the UI, forces a Mythic).
 
 | Risk | Mitigation |
 |---|---|
-| Click fatigue / strain | 8 clicks/s cap per bobber, optional Space hook, an untouched line reels itself, Ripple Drone and Crew later. **Watch this in playtests:** since v1.7 the game asks for more tapping than before |
+| Click fatigue / strain | Lure clicks count at most 8 per second per bobber, Space hooks and pulls, a gold pull saves two clicks, an untouched line reels itself, Ripple Drone and Crew later. **Watch this in playtests** |
 | Autoclickers trivialise lure | The rate caps (8/s luring, 12/s reeling). An autoclicker catches fish but almost never a Perfect |
-| Multi-rod play becomes unreadable | Rods are colour-coded; each hooked fish shows its own taps left; max 4 rods |
+| Multi-rod play becomes unreadable | Rods are colour-coded; each hooked fish has its own ring and shows the pull it still needs; a fight holds the other rings; max 4 rods |
 | Reel fights feel like a tax | Short, generous, Epic+ only (Abyss excepted), and the rarity glow makes them exciting |
-| 3D web performance | Shadows as decals (3D fish only on hook), one material, low-poly budgets, a perf overlay from day one |
+| Timing puts players off, as the one-chance ring of v1.0–1.6 did | Any click hooks and pulls, four breaths per bite, gold is only ever a bonus (§4.4) |
 | Theme reads as "cozy fishing" | Loud, fast trailer and capsule art; rarity colours and numbers on screen in every shot |
 
-### Open balance questions
+### Open questions
+
+- **Does aiming for gold on every small fish stay fun?** It is the most repeated action in the game. If it tires, speed
+  up the ring or let small fish need less pull. Only a hand playtest can tell.
+- **How well do real players time it?** The sim's Perfect and Flawless rates are assumptions (§9), and the campaign
+  length depends on them.
+- **Two thin Tree visits.** After run 3 a casual player buys 0–3 ranks (median 1), and the visits before the Leviathan
+  Hook buy 0–3. Cheaper ranks there, or more Pearls in run 3, would fix it.
 
 - **Run 1 is quicker than planned.** With few misses, casual players reach the Sea in 24–37 min, not 45. Kept for now:
   a brisk first run fits "never wait", and the campaign length is on target.
@@ -1124,7 +1150,7 @@ capture mode (hides the UI, forces a Mythic).
 | 1 | Title | Keep **Lucky Lure** as the working title for now |
 | 2 | Prototype scope | **No prototype:** build the full game as designed, in the §14 phase order |
 | 3 | Angler character | **Visible** angler character on the dock / boat (§11.2, §11.3) |
-| 4 | Reel fights | **Keep** them for Epic+ (all Rare+ in the Abyss), as in §4.5. Changed in v1.7: still there, but won by tapping instead of holding |
+| 4 | Reel fights | **Keep** them for Epic+ (all Rare+ in the Abyss), as in §4.5. Changed in v1.7: still there, but won by tapping instead of holding. Changed again in v1.9: won by clicking on the ring |
 | 5 | Auto-sell | **Yes**, catches auto-sell on landing (§5.3) |
 | 6 | Platform | **Mouse only** for now; no touch / mobile (§1, §4.9) |
 
@@ -1154,3 +1180,4 @@ capture mode (hides the UI, forces a Mythic).
 | 2026-12-16 | 1.8 | **The breathing ring** (§4.4; playtest: without a skill check the loop felt "a little empty"). A bite shows a ring that breathes 4 times; any click hooks, a click on gold is a Perfect (±0.09 s), no click and the fish breaks free without hurting the streak. Perfects replace the random Lucky hooks of v1.7 everywhere; Sharp Hook and Eagle Eye widen the window again; Dead Calm slows the breath; feats back to 10 / 25 Perfects in a row; boss targets are Perfect when finished with half the time left. Anglerfish lights breathe like a bite, in green. New `pulse` tip. Reeling, fights and boss stay tapped. Pearls from coins 5.5 × M^0.36, knee 50 (was 6 and 55). Sim, 24 seeds: casual 4.2–4.8 h, skilled 2.5–2.9 h, all on target; run 2 reaches the River in ≤ 40% of run 1 in 42 of 48 |
 | 2026-12-16 | 1.9 | **Reel on the ring** (§4.5a, 4.5; playtest: a fixed number of taps felt "a bit dull"). The ring closes again after every click; a gold click pulls ×3, any other ×1. A Perfect hook and only gold pulls is **Flawless**: +30% value. Fights and the Deepmaw's first phase use the same ring. Pull needed: 8 (was 6 taps), fights 14 / 16 / 20 / 22 (were 8 / 10 / 15 / 20), drag 3% for all, Deepmaw 48 (was 40). The fight bar moved to the top so it never covers the ring. New `pull` tip replaces `reel`. Sim, 24 seeds: casual 4.3–5.0 h, skilled 2.6–3.0 h |
 | 2026-12-16 | 1.10 | **Calmer tips** (§10.5; playtest: tips such as catching a fish were "constantly shown"). The lure tip needed 3 clicks in one showing and came back on every cast; the coins tip restarted whenever a bite interrupted it; the cast tip could appear after the first catch. Now doing a thing retires its tip whether or not it is up, a tip shows at most twice and for 7–8 s in all, quiet between tips is 5 s (was 0.8), the bite, pull and fight texts are one short line, and progress is saved at once |
+| 2026-12-16 | 1.11 | **Document pass, no game change.** Everything was checked against the code. Corrected: the fish roster (values, weights and notes now come from `species.ts`), shop, bait, rod gear and Sea travel prices (still the pre-v0.3 numbers), reveals (§4.6), the run 1 schedule (§7.10), run structure (§8.5) and pacing (§9, now with a measured column), the Cursed effect, layout and art notes left over from the 3D version, and the debug API. Tide Tree tables now show the real price (were half, with a note). Removed ideas that were never built (per-species ring speeds, the frog, skipping a reveal, the screenshot prompt). New open questions in §15: gold on every fish, real timing skill, two thin Tree visits |
