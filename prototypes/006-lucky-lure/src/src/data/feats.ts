@@ -1,14 +1,14 @@
 // Feats (GDD §8.3 B): one-time bounties paid in Pearls at the next prestige. The game checks each
 // feat in the system that owns the deed; this table only names and prices them.
 
-export interface FeatDef { id: string; name: string; desc: string; pearls: number; /** Needs hook timing: not earned with Relaxed timing on (GDD §10.3). */ timing?: boolean }
+export interface FeatDef { id: string; name: string; desc: string; pearls: number }
 
 export const FEATS: FeatDef[] = [
   { id: 'streak25', name: 'On a Roll', desc: 'Hit a 25 streak', pearls: 2 },
   { id: 'streak50', name: 'Unstoppable', desc: 'Hit a 50 streak', pearls: 4 },
   { id: 'streak100', name: 'Tidal Wave', desc: 'Hit a 100 streak', pearls: 8 },
-  { id: 'perfect10', name: 'Metronome', desc: '10 Perfects in a row', pearls: 4, timing: true },
-  { id: 'perfect25', name: 'Clockwork', desc: '25 Perfects in a row', pearls: 8, timing: true },
+  { id: 'perfect10', name: 'Metronome', desc: '10 Perfects in a row', pearls: 4 },
+  { id: 'perfect25', name: 'Clockwork', desc: '25 Perfects in a row', pearls: 8 },
   { id: 'pondking', name: 'Long Live the King', desc: 'Catch a Pond King', pearls: 3 },
   { id: 'epic3', name: 'Hat Trick', desc: 'Catch 3 Epic+ fish within 60 s', pearls: 5 },
   { id: 'legendary', name: 'The Stuff of Legends', desc: 'Catch a Legendary fish', pearls: 3 },
@@ -22,7 +22,7 @@ export const FEATS: FeatDef[] = [
   { id: 'deep', name: 'Lights Out', desc: 'Reach the Deep Sea', pearls: 4 },
   { id: 'abyss', name: 'Pressure Point', desc: 'Reach the Abyss', pearls: 6 },
   { id: 'decoy', name: 'Not Fooled', desc: 'Let 10 anglerfish lights go out without touching them', pearls: 3 },
-  { id: 'tension', name: 'Steel Nerves', desc: 'Win a reel fight at full line tension', pearls: 4, timing: true },
+  { id: 'tension', name: 'Steel Nerves', desc: 'Win a reel fight at full line tension', pearls: 4 },
   { id: 'seafast', name: 'Speedrunner', desc: 'Reach the Sea in under 15 minutes of a run', pearls: 8 },
   { id: 'trophy5', name: 'Taxidermist', desc: 'Catch 5 trophy-size fish in one run', pearls: 2 },
   { id: 'gulls10', name: 'Gull Friend', desc: 'Catch the pouch from 10 gulls in one run', pearls: 2 },
@@ -34,8 +34,8 @@ export const FEATS: FeatDef[] = [
   { id: 'whale', name: 'Barnacle Bill', desc: "Hook the whale's barnacle during a Whale Pass", pearls: 4 },
   { id: 'salmon10', name: 'Upstream Battle', desc: 'Catch 10 salmon in one Salmon Run', pearls: 3 },
   { id: 'chest', name: 'X Marks the Spot', desc: 'Fish up a Treasure Chest', pearls: 3 },
-  { id: 'nomiss100', name: 'Flawless', desc: '100 catches in a row without a miss', pearls: 5, timing: true },
-  { id: 'reel5', name: 'Arm Day', desc: 'Win 5 reel fights in a row', pearls: 3, timing: true },
+  { id: 'nomiss100', name: 'Flawless', desc: '100 catches in a row without losing one', pearls: 5 },
+  { id: 'reel5', name: 'Arm Day', desc: 'Win 5 reel fights in a row', pearls: 3 },
   { id: 'fever', name: 'Catch the Fever', desc: 'Enter Fever', pearls: 3 },
   { id: 'million', name: 'Millionaire', desc: 'Earn 1M coins in one run', pearls: 2 },
   { id: 'billion', name: 'Billionaire', desc: 'Earn 1B coins in one run', pearls: 5 },

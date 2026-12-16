@@ -33,7 +33,7 @@ export const ORDERS = {
   count: [12, 20],
   rarityRare: [2, 4],
   rarityEpic: [1, 1],
-  perfect: [6, 10],
+  perfect: [5, 9],
   /** Streak to reach: current streak + this. */
   streakAdd: [15, 25],
 };

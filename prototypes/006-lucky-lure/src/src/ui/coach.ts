@@ -1,37 +1,26 @@
 // Onboarding coach marks (GDD §10.5). One tip at a time: a wooden speech bubble with the pack's arrow
-// pointing at the thing it talks about, and a pulsing frame around HUD targets. Each tip shows once,
-// the first time its feature appears; the list and the wording are in src/data/tutorial.ts.
+// pointing at the thing it talks about, and a pulsing frame around HUD targets. A tip retires for good when
+// the player does the thing (even with no tip up), closes it, or it has had its showings and seconds; the list and the wording are in src/data/tutorial.ts.
 import type { Game, GameEvent } from '../sim/game';
 import { TIPS, TIP_BY_ID, TUTORIAL, type TipDef } from '../data/tutorial';
 
 type Pt = { x: number; y: number };
 type Box = { x: number; y: number; w: number; h: number };
 
-const CORE = ['cast', 'lure', 'hook', 'reel', 'coins', 'miss'];
+const CORE = ['cast', 'lure', 'pull', 'coins'];
 
 export class Coach {
   private cur: TipDef | null = null;
-  private shownT = 0;
-  /** Seconds each tip has been on screen in all, for timeouts across re-shows. */
-  private total = new Map<string, number>();
   private gapT = 0;
-  /** Event flags since the current tip opened. */
+  /** Lure clicks so far, shown or not. */
   private taps = 0;
-  private hooked = false;
-  private caught = false;
-  private bought = false;
-  private used = new Set<string>();
-  private missRod = -1;
-  private missedOnce = false;
-  private treeOpened = false;
-  private treeBought = false;
   private screen: 'tree' | null = null;
   private root: HTMLElement;
   private tx: HTMLElement;
   private arrow: HTMLElement;
   private ring: HTMLElement;
 
-  constructor(private g: Game, private ui: HTMLElement, private toScreen: (x: number, y: number, z: number) => Pt, private hud: { tab: string | null }) {
+  constructor(private g: Game, private ui: HTMLElement, private toScreen: (x: number, y: number, z: number) => Pt, private hud: { tab: string | null }, private save: () => void) {
     ui.insertAdjacentHTML('beforeend', `<div id="coachring"></div><div id="coacharrow"><i></i></div>
       <div id="coach"><div class="tx"></div><button class="ok hit">Got it</button></div>`);
     this.root = ui.querySelector('#coach')!;
@@ -40,7 +29,7 @@ export class Coach {
     this.ring = ui.querySelector('#coachring')!;
     const ok = this.root.querySelector('.ok')!;
     ok.addEventListener('pointerdown', e => e.stopPropagation());
-    ok.addEventListener('click', () => this.finish(true));
+    ok.addEventListener('click', () => this.finish());
     this.seedVeteran();
   }
 
@@ -55,7 +44,7 @@ export class Coach {
     if (m.tipsInit) return;
     m.tipsInit = true;
     if (m.stats.catches === 0 && m.prestiges === 0) return;
-    const know = [...CORE, 'streak', 'buy', 'rod2', 'pearls', 'flotsam', 'fight', 'event', 'buff'];
+    const know = [...CORE.filter(id => id !== 'pull'), 'streak', 'buy', 'rod2', 'pearls', 'flotsam', 'fight', 'event', 'buff'];
     for (const f of this.g.run.revealed) if (TIP_BY_ID[f]) know.push(f);
     if (this.g.run.revealed.includes('ability:net')) know.push('net');
     if (m.prestigeUnlocked) know.push('prestige', 'gull', 'keep', 'zone:river', 'zone:sea');
@@ -74,21 +63,36 @@ export class Coach {
     return t && t.fallback && !this.handles(id) ? t.text : null;
   }
 
-  note(what: 'tree' | 'treeBuy') { if (what === 'tree') this.treeOpened = true; else this.treeBought = true; }
+  note(what: 'tree' | 'treeBuy') { this.learned(what === 'tree' ? 'tab:tree' : 'tree:node'); }
+
+  /** The player has done this thing: its tip is never needed again, whether or not it is up. */
+  private learned(id: string) {
+    if (this.seen.includes(id)) return;
+    this.seen.push(id);
+    delete this.g.meta.tipLog[id];
+    if (this.cur?.id === id) this.hide();
+    this.save();
+  }
 
   onEvent(e: GameEvent) {
-    const mine = (rod: number) => !this.g.rods[rod]?.crew;
+    const mine = (rod: number) => rod >= 0 && !!this.g.rods[rod] && !this.g.rods[rod].crew;
     switch (e.t) {
-      case 'tap': if (e.effective) this.taps++; break;
-      case 'hook': if (mine(e.rod)) this.hooked = true; break;
-      case 'miss': if (mine(e.rod)) { this.hooked = true; this.missRod = e.rod; this.missedOnce = true; } break;
-      case 'catch': if (mine(e.rod)) this.caught = true; break;
-      case 'purchase': this.bought = true; break;
-      case 'flotsam': this.used.add('flotsam'); break;
-      case 'gull': this.used.add('gull'); break;
-      case 'net': this.used.add('net'); break;
-      case 'sonar': this.used.add('sonar'); break;
-      case 'kept': this.used.add('keep'); break;
+      case 'cast':
+        if (!mine(e.rod)) break;
+        this.learned('cast');
+        if (this.playerRods().filter(r => r.state !== 'ready').length >= 2) this.learned('rod2');
+        break;
+      case 'tap': if (e.effective && e.rod >= 0 && ++this.taps >= TUTORIAL.lureTaps) { this.taps = 0; this.learned('lure'); } break;
+      case 'hook': if (mine(e.rod)) this.learned('pulse'); break;
+      case 'reelTap': if (mine(e.rod) && e.gold) this.learned('pull'); break;
+      case 'catch':
+        if (!mine(e.rod)) break;
+        if (this.cur?.id === 'pull') this.learned('pull');
+        break;
+      case 'reelEnd': if (mine(e.rod)) this.learned('fight'); break;
+      case 'purchase': if (!e.item.includes(':')) this.learned('buy'); break;
+      case 'flotsam': case 'gull': case 'net': case 'sonar': this.learned(e.t); break;
+      case 'kept': this.learned('keep'); break;
     }
   }
 
@@ -110,10 +114,9 @@ export class Coach {
     switch (t.id) {
       case 'cast': return g.run.runTime > TUTORIAL.firstDelay && this.playerRods().every(r => r.state === 'ready');
       case 'lure': return !!this.rodIn('waiting');
-      case 'hook': return !!this.rodIn('bite');
-      case 'reel': return !!this.rodIn('landing');
+      case 'pulse': return !!this.rodIn('bite');
+      case 'pull': return !!this.rodIn('landing');
       case 'coins': return g.meta.stats.catches >= 1;
-      case 'miss': return this.missedOnce && this.missRod >= 0;
       case 'streak': return g.streak >= TUTORIAL.streakAt;
       case 'buy': return this.hud.tab === 'shop' && !!this.el(t.target);
       case 'rod2': return g.run.rodSlots >= 2 && this.playerRods().length >= 2 && this.playerRods().some(r => r.state === 'ready');
@@ -130,49 +133,29 @@ export class Coach {
     return !!this.el(t.target);
   }
 
-  /** Has the player done what this tip asked? */
-  private did(t: TipDef): boolean {
-    const g = this.g;
-    switch (t.id) {
-      case 'cast': return this.playerRods().some(r => r.state !== 'ready');
-      case 'lure': return this.taps >= TUTORIAL.lureTaps;
-      case 'hook': return this.hooked;
-      case 'reel': return this.caught;
-      case 'buy': return this.bought;
-      case 'rod2': return this.playerRods().filter(r => r.state !== 'ready').length >= 2;
-      case 'tab:tree': return this.treeOpened;
-      case 'tree:node': return this.treeBought;
-      case 'flotsam': case 'gull': case 'net': case 'sonar': case 'keep': return this.used.has(t.id);
-      case 'fight': return !g.reel;
-    }
-    if (t.id.startsWith('tab:')) return this.hud.tab === t.id.slice(4);
-    return false;
-  }
-
   // ------------------------------------------------------------------ the loop
 
   /** `screen` is the full-screen view that is open (the Tide Tree), if any: only its own tips show there. */
   update(dt: number, blocked: boolean, screen: 'tree' | null = null) {
-    if (screen !== this.screen) {
-      // Opening the screen may be exactly what the tip asked for (the Tide Tree tab).
-      if (this.cur?.kind === 'do' && this.did(this.cur)) this.finish(true); else this.hide(true);
-      this.screen = screen;
-    }
+    if (screen !== this.screen) { this.hide(true); this.screen = screen; this.gapT = screen ? TUTORIAL.treeGap : TUTORIAL.gap; }
+    // An opened tab needs no pointing at, however the player found it.
+    if (this.hud.tab && TIP_BY_ID['tab:' + this.hud.tab]) this.learned('tab:' + this.hud.tab);
     if (!this.on || blocked) { this.hide(true); return; }
     if (this.cur) {
       const t = this.cur;
       if (this.seen.includes(t.id)) return this.hide(); // marked elsewhere (settings, a new game)
-      this.shownT += dt;
-      this.total.set(t.id, (this.total.get(t.id) ?? 0) + dt);
-      if (t.kind === 'do') {
-        if (this.did(t)) return this.finish(true);
-        if (t.timeout && (this.total.get(t.id) ?? 0) > t.timeout) return this.finish(true);
-        if (!this.when(t)) return this.hide(); // the moment passed: it may come back
-      } else if (this.shownT > TUTORIAL.infoSeconds || !this.when(t)) return this.finish(true);
-      // A time-critical "do" tip takes over from an explanation; the explanation comes back later.
+      const log = this.log(t.id);
+      log.secs += dt;
+      if (log.secs > (t.timeout ?? (t.kind === 'do' ? TUTORIAL.doSeconds : TUTORIAL.infoSeconds))) return this.finish();
+      if (!this.when(t)) {
+        // The moment passed: a do tip may come back, but only so often.
+        if (t.kind === 'info' || (++log.shows >= TUTORIAL.maxShows && t.timeout !== Infinity)) return this.finish();
+        return this.hide();
+      }
+      // A time-critical "do" tip takes over from an explanation, which comes back for the seconds it has left.
       if (t.kind === 'info') {
         const urgent = this.next(true);
-        if (urgent) { this.hide(); this.show(urgent); return; }
+        if (urgent) { if (++log.shows >= TUTORIAL.maxShows) this.finish(); else this.hide(); this.show(urgent); return; }
       }
       this.place();
       return;
@@ -187,6 +170,8 @@ export class Coach {
     if (n) this.show(n);
   }
 
+  private log(id: string) { return (this.g.meta.tipLog[id] ??= { shows: 0, secs: 0 }); }
+
   private next(urgentOnly: boolean): TipDef | null {
     for (const t of TIPS) {
       if (this.seen.includes(t.id)) continue;
@@ -199,11 +184,6 @@ export class Coach {
 
   private show(t: TipDef) {
     this.cur = t;
-    this.shownT = 0;
-    this.taps = 0; this.hooked = false; this.caught = false; this.bought = false;
-    this.used.delete(t.id);
-    if (t.id === 'tab:tree') this.treeOpened = false;
-    if (t.id === 'tree:node') this.treeBought = false;
     this.tx.innerHTML = t.text;
     this.ui.dataset.coach = t.id;
     this.root.classList.toggle('info', t.kind === 'info');
@@ -213,17 +193,12 @@ export class Coach {
     this.place();
   }
 
-  private finish(seen: boolean) {
-    if (!this.cur) return;
-    if (seen && !this.seen.includes(this.cur.id)) this.seen.push(this.cur.id);
-    if (this.cur.id === 'miss') this.missedOnce = false;
-    this.hide();
-  }
+  private finish() { if (this.cur) this.learned(this.cur.id); }
 
   private hide(keepGap = false) {
     this.cur = null;
     delete this.ui.dataset.coach;
-    if (!keepGap) this.gapT = TUTORIAL.gap;
+    if (!keepGap) this.gapT = this.screen ? TUTORIAL.treeGap : TUTORIAL.gap;
     this.root.classList.remove('show');
     this.arrow.classList.remove('show');
     this.ring.classList.remove('show');
@@ -238,11 +213,11 @@ export class Coach {
       const what = t.target.slice(6);
       if (what === 'water') p = this.toScreen(t.id === 'rod2' ? -3 : 3, 0.2, t.id.startsWith('zone:') ? -10 : -8);
       else if (what === 'bobber') {
-        const r = t.id === 'miss' ? g.rods[this.missRod] : this.rodIn(t.id === 'lure' ? 'waiting' : t.id === 'hook' ? 'bite' : 'landing') ?? this.playerRods()[0];
+        const r = this.rodIn(t.id === 'lure' ? 'waiting' : t.id === 'pulse' ? 'bite' : 'landing') ?? this.playerRods()[0];
         if (r) p = this.toScreen(r.x, 0.5, r.z);
       } else if (what === 'crate') { const f = g.flotsam[0]; if (f) p = this.toScreen(f.x, 0.4, f.z); }
       else if (what === 'gull') { const q = g.gulls[0]; if (q) p = this.toScreen(q.x, q.y + 0.6, q.z); }
-      // The bobber's bite ring is ~60 px across: point at its edge, not into it.
+      // The bobber's glow ring is ~60 px across: point at its edge, not into it.
       const h = what === 'bobber' ? 30 : 14;
       return p ? { box: { x: p.x - h, y: p.y - h, w: h * 2, h: h * 2 }, dom: false } : null;
     }

@@ -125,7 +125,7 @@ async function boot() {
     click: () => audio.click(),
     respec: () => { if (game.respec()) { audio.buy(); persist(); } },
   });
-  const coach = new Coach(game, hud.root, screenOf, hud);
+  const coach = new Coach(game, hud.root, screenOf, hud, persist);
   applySettings();
 
   // Offline progress: the crew kept fishing.
@@ -190,6 +190,7 @@ async function boot() {
         view.ripple(r.x, r.z, 0.9);
         view.tapSplash(r.x, r.z, true);
         audio.bloop(4 + done * 2, true);
+        if (e.gold) { audio.goldPull(); view.perfectFlash(e.rod); view.splash(r.x, r.z, 0.5); view.addShake(0.08); }
         if (e.rarity >= 2 && done > 0) {
           const col = RARITIES[e.rarity].color;
           view.emit(r.x, 0.1, r.z, 4 + e.rarity * 3 * done / e.total, col, 1.6, { up: 1.2, size: 0.18, life: 0.6, gravity: 1 });
@@ -204,11 +205,22 @@ async function boot() {
         view.splash(r.x, r.z, 0.35);
         break;
       }
-      case 'flinch': {
-        audio.flinch();
+      case 'beat': if (!isCrew(e.rod)) { audio.tick(); const r = game.rods[e.rod]; view.ripple(r.x, r.z, 0.6); } break;
+      case 'fightTap': {
+        const k = game.reel?.progress ?? 0.5;
+        audio.bloop(3 + Math.round(k * 10), true);
+        view.ripple(e.x, e.z, e.strong ? 1.4 : 0.9);
+        view.tapSplash(e.x, e.z, true);
+        view.addShake(e.strong ? 0.1 : 0.05);
+        hud.tugPulse();
+        if (e.gold) { audio.goldPull(); view.perfectFlash(e.rod); view.addShake(0.12); }
+        break;
+      }
+      case 'surge': {
         const r = game.rods[e.rod];
-        const p = screenOf(r.x, 0.6, r.z);
-        hud.pop(p.x, p.y - 30, 'Too early!', 'flinch');
+        audio.splash(0.8);
+        view.splash(r.x, r.z, 0.9);
+        view.addShake(0.2);
         break;
       }
       case 'hook': {
@@ -221,7 +233,7 @@ async function boot() {
           view.perfectFlash(e.rod);
           hud.pop(p.x, p.y - 30, game.feverOn() ? 'FEVER!' : 'PERFECT!', 'perfect');
           view.addShake(0.15);
-        } else hud.pop(p.x, p.y - 30, 'Good', '');
+        } else hud.pop(p.x, p.y - 30, 'Hooked!', '');
         if (e.rod === 0) view.oneShot('hook');
         break;
       }
@@ -245,7 +257,7 @@ async function boot() {
           audio.snap();
           const r = game.rods[e.rod];
           const p = screenOf(r.x, 0.8, r.z);
-          hud.pop(p.x, p.y - 30, 'SNAP! It got away…', 'miss');
+          hud.pop(p.x, p.y - 30, 'It got away…', 'miss');
           view.addShake(0.4);
           if (e.rod === 0) view.oneShot('miss');
         }
@@ -258,7 +270,8 @@ async function boot() {
         const p = screenOf(r.x, 0.6, r.z);
         if (r.crew) { hud.pop(p.x, p.y - 30, `${crewName(e.rod)} missed`, 'miss'); break; }
         audio.miss();
-        hud.pop(p.x, p.y - 30, e.streakLost > 0 ? `Missed! −${e.streakLost} streak` : 'Missed!', 'miss');
+        hud.pop(p.x, p.y - 30, 'It broke free!', 'miss');
+        view.splash(r.x, r.z, 0.7);
         if (e.rod === 0) view.oneShot('miss');
         break;
       }
@@ -362,13 +375,13 @@ async function boot() {
       case 'boss':
         if (e.phase === 0 && e.attempt === 1) { audio.roar(); view.addShake(1); hud.flash('#ff3a2a', 0.4 * game.save.settings.flash); }
         else if (e.phase === 0) { audio.snap(); hud.toast('It shook you off! Back to <b>The Pull</b>…'); view.addShake(0.6); }
-        else if (e.phase === 2) { audio.roar(); view.addShake(0.7); hud.toast('<b>The Dive!</b> It drags your other lines down. Hit every ring!'); }
-        else if (e.phase === 3) { audio.horn(); view.addShake(0.5); hud.toast('<b>The Surface!</b> Eight rings, faster and faster. Perfects pull harder!'); }
+        else if (e.phase === 2) { audio.roar(); view.addShake(0.7); hud.toast('<b>The Dive!</b> It drags your other lines down. Tap each bobber back up!'); }
+        else if (e.phase === 3) { audio.horn(); view.addShake(0.5); hud.toast('<b>The Surface!</b> Eight surges, faster and faster. Keep tapping!'); }
         break;
       case 'bossRing': {
         const p = screenOf(e.x, 0.8, e.z);
-        if (e.result === 'miss') { audio.miss(); hud.pop(p.x, p.y - 30, 'Missed!', 'miss'); }
-        else { audio.hook(e.result === 'perfect'); hud.pop(p.x, p.y - 30, e.result === 'perfect' ? 'PERFECT!' : 'Good', e.result === 'perfect' ? 'perfect' : ''); view.addShake(0.25); }
+        if (e.result === 'miss') { audio.miss(); hud.pop(p.x, p.y - 30, 'Too slow!', 'miss'); }
+        else { audio.hook(e.result === 'perfect'); hud.pop(p.x, p.y - 30, e.result === 'perfect' ? 'PERFECT!' : 'Got it!', e.result === 'perfect' ? 'perfect' : ''); view.addShake(0.25); }
         view.ripple(e.x, e.z, 0.6);
         view.splash(e.x, e.z, 0.8);
         break;
@@ -397,6 +410,7 @@ async function boot() {
     view.leap(r, e.x, e.z);
     const p = screenOf(e.x, 1.4, e.z);
     hud.pop(p.x, p.y - 10, '+' + fmt(r.value), 'r' + r.rarity, r.rarity >= 1 ? RARITIES[r.rarity].color : '#ffe36a');
+    if (r.flawless) { hud.pop(p.x, p.y - 44, 'FLAWLESS!', 'perfect'); audio.hook(true); }
     if (minor && r.rarity < 3 && !r.mutation && !isNew) { if (r.source === 'crew') audio.coin(1); return; }
     audio.splash(Math.min(1.5, sp.length));
     audio.stinger(r.rarity);
@@ -445,16 +459,14 @@ async function boot() {
       view.netPreview = null;
       hud.netArmed = false;
       document.body.classList.remove('net-mode');
-      return;
     }
-    game.pointerUp();
   });
   window.addEventListener('keydown', ev => {
     if (ev.repeat) return;
     if (ev.code === 'Space') {
       ev.preventDefault();
       audio.start();
-      if (game.reel) game.pointerDown(0, 0); else game.hookNearest();
+      game.reelNearest();
     }
     if (/^Digit[1-4]$/.test(ev.code)) {
       const i = Number(ev.code.slice(5)) - 1;
@@ -477,7 +489,6 @@ async function boot() {
     }
     if (trailer && ev.code === 'KeyM') { game.forcedRarity = 5; audio.click(); }
   });
-  window.addEventListener('keyup', ev => { if (ev.code === 'Space') game.pointerUp(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
   window.addEventListener('beforeunload', persist);
 
@@ -520,7 +531,7 @@ async function boot() {
     const evId = game.event?.def.id;
     view.rain = evId === 'rain' ? 0.75 : evId === 'squall' ? 1 : 0;
     if (evId === 'quake') { quakeT -= dt; if (quakeT <= 0) { quakeT = 2 + Math.random() * 2; view.addShake(0.35); audio.rumble(0.18); } }
-    if (game.reel) audio.reel(true, game.reel.needle);
+    if (game.reel) audio.reel(true, game.reel.progress);
 
     time += dt;
     hud.update(dt);
@@ -583,6 +594,7 @@ affordable ${shop}  rods ${game.rods.map(r => r.state + (r.crew ? '*' : '')).joi
     ll.zone('river');
     for (let i = 0; i < 120; i++) ll.step(0.05); // let the travel banner and feat toasts pass
     await new Promise(r => setTimeout(r, 3000));
+    g.forcedRarity = 2; // no fight, so no bar covers the shot
     for (const [x, z] of [[-5, -5], [-1.5, -7], [2, -5.5], [5.5, -7.5]]) { g.pointerDown(x, z); ll.step(0.1); }
     for (let i = 0; i < 80 && !g.rods.some(r => r.state === 'bite'); i++) ll.step(0.05);
     ll.step(0.25);

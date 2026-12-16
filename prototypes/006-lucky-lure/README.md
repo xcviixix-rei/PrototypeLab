@@ -4,8 +4,8 @@
 
 ## Question
 
-Can fishing carry a 3–5 hour incremental with no waiting in it? You tap the water to lure a fish sooner, hook it on the
-beat and roll for rarity. Does that stay fun when you keep returning to the first pond, stronger each time?
+Can fishing carry a 3–5 hour incremental with no waiting in it? You tap the water to lure a fish sooner, hook it
+and pull it in on a breathing ring, and roll for rarity. Does that stay fun when you keep returning to the first pond, stronger each time?
 
 ## Success criteria
 
@@ -15,7 +15,7 @@ beat and roll for rarity. Does that stay fun when you keep returning to the firs
 
 ## What it does
 
-- Five zones from the Pond to the Abyss, with shadows to aim at, a timing ring to hook on, and reel fights for rare fish.
+- Five zones from the Pond to the Abyss, with shadows to aim at, a breathing ring to hook and reel on, and a tug of war for the big ones.
 - Shop upgrades, bait, four rods, hired crew, an aquarium, orders and random events.
 - **Return to the Sea** (prestige) pays Pearls for the **Tide Tree**: 58 skills with 146 ranks on a map you zoom and drag.
 - An ending (the Deepmaw), then Endless mode.
@@ -49,10 +49,14 @@ Scenery, people and UI: Ninja Adventure asset pack by Pixel-boy and AAA (CC0). F
 
 ## Findings
 
-- Simulation (24 campaigns per profile): skilled players reach the ending in 2.45–2.8 h, casual ones in 4.3–4.9 h.
+- First hand playtest: hooking on a timing ring was too hard, but with no timing at all the
+  game felt empty. Now the ring breathes four times: any click hooks, good timing is a bonus.
+- Reeling with a fixed number of taps felt dull, so each pull now uses the same ring: gold pulls harder, and an
+  all-gold catch sells for 30% more. Needs a playtest.
+- Simulation (24 campaigns per profile): skilled players reach the ending in 2.6–3.0 h, casual ones in 4.3–5.0 h.
 - High gate prices hit the time target but made players save for three visits and buy nothing. Asking for a number of
   owned ranks keeps almost every visit to the tree rewarding.
-- Not answered yet: whether 9–12 short runs feel good. Needs playtests by people.
+- Not answered yet: whether 11–15 short runs feel good, and whether this much tapping tires the hand. Needs playtests by people.
 
 ## Next steps
 

@@ -67,6 +67,8 @@ export interface MetaState {
   tutorialDone: boolean;
   /** Onboarding tips already shown (GDD §10.5). */
   tips: string[];
+  /** Per unfinished tip: times shown and seconds on screen, so no tip can nag across reloads. */
+  tipLog: Record<string, { shows: number; secs: number }>;
   /** Tips were seeded for a save from before the coach existed. */
   tipsInit: boolean;
   /** Return to the Sea is available (first reached the Sea). */
@@ -101,7 +103,6 @@ export interface Settings {
   music: number;
   shake: number;
   flash: number;
-  relaxed: boolean;
   /** Onboarding tips on (GDD §10.5). */
   tips: boolean;
   /** Render quality: 'auto' lowers the resolution when the frame rate drops (GDD §11.5). */
@@ -168,6 +169,7 @@ export function newSave(seed = (Math.random() * 2 ** 31) | 0): SaveState {
       stats: { catches: 0, perfects: 0, goods: 0, misses: 0, flinches: 0, snaps: 0, bestStreak: 0, byRarity: [0, 0, 0, 0, 0, 0], biggestCatchValue: 0 },
       tutorialDone: false,
       tips: [],
+      tipLog: {},
       tipsInit: false,
       prestigeUnlocked: false,
       keptFish: [],
@@ -176,7 +178,7 @@ export function newSave(seed = (Math.random() * 2 ** 31) | 0): SaveState {
       endless: false,
       deepmawAt: 0,
     },
-    settings: { master: 0.8, sfx: 0.9, music: 0.6, shake: 1, flash: 1, relaxed: false, quality: 'auto', art: 'pixel', tips: true },
+    settings: { master: 0.8, sfx: 0.9, music: 0.6, shake: 1, flash: 1, quality: 'auto', art: 'pixel', tips: true },
   };
 }
 

@@ -167,7 +167,6 @@ export class View {
     for (const r of g.rods) this.drawRodWater(g, r);
     this.drawDecoys(g);
     this.drawFlotsam(g);
-    this.drawBoss(g);
     if (art.dark) this.drawDarkness(g);
     if (art.dark) this.drawShadows(g, true);
     if (art.dark) for (const r of g.rods) this.drawRodWater(g, r, true);
@@ -177,6 +176,7 @@ export class View {
     if (art.dark) blit(x, SPR.lantern, L.X(0), L.Y(BOAT_BOX.z0 + 0.6));
     this.drawRigs(g);
     x.restore();
+    this.drawBoss(g); // over the darkness and the boat: these are what the player taps
     this.drawNet(dt);
     this.drawBursts(dt, true);
     this.drawLeaps(dt);
@@ -390,14 +390,16 @@ export class View {
     const crew = !!r.crew;
     const col = ROD_COLORS[r.index] ?? '#ffffff';
     const base = 0.42 * L.u;
-    if (st === 'waiting' && !crew) {
-      // Lure radius as a dotted circle, countdown arc around the bobber.
+    if ((st === 'waiting' || st === 'landing') && !crew) {
+      // Tap radius as a dotted circle, countdown arc around the bobber.
       const lr = g.lureRadius() * L.u;
       x.fillStyle = mix(col, '#ffffff', 0.3);
       x.globalAlpha = 0.45;
       const n = Math.max(16, Math.round(lr * 1.6));
       for (let i = 0; i < n; i += 2) { const a = (i / n) * Math.PI * 2; x.fillRect(Math.round(X + Math.cos(a) * lr), Math.round(Y + Math.sin(a) * lr * 0.7), 1, 1); }
       x.globalAlpha = 1;
+    }
+    if (st === 'waiting' && !crew) {
       const frac = Math.max(0, Math.min(1, r.biteTimer / Math.max(0.01, r.biteStart)));
       const cr = base * 1.9;
       const steps = Math.max(24, Math.round(cr * 7));
@@ -407,28 +409,41 @@ export class View {
         x.fillRect(Math.round(X + Math.cos(a) * cr), Math.round(Y + Math.sin(a) * cr * 0.75), 1, 2);
       }
     }
-    if (st === 'bite') {
-      const t = g.now - r.ringT, rt = g.ringTime(r);
-      const [g0, g1] = g.goodWindow(r);
-      const k = Math.max(0, 1 - t / rt);
-      const inGood = t >= g0 && t <= g1, locked = g.now < r.flinchUntil;
-      x.globalAlpha = crew ? 0.35 : 1;
-      ring(x, X, Y, base * 1.3, locked ? '#ff5050' : inGood ? '#ffe36a' : '#ffffff', base * 1.3 * 0.75, 1);
-      const ar = base * 1.3 * (1 + k * 3.6) * (t > rt ? Math.max(0.4, 1 - (t - rt) * 3) : 1);
-      if (t <= rt + 0.2) ring(x, X, Y, ar, col, ar * 0.75, 2);
+    if (st === 'bite' && !crew) {
+      // The breathing ring: gold while a click would be Perfect, red on the last breath.
+      const t = g.now - r.ringT, left = g.breathsLeft(r);
+      const tight = base * 2.9, rr = tight * (1 + g.ringOpen(t) * 1.3);
+      const gold = g.offBeat(t) <= g.perfectHalf();
+      const c = gold ? '#ffe36a' : left <= 1 ? '#ff5a4a' : '#ffffff';
+      x.globalAlpha = 0.5;
+      ring(x, X, Y, tight, gold ? '#ffe36a' : '#dff4ff', tight * 0.75, 1);
       x.globalAlpha = 1;
+      ring(x, X, Y, rr, c, rr * 0.75, gold ? 3 : 2);
+      // One pip per breath left.
+      const n = TUNING.hook.pulses, x0 = Math.round(X - (n * 4 - 1) / 2), y0 = Math.round(Y + tight * 0.75 + 5);
+      x.fillStyle = '#10202a';
+      x.fillRect(x0 - 1, y0 - 1, n * 4 + 1, 5);
+      for (let i = 0; i < n; i++) { x.fillStyle = i >= left ? '#3a5866' : left <= 1 ? '#ff5a4a' : '#ffffff'; x.fillRect(x0 + i * 4, y0, 3, 3); }
     }
     if (st === 'landing' && r.pending) {
       const rar = r.pending.rarity;
       const k = 1 - r.reelLeft / Math.max(1, r.reelTotal);
       const rc = rar === 0 ? '#e8f0f4' : RARITIES[rar].color;
-      const pulse = 1 + Math.sin(this.time * (8 + rar * 3)) * 0.1 * (1 + rar);
-      x.globalAlpha = 0.35 + 0.6 * k;
-      const rr = base * (1.6 + k * (1.2 + rar * 0.5)) * pulse;
-      ring(x, X, Y, rr, rc, rr * 0.75, 1 + (rar >= 2 ? 1 : 0));
-      if (rar >= 3) ring(x, X, Y, rr * 1.4, rc, rr * 1.05, 1);
+      // The rarity glow builds under the ring as the fish comes in.
+      const gr = base * (1.6 + k * (1.2 + rar * 0.5)) * (1 + Math.sin(this.time * (8 + rar * 3)) * 0.1 * (1 + rar));
+      x.globalAlpha = 0.12 + 0.35 * k;
+      disc(x, X, Y, gr, rc, gr * 0.75);
       x.globalAlpha = 1;
+      if (!crew) this.pullRing(g, r, X, Y, base, rc);
+      // One pip per tap still needed, under the bobber; they go out as the fish comes in.
+      if (!crew) {
+        const w = r.reelTotal * 4 - 1, x0 = Math.round(X - w / 2), y0 = Math.round(Y + base * 2.9 * 0.75 + 5);
+        x.fillStyle = '#10202a';
+        x.fillRect(x0 - 1, y0 - 1, w + 2, 5);
+        for (let i = 0; i < r.reelTotal; i++) { x.fillStyle = i < r.reelTotal - r.reelLeft ? '#3a5866' : '#ffe36a'; x.fillRect(x0 + i * 4, y0, 3, 3); }
+      }
     }
+    if (st === 'reel' && !crew && g.reel?.rod === r.index) this.pullRing(g, r, X, Y, base, '#dff4ff');
     if (this.flash[r.index] > 0) {
       const k = 1 - this.flash[r.index] / 0.45;
       x.globalAlpha = 1 - k;
@@ -596,16 +611,24 @@ export class View {
     x.globalAlpha = 1;
   }
 
+  /** The reel ring: closes after every click, gold while a click is a big pull. */
+  private pullRing(g: Game, r: Rod, X: number, Y: number, base: number, col: string) {
+    const x = this.x, gold = g.pullGold(r);
+    const tight = base * 2.9, rr = tight * (1 + g.ringOpen(g.now - r.ringT, g.pullTime()) * 1.1);
+    x.globalAlpha = 0.5;
+    ring(x, X, Y, tight, gold ? '#ffe36a' : col, tight * 0.75, 1);
+    x.globalAlpha = 1;
+    ring(x, X, Y, rr, gold ? '#ffe36a' : '#ffffff', rr * 0.75, gold ? 3 : 2);
+  }
+
+  /** Anglerfish lights breathe like a bite, but green, with no line and no pips. */
   private drawDecoys(g: Game) {
     const x = this.x, L = this.L;
-    const rt = g.ringTime();
     for (const d of g.decoys) {
       const X = L.X(d.x), Y = L.Y(d.z);
-      const t = ((g.now - d.t0) % (rt + 0.5)) / rt;
-      const k = Math.max(0, 1 - t);
-      const base = 0.42 * L.u * 1.3;
-      if (t <= 1) ring(x, X, Y, base * (1 + k * 3.6), '#b0ff8a', base * (1 + k * 3.6) * 0.75, 2);
-      ring(x, X, Y, base, '#ffffff', base * 0.75);
+      const tight = 0.42 * L.u * 2.9, rr = tight * (1 + g.ringOpen(g.now - d.t0) * 1.3);
+      ring(x, X, Y, rr, '#b0ff8a', rr * 0.75, 2);
+      ring(x, X, Y, tight, '#dff4ff', tight * 0.75, 1);
       disc(x, X, Y - 1 - Math.abs(Math.sin(this.time * 6)) * 2, 1.5, '#d0ff9a');
     }
   }
@@ -644,15 +667,21 @@ export class View {
     if (!ringB || !g.boss) return;
     const x = this.x, L = this.L;
     const t = g.now - ringB.t0;
-    const k = Math.max(0, 1 - t / ringB.ringTime);
     const big = g.boss.phase === 3 ? 2.2 : 1;
-    const base = 0.42 * L.u * 1.3 * big;
+    const base = 0.42 * L.u * 1.7 * big;
     const X = L.X(ringB.x), Y = L.Y(ringB.z);
-    const g0 = ringB.ringTime - 0.12, g1 = ringB.ringTime + 0.18;
-    ring(x, X, Y, base, g.now < g.boss.flinchUntil ? '#ff5050' : t >= g0 && t <= g1 ? '#ffe36a' : '#ffffff', base * 0.75, 1);
+    // The outer ring is the time left; the inner one swells with every tap.
+    const left = Math.max(0, Math.min(1, 1 - t / ringB.time));
+    const cr = base * 2.2, steps = Math.round(cr * 7);
     x.globalAlpha = t < 0 ? 0.3 : 1;
-    const ar = t < 0 ? base * 4.6 : base * (1 + k * 3.6);
-    ring(x, X, Y, ar, '#ff6a3a', ar * 0.75, 2);
+    x.fillStyle = left < 0.3 ? '#ff5050' : '#ff9a3a';
+    for (let i = 0; i < steps * left; i++) {
+      const a = -Math.PI / 2 + (i / steps) * Math.PI * 2;
+      x.fillRect(Math.round(X + Math.cos(a) * cr), Math.round(Y + Math.sin(a) * cr * 0.75), 2, 2);
+    }
+    const k = 1 - Math.max(0, ringB.left) / ringB.taps;
+    const rr = base * (0.8 + k * 1.2) * (1 + Math.sin(this.time * 14) * 0.08);
+    ring(x, X, Y, rr, '#ffe36a', rr * 0.75, 2);
     x.globalAlpha = 1;
   }
 

@@ -88,7 +88,7 @@ export class Hud {
       <div id="panel"></div>
       <div id="banner"></div>
       <div id="toasts"></div>
-      <div id="reel"><div class="label">REEL IT IN!</div><div class="track"><div class="needle"></div></div><div class="prog"><div></div></div><div class="hint">Hold the mouse button to reel — keep the needle in the green</div></div>
+      <div id="reel"><div class="label">REEL IT IN!</div><div class="track"><div class="fill"></div></div><div class="hint">CLICK ON GOLD!</div></div>
       <div id="flash"></div>
       <div id="modal"></div>
       <div id="dev"></div>
@@ -352,7 +352,7 @@ export class Hud {
     this.bossEl.classList.toggle('show', !!b);
     this.ui.classList.toggle('bossfight', !!b);
     if (b) {
-      const names = ['', '1 · THE PULL — hold to reel, keep it in the green', '2 · THE DIVE — hit every ring as it closes', '3 · THE SURFACE — Perfects pull harder'];
+      const names = ['', '1 · THE PULL — click on gold to haul it up', '2 · THE DIVE — tap each bobber in time', '3 · THE SURFACE — tap through every surge'];
       $('.phase', this.bossEl).textContent = names[b.phase] + (b.attempts > 1 ? `  (attempt ${b.attempts})` : '');
       const dots = b.phase === 1 ? '' : b.rings.map((r, i) => `<span class="${r.result || (i === b.idx ? 'now' : '')}"></span>`).join('');
       const dEl = $('.dots', this.bossEl);
@@ -398,10 +398,13 @@ export class Hud {
     // Reel bar.
     const r = g.reel;
     this.reelEl.classList.toggle('show', !!r);
+    this.ui.classList.toggle('fighting', !!r);
     if (r) {
-      $('.needle', this.reelEl).style.left = `${r.needle * 100}%`;
-      $('.prog div', this.reelEl).style.width = `${Math.min(100, (r.progress / r.duration) * 100)}%`;
-      this.reelEl.classList.toggle('red', r.needle >= TUNING.reel.redMin);
+      $('.fill', this.reelEl).style.width = `${Math.min(100, r.progress * 100)}%`;
+      this.reelEl.classList.toggle('red', r.surgeT > 0 || r.empty > 0);
+      const hint = r.empty > 0 ? 'It is getting away! PULL!' : 'CLICK ON GOLD!';
+      const hEl = $('.hint', this.reelEl);
+      if (hEl.textContent !== hint) hEl.textContent = hint;
       const res = g.rods[r.rod].pending;
       const tension = r.tension > 0 ? ` <span class="tension">TENSION ${Math.round(r.tension * 100)}%</span>` : '';
       if (r.boss) $('.label', this.reelEl).innerHTML = `<span style="color:#ff6a3a">THE DEEPMAW</span> PULLS!`;
@@ -420,6 +423,9 @@ export class Hud {
   }
 
   // ------------------------------------------------------------------ feedback
+
+  /** The fight bar jumps with every tap. */
+  tugPulse() { $('.track', this.reelEl).animate([{ transform: 'scale(1.04, 1.18)' }, { transform: 'scale(1)' }], { duration: 110 }); }
 
   /** The ending: credits roll over the rising camera, then Endless (Tidal) mode. */
   ending(onDone: () => void) {
@@ -554,7 +560,8 @@ export class Hud {
     const tags: string[] = [];
     if (isNew) tags.push('<span class="tag">NEW!</span>');
     if (r.trophy) tags.push('<span class="tag">♛ TROPHY</span>');
-    if (r.perfect) tags.push('<span class="tag">PERFECT</span>');
+    if (r.flawless) tags.push(`<span class="tag">FLAWLESS +${Math.round(100 * (TUNING.pull.flawless - 1))}%</span>`);
+    else if (r.perfect) tags.push('<span class="tag">PERFECT</span>');
     if (r.pearls > 0) tags.push(`<span class="tag pearltag">+${r.pearls} Pearl${r.pearls > 1 ? 's' : ''} banked</span>`);
     d.innerHTML = `<img class="pt" data-sp="${sp.id}" alt="">${sp.junk ? '<div class="rar" style="color:#8a8478">Junk</div>' : `<div class="rar" style="color:${rar.color};-webkit-text-stroke:.6px #12303a">${rar.icon} ${rar.name}</div>`}
       <div class="nm">${sp.name}</div><div class="kg">${fmtKg(r.kg)}</div>
@@ -585,9 +592,8 @@ export class Hud {
       <label>Music <input type="range" min="0" max="1" step="0.05" data-k="music" value="${s.music}"></label>
       <label>Screen shake <input type="range" min="0" max="1" step="0.05" data-k="shake" value="${s.shake}"></label>
       <label>Flashes <input type="range" min="0" max="1" step="0.05" data-k="flash" value="${s.flash}"></label>
-      <label>Relaxed timing (hook windows ×1.5; timing feats are not earned) <input type="checkbox" data-k="relaxed" ${s.relaxed ? 'checked' : ''}></label>
       <label>Show tips (each one appears once, when it is needed) <input type="checkbox" data-k="tips" ${s.tips ? 'checked' : ''}></label>
-      <div style="font-size:13px;opacity:.75;margin-top:8px">Played ${fmtTime(this.g.meta.totalTime)} · ${st.catches} catches · ${st.perfects} perfects · best streak ${st.bestStreak}</div>
+      <div style="font-size:13px;opacity:.75;margin-top:8px">Played ${fmtTime(this.g.meta.totalTime)} · ${st.catches} catches · ${st.perfects} Perfect hooks · best streak ${st.bestStreak}</div>
       <div class="row"><button data-a="close">Resume</button><button data-a="export">Export save</button><button data-a="import">Import save</button><button data-a="tips">Replay tips</button><button class="danger" data-a="reset">Reset game</button></div>
       <textarea style="display:none"></textarea>
     </div>`;
@@ -603,7 +609,7 @@ export class Hud {
       this.cb.click();
       const a = b.dataset.a;
       if (a === 'close') this.toggleSettings();
-      if (a === 'tips') { this.g.meta.tips = []; this.g.save.settings.tips = true; this.toggleSettings(); this.toast('Tips will show again as things come up.'); }
+      if (a === 'tips') { this.g.meta.tips = []; this.g.meta.tipLog = {}; this.g.save.settings.tips = true; this.toggleSettings(); this.toast('Tips will show again as things come up.'); }
       if (a === 'export') { ta.style.display = 'block'; ta.value = this.cb.exportSave(); ta.select(); }
       if (a === 'import') {
         if (ta.style.display !== 'block') { ta.style.display = 'block'; ta.value = ''; ta.placeholder = 'Paste a save here, then press Import again'; return; }

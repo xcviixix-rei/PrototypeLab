@@ -1,5 +1,7 @@
 // In-run purchases (GDD §7). Everything here resets on prestige.
 
+import { TUNING } from './tuning';
+
 export type ShopTab = 'shop' | 'bait' | 'gear' | 'travel';
 
 export interface LevelUpgrade {
@@ -19,11 +21,11 @@ export const UPGRADES: LevelUpgrade[] = [
   { id: 'bitetime', name: 'Bite Time', base: 25, growth: 1.65, max: 10, zone: 0,
     desc: l => `Fish bite 7% sooner. Now ×${biteTimeMult(l).toFixed(2)} bite time` },
   { id: 'reelstrength', name: 'Reel Strength', base: 45, growth: 3.2, max: 3, zone: 0,
-    desc: l => `One tap fewer to reel a fish in. Now ${4 - l} taps (${Math.max(0, 2 - l)} after a Perfect)` },
+    desc: l => `Fish need 1 less pull to land. Now ${TUNING.quickReel.taps - l}, or ${Math.max(0, TUNING.quickReel.taps - TUNING.quickReel.perfectSkip - l)} after a Perfect hook (a gold pull counts as ${TUNING.pull.gold})` },
   { id: 'chum', name: 'Chum Bucket', base: 40, growth: 1.7, max: 10, zone: 0,
     desc: l => `Ripples cut +0.05 s more. Now ${(0.35 + 0.05 * l).toFixed(2)} s per ripple` },
   { id: 'sharphook', name: 'Sharp Hook', base: 60, growth: 1.75, max: 8, zone: 0,
-    desc: l => `Good window +0.02 s. Now ${(0.30 + 0.02 * l).toFixed(2)} s` },
+    desc: l => `Perfect window wider by 0.01 s. Now ${(2 * (TUNING.hook.perfectHalf + TUNING.hook.perfectPerSharpHook * l)).toFixed(2)} s` },
   { id: 'wideripple', name: 'Wide Ripple', base: 90, growth: 1.9, max: 5, zone: 0,
     desc: l => `Lure radius +10%. Now ${(1.5 * (1 + 0.1 * l)).toFixed(2)} m` },
   { id: 'longcast', name: 'Long Cast', base: 300, growth: 2.6, max: 4, zone: 0,
@@ -97,7 +99,7 @@ export const SPECIALS: SpecialDef[] = [
 /** Crew (GDD §7.6): each takes a rod, from the last rod backwards. */
 export interface CrewDef {
   id: string; name: string; cost: number; zone: number;
-  /** Chance to hook Good (never Perfect). */
+  /** Chance to hook a bite (never Perfect). */
   hook: number;
   /** Ripples per second while waiting. */
   ripple: number;
@@ -110,7 +112,7 @@ export interface CrewDef {
 }
 
 export const CREW: CrewDef[] = [
-  { id: 'nephew', name: 'The Nephew', cost: 25000, zone: 1, hook: 0.7, ripple: 0, reel: 0.3, xl: false, color: '#ff9a3a', desc: 'Takes a rod. Casts at random, never ripples, hooks Good 70% of the time' },
-  { id: 'oldsalt', name: 'Old Salt', cost: 2e6, zone: 1, hook: 0.9, ripple: 2, reel: 0.45, xl: false, color: '#3a6aff', desc: 'Takes a rod. Ripples at 2/s and hooks Good 90% of the time' },
+  { id: 'nephew', name: 'The Nephew', cost: 25000, zone: 1, hook: 0.7, ripple: 0, reel: 0.3, xl: false, color: '#ff9a3a', desc: 'Takes a rod. Casts at random, never ripples, hooks 70% of bites' },
+  { id: 'oldsalt', name: 'Old Salt', cost: 2e6, zone: 1, hook: 0.9, ripple: 2, reel: 0.45, xl: false, color: '#3a6aff', desc: 'Takes a rod. Ripples at 2/s and hooks 90% of bites' },
   { id: 'diver', name: 'The Diver', cost: 300e6, zone: 3, hook: 0.9, ripple: 2, reel: 0.6, xl: true, color: '#20c0a0', desc: 'Takes a rod. Reaches XL shadows and wins 60% of reel fights' },
 ];

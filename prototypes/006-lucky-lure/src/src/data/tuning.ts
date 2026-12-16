@@ -36,10 +36,20 @@ export const TUNING = {
     minBiteAfterLand: 0.5,
   },
 
+  /** The reel ring (GDD §4.5): it closes again after every click. A click on gold is a big pull. */
+  pull: {
+    /** Seconds per breath while reeling; gold comes half of this after each click. */
+    pulse: 1.0,
+    /** A gold pull counts as this many taps. */
+    gold: 3,
+    /** Perfect hook and only gold pulls: the fish sells for this much more. */
+    flawless: 1.3,
+  },
+
   /** Quick reel (GDD §4.5): taps that bring a hooked non-fighting fish in, and the rarity glow builds. */
   quickReel: {
     /** Taps needed before upgrades; a Perfect hook skips some. 0 lands at once. */
-    taps: 4,
+    taps: 8,
     perfectSkip: 2,
     /** Taps count at most this often per bobber. */
     maxPerSecond: 12,
@@ -51,27 +61,36 @@ export const TUNING = {
     pull: 0.45,
   },
 
+  /** The bite (GDD §4.4): a ring breathes in and out around the bobber. Any click hooks; on the tight point it is Perfect. */
   hook: {
-    ringTime: 0.8,
-    goodEarly: 0.12,
-    goodLate: 0.18,
-    perfectHalf: 0.035,
-    flinchLockout: 0.25,
+    /** Seconds per breath; the ring is tightest in the middle of each. */
+    pulse: 1.1,
+    /** Breaths before the fish breaks free. */
+    pulses: 4,
+    /** A hook this close to the tight point (seconds, either side) is Perfect. */
+    perfectHalf: 0.09, perfectPerSharpHook: 0.005,
+    /** Clicks this soon after the bite are leftover lure taps and do nothing. */
+    grace: 0.25,
+    /** Seconds a crew member takes to hook a bite. */
+    crewDelay: [0.68, 0.98] as [number, number],
   },
 
+  /** Big-fish fights (GDD §4.5): a tug of war won by tapping. `progress` runs 0..1. */
   reel: {
-    /** Seconds of progress needed, by rarity index (only Epic+ fight in shallow zones). */
-    duration: [0, 0, 1.2, 1.5, 2.5, 3.5],
-    riseRate: 1.15,
-    fallRate: 0.95,
-    greenMin: 0.28,
-    redMin: 0.84,
-    maxRedTime: 0.4,
-    thrashEvery: [0.4, 0.9] as [number, number],
-    thrashPower: [0.12, 0.26] as [number, number],
-    /** Seconds of slack (needle below green) before the fish shakes loose. */
-    maxSlack: 2.5,
-    biteHoldDuringReel: 1.0,
+    /** Taps to win if the fish never pulled back, by rarity index (only Epic+ fight in shallow zones). */
+    taps: [0, 0, 14, 16, 20, 22],
+    /** Share of the bar the fish drags back per second, by rarity index. */
+    drag: [0, 0, 0.03, 0.03, 0.03, 0.03],
+    start: 0.2, perfectStart: 0.45,
+    /** Now and then the fish surges and takes back a chunk of the bar. */
+    surgeEvery: [1.2, 2.2] as [number, number], surge: 0.04,
+    /** Full line tension makes the fish pull this much harder. */
+    tensionPull: 0.6,
+    maxPerSecond: 12,
+    /** The fish only gets away after the bar has been empty this long. */
+    escapeAfter: 3,
+    /** Seconds a crew member fights, by rarity index. */
+    crewTime: [0, 0, 2, 2.3, 3.3, 4.3],
   },
 
   reveal: {
@@ -79,14 +98,14 @@ export const TUNING = {
   },
 
   streak: {
-    perGood: 1,
+    perHook: 1,
     perPerfect: 2,
     multPerPoint: 0.02,
     baseCap: 1.5,
     decayAfter: 5,
     decayPerSecond: 2,
-    /** Share of the streak a miss leaves. */
-    missKeeps: 0.5,
+    /** Share of the streak left after touching an anglerfish light. */
+    decoyKeeps: 0.5,
     tiers: [10, 25, 50, 100],
   },
 
@@ -102,7 +121,7 @@ export const TUNING = {
     golden: { chance: 0.01, mult: 5 },
     albino: { chance: 0.006, mult: 3 },
     giant: { chance: 0.005, size: 3 },
-    cursed: { chance: 0.004, mult: 10, seconds: 10, biteSlow: 2, ringFast: 1.3 },
+    cursed: { chance: 0.004, mult: 10, seconds: 10, biteSlow: 2, extraTaps: 2 },
   },
 
   /** River current (GDD §6.2). The current flows toward +X. */
@@ -123,9 +142,9 @@ export const TUNING = {
   fever: { atStreak: 25, seconds: 8, cooldown: 60 },
 
   prestige: {
-    coinFactor: 8, coinExp: 0.36, unlockZone: 2,
+    coinFactor: 5.5, coinExp: 0.36, unlockZone: 2,
     /** Pearls from coins above `coinKnee` count at this share, so one huge run cannot pay for the whole tree. Not in Endless. */
-    coinKnee: 70, coinOver: 0.1,
+    coinKnee: 50, coinOver: 0.1,
   },
 
   /** Deep Sea darkness (GDD §6.4). */
@@ -146,9 +165,12 @@ export const TUNING = {
     teaserEvery: [150, 220] as [number, number], teaserLife: 38, lureMult: 0.5,
   },
   deepmaw: {
-    pullDuration: 12, pullThrash: 1.5,
-    diveRings: 4, diveGap: 0.25,
-    surfaceRings: 8, surfaceRingStart: 1.0, surfaceRingEnd: 0.6, surfaceGoal: 7, perfectPull: 1.5,
+    /** Phase 1: one long tug of war. */
+    pullTaps: 48, pullDrag: 0.02,
+    /** Phase 2: bobbers to tap up, one after another, each within `diveTime` seconds. */
+    dives: 4, diveTaps: 5, diveTime: 3.5, diveGap: 0.25, diveDist: [7.5, 10.5] as [number, number],
+    /** Phase 3: surges to answer, each shorter than the last; `surfaceGoal` pull wins. */
+    surges: 8, surgeTaps: 4, surgeTimeStart: 2.4, surgeTimeEnd: 1.6, surfaceGoal: 7, perfectPull: 1.5, /** Phase 2-3 targets finished with this share of the time left count as Perfect. */ perfectLeft: 0.5,
     /** Landing value: at least this, or ten minutes of current income. */
     minValue: 50e9, incomeSeconds: 600,
   },

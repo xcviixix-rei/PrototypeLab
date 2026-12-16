@@ -6,7 +6,7 @@ This folder (`prototypes/006-lucky-lure/src/`) is the **source**. `npm run build
 `prototype-lab:006-lucky-lure:`. Paths below are relative to this folder; run the commands from here.
 
 A fast, gambling-flavoured **pixel-art fishing incremental** for the web (later Steam). Tap the water to lure
-fish, hook on the beat, roll for rarity, and dive from a backyard pond to the Abyss in 3–5 hours.
+fish, hook them and pull them in on a breathing ring, roll for rarity, and dive from a backyard pond to the Abyss in 3–5 hours.
 
 **The design source of truth is [`docs/GDD.md`](docs/GDD.md).** Read it before any gameplay work.
 
@@ -17,7 +17,7 @@ fish, hook on the beat, roll for rarity, and dive from a backyard pond to the Ab
 - Phases 1–4 are built (Pond to the Deepmaw, ending, Endless, polish): `npx vite --port 5176 --strictPort`,
   then open http://localhost:5176. Next: hand playtests and the balance fixes they turn up; the desktop
   wrapper / Steam only when the user asks.
-- Keys: Space hooks, 1–4 pick a rod, Esc settings, F3 dev overlay (fps, draw calls), F8 trailer mode
+- Keys: Space hooks and reels, 1–4 pick a rod, Esc settings, F3 dev overlay (fps, draw calls), F8 trailer mode
   (no UI; M forces the next player catch to Mythic).
 - Since Phase 4: Orders board (`src/data/orders.ts`, GDD §7.11), shop icons (`src/ui/icons.ts`); portraits
   and ambient life now come from the 2D renderer (`fishPortrait`, `View.drawAmbient`; keep ambient out of the lanes).
@@ -31,6 +31,10 @@ fish, hook on the beat, roll for rarity, and dive from a backyard pond to the Ab
   `src/ui/treeart.ts` its art. A new skill needs an icon `public/art/na/tree/<id>.png` and a cell ≥ 55 px from others.
 - Core loop since GDD v0.8: bite countdown arc, **quick reel** (rod state `landing`, `TUNING.quickReel`,
   GDD §4.5a) for Common–Rare, upgrades Bite Time and Reel Strength. The sim bot taps landing rods first.
+  Reeling and fights use the same ring (v1.9, `TUNING.pull`, GDD §4.5a): each click pulls and reopens it, gold pulls ×3,
+  Perfect hook + only gold = Flawless (+30% value). Boss phases 2–3 are plain taps. The bite is a **breathing ring** (v1.8, `TUNING.hook`, GDD §4.4): any
+  click hooks, gold = Perfect, 4 breaths and the fish breaks free. A mistimed click must never lose the fish (the user
+  found the old one-chance ring too hard, and no ring at all too empty). Skill id `noflinch` = Tandem Reel.
 - Art since GDD v1.1: a **top-down pixel board built from the Ninja Adventure pack**, rendered in `src/r2d/`
   (`pix.ts` helpers, `fishart.ts` fish sprites, `sprites.ts` small props, `pack.ts` the **Ninja Adventure
   pack** (CC0, sheets in `public/art/na/`, loaded before boot): tiles, scenery and the people, `board.ts`

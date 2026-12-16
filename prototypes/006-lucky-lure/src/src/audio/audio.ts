@@ -112,6 +112,7 @@ export class Audio {
     this.tone('triangle', mtof(m + 12), mtof(m + 12) * 0.98, 0.05, 0.05);
   }
   bite() { if (!this.ok()) return; this.tone('square', 1320, 1320, 0.03, 0.05); this.noise(0.08, 0.12, 'bandpass', 900, 500, 0, 3); }
+  goldPull() { if (!this.ok()) return; this.tone('triangle', mtof(79), mtof(86), 0.1, 0.16); }
   tick() { if (!this.ok()) return; this.tone('square', 2200, 2200, 0.02, 0.05); }
   hook(perfect: boolean) {
     if (!this.ok()) return;
@@ -119,7 +120,6 @@ export class Audio {
     this.tone('triangle', 500, 1100, 0.08, 0.2);
     if (perfect) [0, 4, 7, 12].forEach((s, i) => this.tone('sine', mtof(84 + s), mtof(84 + s), 0.35, 0.12, i * 0.035));
   }
-  flinch() { if (!this.ok()) return; this.tone('sine', 160, 90, 0.12, 0.3); }
   miss() { if (!this.ok()) return; this.tone('triangle', 520, 380, 0.12, 0.18); this.tone('triangle', 390, 260, 0.2, 0.16, 0.12); }
   splash(big: number) { if (!this.ok()) return; this.noise(0.25 + big * 0.2, 0.22 + big * 0.1, 'lowpass', 3500, 400); }
   coin(n = 1) {

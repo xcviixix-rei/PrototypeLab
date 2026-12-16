@@ -53,18 +53,18 @@ const coins = (v: number) => `${v >= 1e6 ? v / 1e6 + 'M' : v / 1e3 + 'K'} coins`
 one('blessing', "Sea's Blessing", 'centre', 0, 'Start every run with 100 coins and the Cricket bait', [], 0, 0);
 
 // ---------------------------------------------------------------- Angler (red, lower left)
-ranked('steady', 'Steady Hands', 'angler', [2, 4, 8], [0.1, 0.2, 0.35], 'Wider Good window', pct, ['blessing'], -1.3, 1);
+ranked('steady', 'Steady Hands', 'angler', [2, 4, 8], [0.15, 0.3, 0.5], 'A reeling pull can count twice', v => `${Math.round(v * 100)}% chance`, ['blessing'], -1.3, 1);
 ranked('longarm', 'Long Arm', 'angler', [3, 6, 12], [0.1, 0.2, 0.35], 'Cast further', pct, ['steady'], -2.7, 0.25);
 ranked('quickwrist', 'Quick Wrist', 'angler', [4, 8, 16], [0.1, 0.15, 0.25], 'Each ripple cuts more bite time', v => `+${v.toFixed(2)} s`, ['steady'], -2.9, 1.7);
-ranked('eagle', 'Eagle Eye', 'angler', [3, 8, 16], [0.2, 0.4, 0.65], 'Wider Perfect window', pct, ['steady'], -2.1, 2.45);
-one('noflinch', 'No Flinch', 'angler', 6, 'Clicking early no longer locks the bobber', ['eagle'], -3.5, 2.8);
-ranked('irongrip', 'Iron Grip', 'angler', [6, 12, 20], [0.2, 0.45, 0.8], 'The line lasts longer in the red during reel fights', pct, ['noflinch'], -4.8, 3.5);
+ranked('eagle', 'Eagle Eye', 'angler', [3, 8, 16], [0.1, 0.2, 0.35], 'Wider Perfect window', pct, ['steady'], -2.1, 2.45);
+one('noflinch', 'Tandem Reel', 'angler', 6, 'Reeling one fish also reels in your other hooked fish', ['eagle'], -3.5, 2.8);
+ranked('irongrip', 'Iron Grip', 'angler', [6, 12, 20], [0.2, 0.45, 0.8], 'Each pull is stronger in big-fish fights', pct, ['noflinch'], -4.8, 3.5);
 ranked('showtime', 'Showtime', 'angler', [6, 12, 22], [0.15, 0.3, 0.5], 'Perfect catches are worth more', pct, ['eagle:2'], -2, 3.8);
 ranked('doublehook', 'Double Hook', 'angler', [10, 18, 30], [0.2, 0.3, 0.45], 'Perfects can land a second fish', v => `${Math.round(v * 100)}% chance`, ['eagle:2'], -3.2, 3.95);
 one('chain', 'Chain Reaction', 'angler', 30, "A Perfect cuts every other rod's bite timer by 50%", ['doublehook'], -4.3, 4.5, { keystone: true });
 ranked('hotstreak', 'Hot Streak', 'angler', [4, 8, 16], [0.5, 1, 1.5], 'Higher streak multiplier cap', v => `+${v.toFixed(1)}`, ['steady:2'], -4.2, 0.95);
 ranked('momentum', 'Momentum', 'angler', [4, 8, 14], [1.5, 3, 5], 'Streaks hold longer before they fade', sec, ['hotstreak'], -5.5, 0.35);
-ranked('secondwind', 'Second Wind', 'angler', [6, 12, 20], [0.6, 0.7, 0.85], 'A miss keeps more of your streak (normally 50%)', v => `keeps ${Math.round(v * 100)}%`, ['hotstreak'], -5.7, 1.45);
+ranked('secondwind', 'Second Wind', 'angler', [6, 12, 20], [0.3, 0.5, 0.7], 'A fading streak drains more slowly', less, ['hotstreak'], -5.7, 1.45);
 one('fever', 'Fever', 'angler', 20, 'At streak 25, enter an 8 s Fever: instant bites, every hook Perfect. 60 s cooldown', ['hotstreak:2'], -5.5, 2.5, { keystone: true });
 ranked('feverpitch', 'Fever Pitch', 'angler', [12, 18, 28], [2, 4, 7], 'Fever lasts longer', sec, ['fever'], -6.8, 3);
 

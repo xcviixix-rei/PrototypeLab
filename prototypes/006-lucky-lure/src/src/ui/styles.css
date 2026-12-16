@@ -107,11 +107,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1a22; fon
 #reel { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); width: min(520px, 70vw); display: none; text-align: center; }
 #reel.show { display: block; }
 #reel .label { font-weight: 900; font-size: 20px; color: #fff; text-shadow: 0 3px 0 var(--edge); margin-bottom: 6px; }
-#reel .track { position: relative; height: 34px; border: 3px solid var(--edge); border-radius: 18px; background: linear-gradient(90deg, #8fb8c8 0 28%, #6ee07a 28% 84%, #ff5a5a 84%); box-shadow: var(--shadow); overflow: hidden; }
-#reel .needle { position: absolute; top: -4px; bottom: -4px; width: 8px; margin-left: -4px; background: #fff; border: 3px solid var(--edge); border-radius: 6px; }
-#reel .prog { margin-top: 8px; height: 12px; border: 3px solid var(--edge); border-radius: 8px; background: rgba(255,255,255,0.6); overflow: hidden; }
-#reel .prog div { height: 100%; width: 0%; background: var(--gold); }
-#reel .hint { color: #fff; font-weight: 800; text-shadow: 0 2px 0 var(--edge); margin-top: 6px; font-size: 14px; }
+#reel .track { position: relative; height: 34px; border: 3px solid var(--edge); border-radius: 18px; background: #17303c; box-shadow: var(--shadow); overflow: hidden; }
+#reel .fill { height: 100%; width: 0%; background: linear-gradient(180deg, #ffe89a, var(--gold) 45%, #d99a1e); }
+#reel.red .fill { background: linear-gradient(180deg, #ffb09a, #ff5a5a 45%, #b83030); }
+#reel .hint { color: #fff; font-weight: 800; text-shadow: 0 2px 0 var(--edge); margin-top: 6px; font-size: 20px; }
 #reel.red .track { animation: shakex 0.1s infinite; }
 @keyframes shakex { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(3px); } }
 
@@ -222,7 +221,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1a22; fon
 #ui.tidal #coins { box-shadow: var(--shadow), 0 0 18px rgba(120, 220, 255, 0.9); }
 
 #ui.bossfight #toasts { top: 150px; }
-#ui.bossfight #banner { display: none; }
+#ui.bossfight #banner, #ui.bossfight #conch, #ui.bossfight #tabs { display: none !important; }
 
 /* Trailer capture mode (F8): no UI at all. */
 body.trailer #ui, body.trailer #tree { display: none !important; }
@@ -336,7 +335,7 @@ body.pixel-ui #hint::after { border-top-color: var(--dark); }
 body.pixel-ui .card .tag { background: var(--dark); color: #fff; }
 body.pixel-ui .card .tag.pearltag { background: #7a5ad0; }
 /* Wells, cards and chips. */
-body.pixel-ui #streak .bar, body.pixel-ui #reel .prog, body.pixel-ui #boss .pull, body.pixel-ui #order .bar { background: var(--well); }
+body.pixel-ui #streak .bar, body.pixel-ui #boss .pull, body.pixel-ui #order .bar { background: var(--well); }
 body.pixel-ui .log-card { background: #2f3561; box-shadow: var(--bevel); }
 body.pixel-ui .log-card.unknown { background: var(--well); color: #6a7098; box-shadow: none; }
 body.pixel-ui .log-zone { border-bottom-color: #4b5490; color: #ffcc3a; }
@@ -359,7 +358,13 @@ body.pixel-ui #modal select, body.pixel-ui #modal textarea { background: var(--w
 body.pixel-ui img.pt { aspect-ratio: 72 / 42; }
 body.pixel-ui .card img.pt { width: 144px; }
 /* The angler stands at the bottom centre of the board: fight bars sit just above the dock. */
-body.pixel-ui #reel { bottom: 200px; }
+/* Up top, so it never covers the ring the player is watching; toasts make room. */
+body.pixel-ui #reel { top: 66px; bottom: auto; width: min(420px, 50vw); }
+body.pixel-ui #reel .track { height: 24px; }
+body.pixel-ui #reel .hint { font-size: 16px; }
+body.pixel-ui #ui.fighting #toasts { top: 156px; }
+body.pixel-ui #ui.bossfight #reel { top: 92px; }
+body.pixel-ui #ui.bossfight.fighting #toasts { top: 184px; }
 body.pixel-ui #keep { bottom: 300px; }
 body.pixel-ui #netbtn.ready { background: #7ee8a8; }
 body.pixel-ui #netbtn.armed { background: #ffcc3a; }
@@ -532,7 +537,7 @@ body.pixel-ui #panel h2 button.close {
 }
 body.pixel-ui #panel h2 button.close:hover { border-image: var(--btn-h); background: none; }
 /* Wells, logs, feats and chips in walnut and orange. */
-body.pixel-ui #streak .bar, body.pixel-ui #reel .prog, body.pixel-ui #boss .pull, body.pixel-ui #order .bar { background: var(--well); }
+body.pixel-ui #streak .bar, body.pixel-ui #boss .pull, body.pixel-ui #order .bar { background: var(--well); }
 body.pixel-ui #streak .bar { border-color: var(--dark); box-shadow: inset 0 0 0 3px var(--wood), var(--shadow); }
 body.pixel-ui .log-card { background: #554c3a; box-shadow: inset 0 0 0 3px #34312c; }
 body.pixel-ui .log-card.unknown { background: var(--well); color: #8a7e66; box-shadow: none; }

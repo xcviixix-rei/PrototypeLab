@@ -25,6 +25,8 @@ export interface CatchResult {
   mutation: string | null;
   value: number;
   perfect: boolean;
+  /** Perfect hook and only gold pulls. */
+  flawless?: boolean;
   newMarks: number;
   pearls: number;
   source: CatchSource;
@@ -46,8 +48,12 @@ export interface Rod {
   reelTapT: number;
   reelAutoT: number;
   shadowId: number;
-  ringT: number;
-  flinchUntil: number;
+  /** Where the fish was hooked: taps there still reel while the bobber moves in. */
+  hookX: number; hookZ: number;
+  /** When the bite ring started breathing, and how many tight points have passed. */
+  ringT: number; beats: number;
+  /** Still on for a Flawless catch, and gold pulls so far. */
+  clean: boolean; golds: number;
   rippleTimes: number[];
   rippleCount: number;
   pending: CatchResult | null;
@@ -84,27 +90,30 @@ export interface Shadow {
 
 export interface Reel {
   rod: number;
-  needle: number;
+  /** 0..1: at 1 the fish is landed. */
   progress: number;
-  duration: number;
-  red: number;
-  slack: number;
-  holding: boolean;
-  nextThrash: number;
-  thrash: number;
+  /** Taps to win if the fish never pulled back. */
+  taps: number;
+  /** Share of the bar lost per second. */
+  drag: number;
+  /** Seconds the bar has been empty. */
+  empty: number;
+  nextSurge: number;
+  surgeT: number;
+  tapT: number;
   /** Abyss line tension carried over from the last fight (0..1). */
   tension: number;
   /** This is phase 1 of the Deepmaw fight. */
   boss: boolean;
 }
 
-/** An anglerfish's fake bobber light in the Deep Sea: clicking it counts as a Miss. */
+/** An anglerfish's fake bobber light in the Deep Sea: clicking it costs half the streak. */
 export interface Decoy { id: number; x: number; z: number; t0: number; until: number }
 
-/** One approach ring of the Deepmaw fight (phases 2 and 3). */
-export interface BossRing { x: number; z: number; t0: number; ringTime: number; result: '' | 'perfect' | 'good' | 'miss' }
+/** One target of the Deepmaw fight (phases 2 and 3): tap it `left` more times within `time` seconds. */
+export interface BossRing { x: number; z: number; t0: number; time: number; taps: number; left: number; tapT: number; result: '' | 'perfect' | 'good' | 'miss' }
 
-/** The three-phase Deepmaw fight (GDD §6.6). Phase 1 is a reel fight; 2 and 3 are ring sequences. */
+/** The three-phase Deepmaw fight (GDD §6.6). Phase 1 is a tug of war; 2 and 3 are targets to tap in time. */
 export interface BossFight {
   rod: number;
   phase: 1 | 2 | 3;
@@ -114,7 +123,6 @@ export interface BossFight {
   pull: number;
   attempts: number;
   x: number; z: number;
-  flinchUntil: number;
 }
 
 export interface Gull { id: number; x: number; z: number; y: number; vx: number; t: number }
@@ -127,14 +135,16 @@ export type GameEvent =
   | { t: 'land'; rod: number; x: number; z: number; upstream: boolean }
   | { t: 'tap'; x: number; z: number; effective: boolean; rod: number; count: number }
   | { t: 'bite'; rod: number }
-  | { t: 'flinch'; rod: number }
+  | { t: 'beat'; rod: number; left: number }
+  | { t: 'fightTap'; rod: number; x: number; z: number; strong: boolean; gold: boolean }
+  | { t: 'surge'; rod: number }
   | { t: 'hook'; rod: number; perfect: boolean; result: CatchResult }
   | { t: 'miss'; rod: number; streakLost: number }
   | { t: 'reelStart'; rod: number; result: CatchResult }
   | { t: 'reelEnd'; rod: number; landed: boolean; result: CatchResult }
   | { t: 'catch'; rod: number; result: CatchResult; x: number; z: number }
   | { t: 'streakTier'; tier: number; streak: number }
-  | { t: 'reelTap'; rod: number; left: number; total: number; rarity: number; auto: boolean }
+  | { t: 'reelTap'; rod: number; left: number; total: number; rarity: number; auto: boolean; gold: boolean }
   | { t: 'reveal'; feature: string }
   | { t: 'seen'; item: string }
   | { t: 'purchase'; item: string }
@@ -300,20 +310,34 @@ export class Game {
   castRange() { return TUNING.cast.baseRange * (1 + 0.15 * this.lvl('longcast')) * (1 + this.fx('longarm')); }
   lureRadius() { return TUNING.lure.radius * (1 + 0.1 * this.lvl('wideripple')); }
   rippleCut() { return TUNING.lure.cutPerRipple + 0.05 * this.lvl('chum') + this.fx('quickwrist'); }
-  relaxedMult() { return this.save.settings.relaxed ? 1.5 : 1; }
   cursed(rod?: Rod) { return !!rod && this.now < rod.curseUntil; }
-  ringTime(rod?: Rod) {
-    const curse = this.cursed(rod) ? 1 / TUNING.mutations.cursed.ringFast : 1;
-    return TUNING.hook.ringTime * (this.event?.def.ringMult ?? 1) * curse;
+  /** Seconds per breath of the bite ring. */
+  pulseTime() { return TUNING.hook.pulse * (this.event?.def.pulse ?? 1); }
+  /** Seconds either side of the tight point that count as Perfect. */
+  perfectHalf() { const H = TUNING.hook; return (H.perfectHalf + H.perfectPerSharpHook * this.lvl('sharphook')) * (1 + this.fx('eagle')) * (this.event?.def.pulse ?? 1); }
+  /** The bite ring `t` seconds in: 1 = wide open, 0 = tight on the bobber. */
+  ringOpen(t: number, P = this.pulseTime()) { return (1 + Math.cos(2 * Math.PI * t / P)) / 2; }
+  /** Seconds between `t` and the nearest tight point. */
+  offBeat(t: number, P = this.pulseTime()) { return Math.abs((t % P) - P / 2); }
+  /** Seconds per breath of the reel ring. */
+  pullTime() { return TUNING.pull.pulse * (this.event?.def.pulse ?? 1); }
+  /** Would a click on this hooked fish be a gold pull right now? */
+  pullGold(rod: Rod) { return this.offBeat(this.now - rod.ringT, this.pullTime()) <= this.perfectHalf(); }
+  /** The player's click on the reel ring: says if it was gold, and opens the ring again. */
+  private pull(rod: Rod) {
+    const gold = this.pullGold(rod);
+    if (gold) rod.golds++; else rod.clean = false;
+    rod.ringT = this.now;
+    return gold;
   }
-
-  goodWindow(rod?: Rod): [number, number] {
-    const bonus = 0.02 * this.lvl('sharphook');
-    const m = this.relaxedMult() * (1 + this.fx('steady'));
-    const c = this.ringTime(rod);
-    return [c - (TUNING.hook.goodEarly + bonus / 2) * m, c + (TUNING.hook.goodLate + bonus / 2) * m];
+  /** Breaths left before the fish on this rod breaks free. */
+  breathsLeft(rod: Rod) { return TUNING.hook.pulses - Math.floor((this.now - rod.ringT) / this.pulseTime()); }
+  /** Taps the next fish takes on this rod. */
+  reelTaps(rod: Rod, perfect: boolean) {
+    const Q = TUNING.quickReel;
+    return Math.max(0, Q.taps - this.lvl('reelstrength') - (perfect ? Q.perfectSkip : 0) + (this.cursed(rod) ? TUNING.mutations.cursed.extraTaps : 0) + (this.event?.def.taps ?? 0));
   }
-  perfectHalf() { return TUNING.hook.perfectHalf * this.relaxedMult() * (1 + this.fx('eagle')); }
+  private doubleTap() { return this.rngWorld.chance(this.fx('steady')); }
 
   streakCap() { return TUNING.streak.baseCap + 0.25 * this.lvl('streakcap') + this.fx('hotstreak'); }
   streakMult() { return Math.min(1 + TUNING.streak.multPerPoint * Math.floor(this.streak), this.streakCap()); }
@@ -436,7 +460,7 @@ export class Game {
     while (this.rods.length < this.run.rodSlots) {
       this.rods.push({
         index: this.rods.length, state: 'ready', stateT: 0, x: 0, z: -3, biteTimer: 0, biteStart: 1, reelLeft: 0, reelTotal: 0, reelTapT: -1, reelAutoT: 0, landT: 0,
-        shadowId: -1, ringT: 0, flinchUntil: 0, rippleTimes: [], rippleCount: 0, pending: null,
+        shadowId: -1, hookX: 0, hookZ: 0, ringT: 0, beats: 0, clean: false, golds: 0, rippleTimes: [], rippleCount: 0, pending: null,
         crew: null, crewT: 1, crewHookAt: Infinity, crewReelEnd: 0, droneT: 0, curseUntil: 0, castLuck: 0, lastLandT: -99,
       });
     }
@@ -491,12 +515,18 @@ export class Game {
       }
       case 'bitehold':
         if (!this.reel) this.startBite(rod);
-        else if (rod.stateT > TUNING.reel.biteHoldDuringReel) this.missRod(rod);
         break;
       case 'bite': {
-        const t = this.now - rod.ringT;
-        if (crew && t >= rod.crewHookAt) { this.hook(rod, false); break; }
-        if (t > this.goodWindow(rod)[1]) this.missRod(rod);
+        if (crew) {
+          if (rod.stateT >= rod.crewHookAt) this.hook(rod, false);
+          else if (rod.stateT > TUNING.hook.crewDelay[1]) this.missRod(rod);
+          break;
+        }
+        // The ring holds its breath while the player fights another fish.
+        if (this.reel) { rod.ringT += dt; break; }
+        const t = this.now - rod.ringT, P = this.pulseTime();
+        if (t >= P * TUNING.hook.pulses) { this.missRod(rod); break; }
+        if (t >= P * (rod.beats + 0.5)) { rod.beats++; this.emit({ t: 'beat', rod: rod.index, left: TUNING.hook.pulses - rod.beats }); }
         break;
       }
       case 'landing': {
@@ -541,20 +571,13 @@ export class Game {
 
   private startBite(rod: Rod) {
     this.setState(rod, 'bite');
-    rod.ringT = this.now;
-    rod.flinchUntil = 0;
-    const crew = this.crewDef(rod);
-    rod.crewHookAt = Infinity;
-    if (crew) {
-      const p = Math.min(0.98, crew.hook + this.fx('trained'));
-      if (this.rngWorld.chance(p)) {
-        const [g0, g1] = this.goodWindow(rod);
-        // Crew never land a Perfect: aim inside Good but outside the Perfect band.
-        const c = this.ringTime(rod), ph = this.perfectHalf();
-        rod.crewHookAt = this.rngWorld.chance(0.5) ? this.rngWorld.range(g0 + 0.01, c - ph - 0.005) : this.rngWorld.range(c + ph + 0.005, g1 - 0.01);
-      }
-    }
     this.emit({ t: 'bite', rod: rod.index });
+    const crew = this.crewDef(rod);
+    rod.ringT = this.now;
+    rod.beats = 0;
+    if (!crew) { if (this.feverOn()) this.hook(rod, true); return; }
+    const D = TUNING.hook.crewDelay;
+    rod.crewHookAt = this.rngWorld.chance(Math.min(0.98, crew.hook + this.fx('trained'))) ? this.rngWorld.range(D[0], D[1]) : Infinity;
   }
 
   private castRod(rod: Rod, x: number, z: number) {
@@ -612,21 +635,23 @@ export class Game {
     this.emit({ t: 'land', rod: rod.index, x: rod.x, z: rod.z, upstream });
   }
 
+  /** Nobody hooked the bite in time: the fish breaks free. It costs the fish, not the streak. */
   private missRod(rod: Rod) {
-    const crew = !!rod.crew;
-    let lost = 0;
-    if (!crew) {
-      const kept = this.streak * this.fx('secondwind', TUNING.streak.missKeeps);
-      lost = Math.floor(this.streak - kept + 0.5);
-      this.streak = kept;
+    if (!rod.crew) {
       this.meta.stats.misses++;
       this.run.counters.noMiss = 0;
       this.run.counters.perfectRow = 0;
-      if (this.curseWatch) this.curseWatch = null;
     }
     this.releaseShadow(rod, true);
     this.setState(rod, 'recover');
-    this.emit({ t: 'miss', rod: rod.index, streakLost: lost });
+    this.emit({ t: 'miss', rod: rod.index, streakLost: 0 });
+  }
+
+  /** The player's click on a biting bobber: always hooks; Perfect at the tight point. */
+  private tryHook(rod: Rod) {
+    const t = this.now - rod.ringT;
+    if (t < TUNING.hook.grace) return;
+    this.hook(rod, this.offBeat(t) <= this.perfectHalf());
   }
 
   // ------------------------------------------------------------------ input
@@ -635,35 +660,30 @@ export class Game {
 
   /** Pointer down on the water plane at world (x, z). */
   pointerDown(x: number, z: number) {
-    if (this.reel) { this.reel.holding = true; return; }
+    if (this.reel) { this.fightTap(); return; }
     if (this.boss) { this.bossClick(x, z); return; }
 
     const lr = this.lureRadius();
-    // 1. Hook attempts on biting bobbers.
-    let biting: Rod | null = null, bestScore = Infinity;
+    // 1. Reel taps on a hooked fish: near its bobber, or still where it was hooked.
+    //    A biting bobber wins when it is closer to the click.
+    const landing = this.landingNear(x, z, lr * 1.2);
+    let biting: Rod | null = null;
+    let bestD = landing ? Math.hypot(landing.x - x, landing.z - z) : lr;
     for (const r of this.playerRods()) {
       if (r.state !== 'bite') continue;
-      if (Math.hypot(r.x - x, r.z - z) > lr) continue;
-      const score = Math.abs((this.now - r.ringT) - this.ringTime(r));
-      if (score < bestScore) { bestScore = score; biting = r; }
+      const d = Math.hypot(r.x - x, r.z - z);
+      if (d <= Math.min(bestD, lr)) { bestD = d; biting = r; }
     }
     if (biting) { this.tryHook(biting); return; }
-
-    // 1a. Quick-reel taps on a hooked fish being brought in.
-    let landing: Rod | null = null, bestD = lr * 1.2;
-    for (const r of this.playerRods()) {
-      if (r.state !== 'landing') continue;
-      const d = Math.hypot(r.x - x, r.z - z);
-      if (d <= bestD) { bestD = d; landing = r; }
-    }
     if (landing) { this.reelTap(landing); return; }
 
-    // 1b. Anglerfish lights look like a bite. Touching one costs like a Miss.
+    // 1b. Anglerfish lights look like a bite. Touching one costs streak.
     const dec = this.decoys.find(d => Math.hypot(d.x - x, d.z - z) <= TUNING.deep.decoyHit);
     if (dec) {
       this.decoys = this.decoys.filter(d => d !== dec);
-      const lost = Math.floor(this.streak / 2 + 0.5);
-      this.streak /= 2;
+      const kept = this.streak * TUNING.streak.decoyKeeps;
+      const lost = Math.floor(this.streak - kept + 0.5);
+      this.streak = kept;
       this.meta.stats.misses++;
       this.run.counters.noMiss = 0;
       this.decoysDodged = 0;
@@ -688,26 +708,34 @@ export class Game {
     const rod = sel && sel.state === 'ready' && !sel.crew ? sel : mine.find(r => r.state === 'ready');
     if (rod) { this.castRod(rod, x, z); return; }
 
-    // 4. Buffer the cast for a rod that is about to be ready.
+    // 4. Nothing to cast: a tap anywhere helps reel.
+    const any = this.landingNear(x, z, Infinity);
+    if (any) { this.reelTap(any); return; }
+
+    // 5. Buffer the cast for a rod that is about to be ready.
     const soon = mine.some(r => (r.state === 'reveal' || r.state === 'recover') && r.stateT >= TUNING.reveal.returnDelay - TUNING.cast.inputBuffer);
     if (soon) this.pendingCast = { x, z, until: this.now + TUNING.cast.inputBuffer };
     this.emit({ t: 'tap', x, z, effective: false, rod: -1, count: 0 });
   }
 
-  pointerUp() { if (this.reel) this.reel.holding = false; }
-
-  /** Space: hook whichever biting bobber is closest to its ring contact. */
-  hookNearest() {
-    if (this.reel) return;
-    if (this.boss) { this.bossHook(); return; }
-    let best: Rod | null = null, bestScore = Infinity;
+  private landingNear(x: number, z: number, max: number): Rod | null {
+    let best: Rod | null = null, bestD = max;
     for (const r of this.playerRods()) {
-      if (r.state !== 'bite') continue;
-      const score = Math.abs((this.now - r.ringT) - this.ringTime(r));
-      if (score < bestScore) { bestScore = score; best = r; }
+      if (r.state !== 'landing') continue;
+      const d = Math.min(Math.hypot(r.x - x, r.z - z), Math.hypot(r.hookX - x, r.hookZ - z));
+      if (d <= bestD) { bestD = d; best = r; }
     }
-    if (best) { this.tryHook(best); return; }
-    const landing = this.playerRods().find(r => r.state === 'landing');
+    return best;
+  }
+
+  /** Space: hooks the biting bobber whose ring is tightest, or else pulls the hooked fish whose ring is. */
+  reelNearest() {
+    if (this.reel) { this.fightTap(); return; }
+    if (this.boss) { this.bossTap(); return; }
+    const biting = this.playerRods().filter(r => r.state === 'bite').sort((a, b) => this.offBeat(this.now - a.ringT) - this.offBeat(this.now - b.ringT))[0];
+    if (biting) { this.tryHook(biting); return; }
+    const off = (r: Rod) => this.offBeat(this.now - r.ringT, this.pullTime());
+    const landing = this.playerRods().filter(r => r.state === 'landing').sort((a, b) => off(a) - off(b))[0];
     if (landing) this.reelTap(landing);
   }
 
@@ -724,22 +752,6 @@ export class Game {
     if (!auto || effective) this.emit({ t: 'tap', x, z, effective, rod: auto ? -2 - rod.index : rod.index, count: rod.rippleCount });
   }
 
-  private tryHook(rod: Rod) {
-    const t = this.now - rod.ringT;
-    const [g0, g1] = this.goodWindow(rod);
-    if (this.now < rod.flinchUntil) return;
-    if (t < g0) {
-      if (this.tree('noflinch')) return;
-      rod.flinchUntil = this.now + TUNING.hook.flinchLockout;
-      this.meta.stats.flinches++;
-      this.emit({ t: 'flinch', rod: rod.index });
-      return;
-    }
-    if (t > g1) return; // the miss is handled by the update
-    const perfect = this.feverOn() || Math.abs(t - this.ringTime(rod)) <= this.perfectHalf();
-    this.hook(rod, perfect);
-  }
-
   private hook(rod: Rod, perfect: boolean) {
     const sh = this.shadowById(rod.shadowId);
     const size: ShadowSize = sh?.size ?? 'S';
@@ -752,7 +764,7 @@ export class Game {
       if (perfect) this.orderProgress('perfect', 1);
       if (c.perfectRow >= 10) this.feat('perfect10');
       if (c.perfectRow >= 25) this.feat('perfect25');
-      this.addStreak((perfect ? TUNING.streak.perPerfect : TUNING.streak.perGood) + (sh?.kind === 'salmon' ? 1 : 0));
+      this.addStreak((perfect ? TUNING.streak.perPerfect : TUNING.streak.perHook) + (sh?.kind === 'salmon' ? 1 : 0));
       this.lastHookT = this.now;
       if (perfect && this.tree('chain')) {
         for (const r of this.rods) if (r !== rod && r.state === 'waiting') r.biteTimer *= 0.5;
@@ -763,6 +775,11 @@ export class Game {
       luck: rod.castLuck, source: crew ? 'crew' : 'player', kind: sh?.kind ?? 'fish', noStreak: !!crew,
     });
     rod.pending = result;
+    rod.hookX = rod.x;
+    rod.hookZ = rod.z;
+    rod.ringT = this.now;
+    rod.clean = perfect && !crew;
+    rod.golds = 0;
     this.emit({ t: 'hook', rod: rod.index, perfect, result });
 
     const sp = SPECIES_BY_ID[result.speciesId];
@@ -771,27 +788,25 @@ export class Game {
     if (fights && !sp.junk) {
       this.setState(rod, 'reel');
       if (crew) {
-        rod.crewReelEnd = this.now + TUNING.reel.duration[result.rarity] + 0.8;
+        rod.crewReelEnd = this.now + TUNING.reel.crewTime[result.rarity];
       } else {
         const A = TUNING.abyss;
         // Line tension memory: fights too close together start where the last one left off.
         if (this.zoneIndex === 4) this.tension = this.now - this.lastReelEnd < A.tensionGap ? Math.min(A.tensionMax, this.tension + A.tensionStep * (1 - A.tensionStepCut * this.lvl('pressurereel')) * (1 - this.fx('calmnerves'))) : 0;
         else this.tension = 0;
-        this.reel = {
-          rod: rod.index, needle: 0.45 + this.tension * 0.2, progress: 0, duration: TUNING.reel.duration[result.rarity],
-          red: 0, slack: 0, holding: false, nextThrash: 0.5, thrash: 0, tension: this.tension, boss: false,
-        };
+        const R = TUNING.reel;
+        this.reel = this.newFight(rod.index, R.taps[result.rarity], R.drag[result.rarity], perfect ? R.perfectStart : R.start, this.tension, false);
       }
       this.emit({ t: 'reelStart', rod: rod.index, result });
     } else if (!crew && !this.feverOn()) {
       const Q = TUNING.quickReel;
-      const taps = Math.max(0, Q.taps - this.lvl('reelstrength') - (perfect ? Q.perfectSkip : 0));
+      const taps = this.reelTaps(rod, perfect);
       if (taps > 0) {
         rod.reelLeft = rod.reelTotal = taps;
         rod.reelTapT = -1;
         rod.reelAutoT = this.tree('drone') ? Q.droneEvery : Q.autoEvery;
         this.setState(rod, 'landing');
-        this.emit({ t: 'reelTap', rod: rod.index, left: taps, total: taps, rarity: result.rarity, auto: false });
+        this.emit({ t: 'reelTap', rod: rod.index, left: taps, total: taps, rarity: result.rarity, auto: false, gold: false });
       } else this.land_catch(rod, result);
     } else {
       this.land_catch(rod, result);
@@ -812,17 +827,25 @@ export class Game {
     if (!auto && this.now - rod.reelTapT < 1 / Q.maxPerSecond - 1e-6) return;
     rod.reelTapT = this.now;
     rod.reelAutoT = this.tree('drone') ? Q.droneEvery : Q.autoEvery;
+    const gold = !auto && this.pull(rod);
+    const power = (gold ? TUNING.pull.gold : 1) * (!auto && rod.reelLeft > 1 && this.doubleTap() ? 2 : 1);
+    rod.reelLeft = Math.max(0, rod.reelLeft - power);
     const o = W.castOrigin;
-    const step = Q.pull / rod.reelTotal;
-    rod.x += (o.x - rod.x) * step / (1 - step * (rod.reelTotal - rod.reelLeft));
-    rod.z += (o.z - rod.z) * step / (1 - step * (rod.reelTotal - rod.reelLeft));
-    rod.reelLeft--;
+    const k = Q.pull * (1 - rod.reelLeft / rod.reelTotal);
+    rod.x = rod.hookX + (o.x - rod.hookX) * k;
+    rod.z = rod.hookZ + (o.z - rod.hookZ) * k;
     const result = rod.pending!;
-    this.emit({ t: 'reelTap', rod: rod.index, left: rod.reelLeft, total: rod.reelTotal, rarity: result.rarity, auto });
+    this.emit({ t: 'reelTap', rod: rod.index, left: rod.reelLeft, total: rod.reelTotal, rarity: result.rarity, auto, gold });
     if (rod.reelLeft <= 0) this.land_catch(rod, result);
+    // Tandem Reel: the player's tap pulls every other hooked line too.
+    if (!auto && this.tree('noflinch')) for (const r of this.playerRods()) if (r !== rod && r.state === 'landing') this.reelTap(r, true);
   }
 
   private land_catch(rod: Rod, result: CatchResult) {
+    if (rod.clean && rod.golds > 0) {
+      result.flawless = true;
+      result.value = Math.round(result.value * TUNING.pull.flawless);
+    }
     this.credit(result);
     if (rod.state === 'reel') this.emit({ t: 'reelEnd', rod: rod.index, landed: true, result });
     this.emit({ t: 'catch', rod: rod.index, result, x: rod.x, z: rod.z });
@@ -850,35 +873,49 @@ export class Game {
 
   // ------------------------------------------------------------------ reel fight
 
+  private newFight(rod: number, taps: number, drag: number, start: number, tension: number, boss: boolean): Reel {
+    return { rod, progress: start, taps, drag, empty: 0, nextSurge: TUNING.reel.surgeEvery[0], surgeT: 0, tapT: -1, tension, boss };
+  }
+
+  /** One pull on the line in a big-fish fight. */
+  private fightTap() {
+    const r = this.reel!;
+    if (this.now - r.tapT < 1 / TUNING.reel.maxPerSecond - 1e-6) return;
+    r.tapT = this.now;
+    const rod = this.rods[r.rod];
+    const strong = this.doubleTap(), gold = this.pull(rod);
+    r.progress += (gold ? TUNING.pull.gold : 1) * (strong ? 2 : 1) * (1 + this.fx('irongrip')) / r.taps;
+    this.emit({ t: 'fightTap', rod: r.rod, x: rod.x, z: rod.z, strong, gold });
+  }
+
   private updateReel(dt: number) {
     const r = this.reel!;
     const T = TUNING.reel;
-    const maxRed = T.maxRedTime * (1 + this.fx('irongrip'));
     const rod = this.rods[r.rod];
-    r.needle += (r.holding ? T.riseRate : -T.fallRate) * dt;
-    r.nextThrash -= dt;
-    if (r.nextThrash <= 0) {
-      const hard = 1 + r.tension * 0.6 + (r.boss ? TUNING.deepmaw.pullThrash - 1 : 0);
-      r.nextThrash = this.rngWorld.range(T.thrashEvery[0], T.thrashEvery[1]) / Math.sqrt(hard);
-      r.thrash = this.rngWorld.range(T.thrashPower[0], T.thrashPower[1]) * hard;
+    const won = r.progress >= 1;
+    if (!won) {
+      const hard = 1 + r.tension * T.tensionPull;
+      r.progress -= r.drag * hard * dt;
+      r.surgeT = Math.max(0, r.surgeT - dt);
+      r.nextSurge -= dt;
+      if (r.nextSurge <= 0) {
+        r.nextSurge = this.rngWorld.range(T.surgeEvery[0], T.surgeEvery[1]);
+        r.progress -= T.surge * hard;
+        r.surgeT = 0.3;
+        this.emit({ t: 'surge', rod: r.rod });
+      }
+      r.empty = r.progress <= 0 ? r.empty + dt : 0;
+      r.progress = Math.max(0, r.progress);
     }
-    if (r.thrash > 0) {
-      const k = Math.min(r.thrash, dt * 2.2);
-      r.needle += k;
-      r.thrash -= k;
-    }
-    r.needle = clamp(r.needle, 0, 1);
-    if (r.needle >= T.redMin) r.red += dt;
-    else if (r.needle >= T.greenMin) r.progress += dt;
-    else r.slack += dt;
+    const lost = r.empty >= T.escapeAfter;
 
     if (r.boss) {
-      if (r.progress >= r.duration) { this.reel = null; this.bossPhase(2); }
-      else if (r.red > maxRed || r.slack > T.maxSlack) { this.reel = null; this.bossFail(); }
+      if (won) { this.reel = null; this.bossPhase(2); }
+      else if (lost) { this.reel = null; this.bossFail(); }
       return;
     }
     const result = rod.pending!;
-    if (r.progress >= r.duration) {
+    if (won) {
       this.reel = null;
       this.lastReelEnd = this.now;
       if (r.tension >= TUNING.abyss.tensionMax) this.feat('tension');
@@ -886,11 +923,12 @@ export class Game {
       c.reelRow = (c.reelRow ?? 0) + 1;
       if (c.reelRow >= 5) this.feat('reel5');
       this.land_catch(rod, result);
-    } else if (r.red > maxRed || r.slack > T.maxSlack) {
+    } else if (lost) {
       this.reel = null;
       this.lastReelEnd = this.now;
       this.meta.stats.snaps++;
       this.run.counters.reelRow = 0;
+      this.run.counters.noMiss = 0;
       this.emit({ t: 'reelEnd', rod: rod.index, landed: false, result });
       this.releaseShadow(rod, true);
       rod.pending = null;
@@ -1092,7 +1130,7 @@ export class Game {
     this.wasFever = fever;
     if (this.reel || fever) { this.lastHookT = Math.max(this.lastHookT, this.now - 1); return; }
     if (this.streak > 0 && this.now - this.lastHookT > TUNING.streak.decayAfter + this.fx('momentum')) {
-      this.streak = Math.max(0, this.streak - TUNING.streak.decayPerSecond * dt);
+      this.streak = Math.max(0, this.streak - TUNING.streak.decayPerSecond * (1 - this.fx('secondwind')) * dt);
     }
     this.lastStreakTier = Math.min(this.lastStreakTier, this.streakTier());
   }
@@ -1294,7 +1332,7 @@ export class Game {
     }
     this.decoys = [];
     this.setState(rod, 'reel');
-    this.boss = { rod: rod.index, phase: 1, phaseT: 0, rings: [], idx: 0, pull: 0, attempts: 1, x: sh.x, z: sh.z, flinchUntil: 0 };
+    this.boss = { rod: rod.index, phase: 1, phaseT: 0, rings: [], idx: 0, pull: 0, attempts: 1, x: sh.x, z: sh.z };
     this.emit({ t: 'boss', phase: 0, attempt: 1 });
     this.bossPhase(1);
   }
@@ -1310,21 +1348,22 @@ export class Game {
     const sh = this.shadowById(this.rods[b.rod].shadowId);
     if (sh) { b.x = sh.x; b.z = sh.z; }
     if (p === 1) {
-      this.reel = { rod: b.rod, needle: 0.45, progress: 0, duration: M.pullDuration, red: 0, slack: 0, holding: false, nextThrash: 0.6, thrash: 0, tension: 0, boss: true };
+      this.rods[b.rod].ringT = this.now;
+      this.reel = this.newFight(b.rod, M.pullTaps, M.pullDrag, TUNING.reel.start, 0, true);
     } else if (p === 2) {
       // The Dive: four bobbers spread around the beast, one after another.
       const o = W.castOrigin;
-      for (let i = 0; i < M.diveRings; i++) {
-        const a = -0.9 + (1.8 * i) / (M.diveRings - 1) + this.rngWorld.range(-0.15, 0.15);
-        const d = this.rngWorld.range(4.5, 8.5);
-        b.rings.push({ x: o.x + Math.sin(a) * d * 1.2, z: o.z - Math.cos(a) * d, t0: Infinity, ringTime: TUNING.hook.ringTime, result: '' });
+      for (let i = 0; i < M.dives; i++) {
+        const a = -0.9 + (1.8 * i) / (M.dives - 1) + this.rngWorld.range(-0.15, 0.15);
+        const d = this.rngWorld.range(M.diveDist[0], M.diveDist[1]);
+        b.rings.push({ x: o.x + Math.sin(a) * d * 1.2, z: o.z - Math.cos(a) * d, t0: Infinity, time: M.diveTime, taps: M.diveTaps, left: M.diveTaps, tapT: -1, result: '' });
       }
       b.rings[0].t0 = this.now + 0.8;
     } else {
-      // The Surface: eight rings on the Deepmaw itself, each faster than the last.
-      for (let i = 0; i < M.surfaceRings; i++) {
-        const k = i / (M.surfaceRings - 1);
-        b.rings.push({ x: b.x, z: b.z, t0: Infinity, ringTime: TUNING.hook.ringTime * (M.surfaceRingStart + (M.surfaceRingEnd - M.surfaceRingStart) * k), result: '' });
+      // The Surface: eight surges of the Deepmaw itself, each shorter than the last.
+      for (let i = 0; i < M.surges; i++) {
+        const k = i / (M.surges - 1);
+        b.rings.push({ x: b.x, z: b.z, t0: Infinity, time: M.surgeTimeStart + (M.surgeTimeEnd - M.surgeTimeStart) * k, taps: M.surgeTaps, left: M.surgeTaps, tapT: -1, result: '' });
       }
       b.rings[0].t0 = this.now + 0.9;
     }
@@ -1341,7 +1380,7 @@ export class Game {
     this.bossPhase(1);
   }
 
-  /** Current ring of the ring phases, or null. */
+  /** Current target of phases 2 and 3, or null. */
   bossRing(): BossRing | null {
     const b = this.boss;
     if (!b || b.phase === 1) return null;
@@ -1355,32 +1394,23 @@ export class Game {
     if (sh) { b.x = sh.x; b.z = sh.z; }
     const ring = this.bossRing();
     if (!ring) return;
-    const t = this.now - ring.t0;
-    if (t > ring.ringTime + TUNING.hook.goodLate * this.relaxedMult()) this.bossResolve('miss');
-  }
-
-  /** The window for ring phases: the hook window, without the tree's widening (it is the final exam). */
-  private bossWindow(r: BossRing): [number, number] {
-    const m = this.relaxedMult();
-    return [r.ringTime - TUNING.hook.goodEarly * m, r.ringTime + TUNING.hook.goodLate * m];
+    if (this.now - ring.t0 > ring.time) this.bossResolve('miss');
   }
 
   private bossClick(x: number, z: number) {
-    const b = this.boss!;
     const ring = this.bossRing();
-    if (!ring || this.now < b.flinchUntil) return;
-    if (Math.hypot(ring.x - x, ring.z - z) > this.lureRadius() * 1.3) return;
-    const t = this.now - ring.t0;
-    const [g0, g1] = this.bossWindow(ring);
-    if (t < g0) { b.flinchUntil = this.now + TUNING.hook.flinchLockout; this.emit({ t: 'flinch', rod: b.rod }); return; }
-    if (t > g1) return;
-    this.bossResolve(Math.abs(t - ring.ringTime) <= this.perfectHalf() ? 'perfect' : 'good');
+    if (ring && Math.hypot(ring.x - x, ring.z - z) <= this.lureRadius() * 1.5) this.bossTap();
   }
 
-  /** Space during ring phases hooks the current ring. */
-  bossHook() {
-    const r = this.bossRing();
-    if (r) this.bossClick(r.x, r.z);
+  /** One tap on the current target (also the Space key). */
+  bossTap() {
+    const ring = this.bossRing();
+    if (!ring || this.now < ring.t0 || this.now - ring.tapT < 1 / TUNING.reel.maxPerSecond - 1e-6) return;
+    ring.tapT = this.now;
+    const strong = this.doubleTap();
+    ring.left -= strong ? 2 : 1;
+    this.emit({ t: 'fightTap', rod: this.boss!.rod, x: ring.x, z: ring.z, strong, gold: false });
+    if (ring.left <= 0) this.bossResolve(1 - (this.now - ring.t0) / ring.time >= TUNING.deepmaw.perfectLeft ? 'perfect' : 'good');
   }
 
   private bossResolve(res: 'perfect' | 'good' | 'miss') {
@@ -1389,7 +1419,7 @@ export class Game {
     const ring = b.rings[b.idx];
     ring.result = res;
     this.emit({ t: 'bossRing', index: b.idx, x: ring.x, z: ring.z, result: res });
-    if (res !== 'miss') this.addStreak(res === 'perfect' ? TUNING.streak.perPerfect : TUNING.streak.perGood);
+    if (res !== 'miss') this.addStreak(res === 'perfect' ? TUNING.streak.perPerfect : TUNING.streak.perHook);
     if (b.phase === 2) {
       if (res === 'miss') { this.bossFail(); return; }
     } else {
@@ -1719,7 +1749,6 @@ export class Game {
 
   feat(id: string) {
     if (this.meta.feats.includes(id) || !FEAT_BY_ID[id]) return;
-    if (FEAT_BY_ID[id].timing && this.save.settings.relaxed) return;
     this.meta.feats.push(id);
     const p = FEAT_BY_ID[id].pearls;
     this.meta.pearlsBanked += p;

@@ -8,16 +8,14 @@ export interface Profile {
   cps: number;
   /** Seconds between seeing something and acting on it. */
   reaction: number;
-  /** Std-dev of hook timing error, seconds. */
-  hookSigma: number;
-  /** Mean bias of the hook click relative to ring contact (positive = late). */
-  hookBias: number;
-  /** Chance to keep clicking through the ring start (a flinch). */
-  flinchChance: number;
+  /** Std-dev and mean of the error when aiming at the ring's tight point, seconds. */
+  hookSigma: number; hookBias: number;
+  /** Chance to just click a bite without aiming. */
+  hasty: number;
   /** Prefers big shadows when casting. */
   greedy: boolean;
-  /** Reel: hold below / release above. */
-  reelLow: number; reelHigh: number;
+  /** Clicks per second in a big-fish fight. */
+  fightCps: number;
   /** How often the bot checks the shop, seconds. */
   shopEvery: number;
   buy: 'cheapest' | 'smart';
@@ -28,14 +26,13 @@ export interface Profile {
 }
 
 export const PROFILES: Record<string, Profile> = {
-  casual: { name: 'casual', cps: 3, reaction: 0.35, hookSigma: 0.1, hookBias: 0.03, flinchChance: 0.12, greedy: false, reelLow: 0.45, reelHigh: 0.7, shopEvery: 8, buy: 'cheapest', gulls: 0.5, netMin: 4 },
-  skilled: { name: 'skilled', cps: 6, reaction: 0.18, hookSigma: 0.05, hookBias: 0.0, flinchChance: 0.03, greedy: true, reelLow: 0.5, reelHigh: 0.65, shopEvery: 3, buy: 'smart', gulls: 0.9, netMin: 3 },
+  casual: { name: 'casual', cps: 3, reaction: 0.35, hookSigma: 0.1, hookBias: 0.03, hasty: 0.25, greedy: false, fightCps: 4, shopEvery: 8, buy: 'cheapest', gulls: 0.5, netMin: 4 },
+  skilled: { name: 'skilled', cps: 6, reaction: 0.18, hookSigma: 0.05, hookBias: 0, hasty: 0.05, greedy: true, fightCps: 7, shopEvery: 3, buy: 'smart', gulls: 0.9, netMin: 3 },
 };
 
 export class Bot {
   private rng: Rng;
   private nextClick = 0;
-  private plannedHook = new Map<number, number>();
   private castAt = new Map<number, number>();
   private nextShop = 0;
   private gullSeen = new Set<number>();
@@ -45,49 +42,48 @@ export class Bot {
     this.rng = new Rng(seed);
   }
 
-  private bossPlan = '';
-  private bossHookAt = Infinity;
+  private nextPull = 0;
+  private hookAt = new Map<number, number>();
+  private pullKey = -1;
+  private pullAt = 0;
+
+  /** Aims a pull at the reel ring that opened at `ringT`; true when it is time to click. */
+  private pullDue(ringT: number) {
+    const g = this.game;
+    if (this.pullKey !== ringT) {
+      this.pullKey = ringT;
+      const hasty = this.rng.chance(this.p.hasty);
+      this.pullAt = ringT + Math.max(0.12, hasty ? 1 / this.p.fightCps : g.pullTime() / 2 + this.p.hookBias + this.rng.normal() * this.p.hookSigma);
+    }
+    return g.now >= this.pullAt;
+  }
 
   tick() {
     const g = this.game;
     const now = g.now;
 
-    // The Deepmaw's ring phases: hook each ring with the profile's timing error.
-    if (g.boss && !g.reel) {
+    // Big-fish fights and the Deepmaw: tap, after a reaction to each new thing.
+    if (g.reel) { if (this.pullDue(g.rods[g.reel.rod].ringT)) g.reelNearest(); return; }
+    if (g.boss) {
       const ring = g.bossRing();
-      if (ring && ring.t0 !== Infinity) {
-        const key = `${g.boss.attempts}:${g.boss.phase}:${g.boss.idx}`;
-        if (key !== this.bossPlan) {
-          this.bossPlan = key;
-          this.bossHookAt = ring.t0 + Math.max(0.02, ring.ringTime + this.p.hookBias + this.rng.normal() * this.p.hookSigma);
-        }
-        if (now >= this.bossHookAt) { g.bossHook(); this.bossHookAt = Infinity; }
+      if (ring && now < ring.t0 + this.p.reaction) return;
+      if (now >= this.nextPull) {
+        g.reelNearest();
+        this.nextPull = now + 1 / this.p.fightCps * this.rng.range(0.8, 1.2);
       }
-      return;
-    }
-
-    if (g.reel) {
-      const r = g.reel;
-      if (!r.holding && r.needle < this.p.reelLow + this.rng.range(-0.05, 0.05)) g.pointerDown(0, -5);
-      else if (r.holding && r.needle > this.p.reelHigh + this.rng.range(-0.05, 0.05)) g.pointerUp();
       return;
     }
 
     const mine = g.rods.filter(r => !r.crew);
+    // Bites: aim at the first tight point that leaves time to react, or just click.
     for (const rod of mine) {
-      if (rod.state === 'bite') {
-        if (!this.plannedHook.has(rod.index)) {
-          const t = g.ringTime(rod) + this.p.reaction * 0 + this.p.hookBias + this.rng.normal() * this.p.hookSigma;
-          this.plannedHook.set(rod.index, rod.ringT + Math.max(0.02, t));
-          if (this.rng.chance(this.p.flinchChance)) g.pointerDown(rod.x, rod.z);
-        }
-        if (now >= this.plannedHook.get(rod.index)!) {
-          g.pointerDown(rod.x, rod.z);
-          this.plannedHook.set(rod.index, Infinity);
-        }
-      } else {
-        this.plannedHook.delete(rod.index);
+      if (rod.state !== 'bite') { this.hookAt.delete(rod.index); continue; }
+      if (!this.hookAt.has(rod.index)) {
+        const P = g.pulseTime(), at = P / 2 > this.p.reaction ? P / 2 : P * 1.5;
+        const t = this.rng.chance(this.p.hasty) ? this.p.reaction + 0.05 : at + this.p.hookBias + this.rng.normal() * this.p.hookSigma;
+        this.hookAt.set(rod.index, Math.max(0.26, t));
       }
+      if (now - rod.ringT >= this.hookAt.get(rod.index)!) g.pointerDown(rod.x, rod.z);
     }
 
     // Cast ready rods after a reaction delay.
@@ -103,13 +99,12 @@ export class Bot {
       }
     }
 
-    // Ripple waiting bobbers.
-    if (now >= this.nextClick) {
-      // A hooked fish being reeled in comes first: it is the reveal the player is waiting for.
-      const landing = mine.find(r => r.state === 'landing');
+    // A hooked fish comes first: pull on the ring, and lure again once it is in.
+    const landing = mine.find(r => r.state === 'landing');
+    if (landing) { if (this.pullDue(landing.ringT)) g.pointerDown(landing.x, landing.z); }
+    else if (now >= this.nextClick) {
       const waiting = mine.filter(r => r.state === 'waiting');
-      if (landing) g.pointerDown(landing.x + this.rng.range(-0.3, 0.3), landing.z + this.rng.range(-0.3, 0.3));
-      else if (waiting.length) {
+      if (waiting.length) {
         const r = waiting[Math.floor(this.rng.next() * waiting.length)];
         g.pointerDown(r.x + this.rng.range(-0.3, 0.3), r.z + this.rng.range(-0.3, 0.3));
       }
