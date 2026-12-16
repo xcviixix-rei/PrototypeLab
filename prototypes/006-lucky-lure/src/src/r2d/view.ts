@@ -111,10 +111,10 @@ export class View implements Renderer {
     this.art = this.build(id);
     const { vw, vh } = this.L;
     this.waterMask = new Uint8Array(vw * vh);
-    for (let Y = 0; Y < vh; Y++) for (let X = 0; X < vw; X++) this.waterMask[Y * vw + X] = this.isWater(id, X, Y) ? 1 : 0;
+    for (let Y = 0; Y < vh; Y++) for (let X = 0; X < vw; X++) this.waterMask[Y * vw + X] = this.isWater(id, X, Y) && !((this.art.cover?.[(Y * vw + X) * 4 + 3] ?? 0) > 8) ? 1 : 0;
     this.ripples = []; this.parts = []; this.leaps = []; this.bursts = [];
     this.flies = id === 'pond' ? [[-11, -15], [9, -17], [-12, -5], [12, -6]].map(([hx, hz]) => ({ hx, hz, x: hx, z: hz, tx: hx, tz: hz, wait: Math.random() * 2 })) : id === 'river' ? [{ hx: -9, hz: -2.5, x: -9, z: -2.5, tx: -9, tz: -2.5, wait: 1 }] : [];
-    this.leaves = id === 'river' ? Array.from({ length: 16 }, () => ({ x: (Math.random() - 0.5) * 36, z: -17 + Math.random() * 15, col: ['#e0902a', '#c8c040', '#d0602a', '#80b040'][Math.floor(Math.random() * 4)], spin: Math.random() * 6 })) : [];
+    this.leaves = id === 'river' ? Array.from({ length: 28 }, () => ({ x: (Math.random() - 0.5) * 44, z: -17 + Math.random() * 15, col: ['#f09a2a', '#ffd04a', '#e0502a', '#c83a2a'][Math.floor(Math.random() * 4)], spin: Math.random() * 6 })) : [];
     this.jumps = []; this.nextJump = 3 + Math.random() * 5;
   }
 
@@ -256,26 +256,27 @@ export class View implements Renderer {
       x.globalAlpha = Math.min(1, (v - 0.25) * 2.2);
       x.fillStyle = art.col.foam; x.fillRect(p.x, p.y, 1, 1);
     }
-    // Foam churning around the boat's hull, and wave crests drifting across open water.
-    if (art.boat) {
-      const bob = Math.round(Math.sin(this.time * 1.4));
-      x.fillStyle = art.col.foam;
-      for (const p of art.hull) {
-        const v = Math.sin(this.time * 3.1 + p.ph);
-        if (v < 0) continue;
-        x.globalAlpha = art.dark ? 0.35 : 0.5 + v * 0.5;
-        x.fillRect(p.x, p.y + bob, 1, 1);
-      }
-      x.fillStyle = art.col.crest;
-      for (const c of art.crests) {
-        const v = Math.sin(this.time * 0.7 + c.ph);
-        if (v < 0.2) continue;
-        x.globalAlpha = Math.min(1, (v - 0.2) * 1.6) * (art.dark ? 0.35 : 0.85);
-        const X = Math.round((c.x + this.time * 3) % (L.vw + 10)) - 5, Y = c.y;
-        if (!this.waterMask[Y * L.vw + Math.max(0, Math.min(L.vw - 1, X))] || !this.waterMask[Y * L.vw + Math.min(L.vw - 1, X + c.w + 2)]) continue;
-        x.fillRect(X, Y, c.w, 1);
-        x.fillRect(X + 1, Y - 1, c.w - 2, 1);
-      }
+    x.globalAlpha = 1;
+    for (const a of art.anims) x.drawImage(a.frames[Math.floor(this.time * a.fps) % a.frames.length], a.x, a.y);
+    // Foam churning around the boat's hull or the raft, and wave crests drifting across open water.
+    const bob = art.boat ? Math.round(Math.sin(this.time * 1.4)) : 0;
+    x.fillStyle = art.col.foam;
+    for (const p of art.hull) {
+      const v = Math.sin(this.time * 3.1 + p.ph);
+      if (v < 0) continue;
+      x.globalAlpha = art.dark ? 0.35 : 0.5 + v * 0.5;
+      x.fillRect(p.x, p.y + bob, 1, 1);
+    }
+    x.fillStyle = art.col.crest;
+    for (const c of art.crests) {
+      const v = Math.sin(this.time * 0.7 + c.ph);
+      if (v < 0.2) continue;
+      x.globalAlpha = Math.min(1, (v - 0.2) * 1.6) * (art.dark ? 0.35 : flow ? 0.7 : 0.85);
+      // On the River they are long streaks, carried along by the current.
+      const span = L.vw + 24, X = Math.round((c.x + this.time * (flow ? flow * (1.3 + (c.ph % 1)) : 3)) % span) - 16, Y = c.y;
+      if (!this.waterMask[Y * L.vw + Math.max(0, Math.min(L.vw - 1, X))] || !this.waterMask[Y * L.vw + Math.max(0, Math.min(L.vw - 1, X + c.w + 2))]) continue;
+      x.fillRect(X, Y, c.w, 1);
+      if (flow) x.fillRect(X + c.w + 2, Y, 2, 1); else x.fillRect(X + 1, Y - 1, c.w - 2, 1);
     }
     x.globalAlpha = 1;
     // Sonar wave and lantern-free zones handle their own light; here only the sonar ring itself.
@@ -855,8 +856,9 @@ export class View implements Renderer {
     // Leaves ride the current (drawn under the line and the angler would be nicer, but they stay out of the lanes).
     for (const lf of this.leaves) {
       lf.x += TUNING.river.drift * 0.8 * dt; lf.spin += dt;
-      if (lf.x > 18) { lf.x = -18; lf.z = -17 + Math.random() * 15; }
+      if (lf.x > 27) { lf.x = -27; lf.z = -17 + Math.random() * 15; }
       const X = Math.round(L.X(lf.x)), Y = Math.round(L.Y(lf.z + Math.sin(lf.spin) * 0.15));
+      if (X < 0 || X >= L.vw || !this.waterMask[Y * L.vw + X]) continue;
       x.fillStyle = shade(lf.col, -0.4); x.fillRect(X - 1, Y + 1, 3, 1);
       x.fillStyle = lf.col; x.fillRect(X - 1, Y, 3, 1); x.fillRect(Math.floor(lf.spin) % 2 ? X - 1 : X + 1, Y - 1, 1, 1);
     }

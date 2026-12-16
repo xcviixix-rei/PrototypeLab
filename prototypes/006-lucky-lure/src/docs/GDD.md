@@ -1,6 +1,6 @@
 # Lucky Lure — Game Design Document
 
-> Working title. Version 1.14 (the open-water zones become three places), 2026-12-16.
+> Working title. Version 1.15 (the River becomes an autumn gorge), 2026-12-16.
 > The numbers live in `src/data/`; this document says what they mean and what they aim at, and lists the current
 > values. They are tuned with the economy simulator (`tools/sim`) and by playtests. If the two disagree, the code is what
 > players get: fix one of them.
@@ -394,7 +394,7 @@ that changes how the core loop plays. Travelling is a coin purchase (the boat) d
 | Zone | Travel cost (run 1) | Gimmick | Mood |
 |---|---|---|---|
 | Pond | Start | None (teaches the loop) | Sunny backyard, lily pads, reeds, frogs |
-| River | 5,000 | **Current** | Forest river, rocks, morning light |
+| River | 5,000 | **Current** | Autumn gorge: a waterfall, red maples, a water mill and white water, from a log raft |
 | Sea | 1.5M | **Waves and gulls** | A palm lagoon from a small boat, midday |
 | Deep Sea | 50M + tree node *Diving Bell* | **Darkness** | A frozen fjord at night: the crew fish off the ice by lantern light, under an aurora |
 | Abyss | 800M + tree node *Pressure Hull* | **Pressure and the boss** | A drowned temple: a stone terrace among columns and glowing crystals |
@@ -987,11 +987,14 @@ Saves from before v1.3 mark what the player has already seen, so returning playe
   2.4 m and the pond sits in a frame of woods; the near bank is just above the tab bar.
 - **Zones** (`src/r2d/board.ts`, painted once per zone from `src/r2d/pack.ts`): the zone's water shape
   is sampled at every tile corner, and each tile takes the pack's shore tile for its four water/land
-  corners (marching squares: outer corners, edges, inner corners, open water). The Pond and River get
+  corners (marching squares: outer corners, edges, inner corners, open water). The Pond gets
   grass tiles, lily pads, reeds on the bank, and scenery scattered with spacing (big trees in the far
   woods, smaller trees, bushes, flowers and rocks). Open water darkens in two soft steps away from the
   shore, and each zone tints its water (the Deep and Abyss near black). The pier
   is the pack's plank tile with a dark outline and posts.
+- **The River is an autumn gorge** (v1.15), so it never reads as a second pond: grey crags and a waterfall behind the far bank,
+  the pack's trees turned red, orange and gold, amber ground, a gate and a turning mill wheel, boulders in the current, and long
+  white streaks and leaves that move with the drift (§6.2). The crew stand on a log raft; only the Pond has the pier.
 - **The three open-water zones are three places**, told apart by shape and footing, not only colour (v1.14, `src/r2d/places.ts`).
   *Sea:* sandy islands with palms and a beach stall, coral in turquoise shallows that drop off in steps; the crew sit in
   the pack's boat. *Deep:* snowy shores, pines, floes and a tent; the crew stand on an ice ledge and the aurora is mirrored
@@ -1220,3 +1223,4 @@ capture mode (hides the UI, forces a Mythic).
 | 2026-12-16 | 1.12 | **A second art style** (§11.6): Settings → Art style switches between full colour (default) and a limited palette of six colours per zone plus red and gold, on the board, HUD, portraits and Tide Tree map. Game rules and numbers unchanged |
 | 2026-12-16 | 1.13 | **Three more art styles** (§11.6): Pixel diorama (2.5D), Side view and Low-poly 3D in Settings → Art style, playable in all five zones and filling the window. The 3D ones load three.js only when chosen. Game rules and numbers unchanged |
 | 2026-12-16 | 1.14 | **Sea, Deep Sea and Abyss redrawn as three places** (§6, §11.2; feedback: they looked "almost the same, only the color changes"): a palm lagoon, a frozen fjord under an aurora and a drowned temple, in all five art styles, from the same CC0 pack. Only the Sea keeps the boat. Game rules and numbers unchanged |
+| 2026-12-16 | 1.15 | **The River redrawn as an autumn gorge** (§6, §11.2; feedback: make it "more distinguishable from the pond"), in all five art styles: waterfall, crags, maples, mill, visible current, log raft. Game rules and numbers unchanged |

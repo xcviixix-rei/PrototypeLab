@@ -8,7 +8,7 @@ import { col } from './batch';
 import { GRASS_TILES, SHORE, waterEdge } from '../r2d/board';
 import { canvas, ctx2d, hash, outline, silhouette } from '../r2d/pix';
 import { charFrame, crop, keyedTile, nature, sheet, tile, type NatureId } from '../r2d/pack';
-import { COLUMNS, SHORE_OF, TERRACES, groundTile, prop, shoreTile, type PropId } from '../r2d/places';
+import { BOULDERS, COLUMNS, CRAGS, FALLS, SHORE_OF, TERRACES, autumn, falls, layGround, millWheel, prop, shoreTile, type PropId } from '../r2d/places';
 import { SPR } from '../r2d/sprites';
 import { fishFrames } from '../r2d/fishart';
 import type { ZoneId } from '../data/species';
@@ -20,7 +20,7 @@ const GW = 58, GH = 38, X0 = -58, Z0 = -60;
 
 const ENV: Record<ZoneId, Env> = {
   pond: { bg: '#f0cf9c', fog: [8, 48], hemi: ['#b8d4ff', '#7a8a5a', 1.9], sun: ['#ffdcb0', 3.1], water: ['#5cc8cc', '#34a6bc', '#2088a8', '#176f94'], glint: '#fff0c8', alpha: 0.8, bed: '#1a6a88', foam: '#f2fbfa', shadow: '#052c44', shadowA: 0.6, line: '#fff8e8' },
-  river: { bg: '#e8d8b8', fog: [8, 48], hemi: ['#c0d8ff', '#80805a', 1.9], sun: ['#ffe0ba', 3], water: ['#64c4d8', '#3c9cc4', '#2a7cb0', '#20649a'], glint: '#f4ffff', alpha: 0.8, bed: '#1a587c', foam: '#f6fdff', shadow: '#06284a', shadowA: 0.6, line: '#fff8e8' },
+  river: { bg: '#f2d4b0', fog: [10, 56], hemi: ['#c8d8ff', '#a07850', 1.9], sun: ['#ffd8a4', 3.2], water: ['#7cd4dc', '#3ca4c0', '#26809c', '#1c6484'], glint: '#f4ffff', alpha: 0.82, bed: '#164a64', foam: '#f8ffff', shadow: '#06283c', shadowA: 0.62, line: '#fff8e8' },
   sea: { bg: '#b8ecf0', fog: [10, 66], hemi: ['#d8ecff', '#a8a880', 2], sun: ['#ffecc4', 3.2], water: ['#78e4e4', '#34bcd8', '#1c90c4', '#1470ac'], glint: '#e8ffff', alpha: 0.84, bed: '#1a7a9c', foam: '#f6fdff', shadow: '#04304e', shadowA: 0.6, line: '#fff8e8' },
   deep: { bg: '#142850', fog: [8, 60], hemi: ['#86a8f0', '#4a6490', 1.8], sun: ['#a0c0ff', 1.7], water: ['#2c78a8', '#205c90', '#184676', '#12345e'], glint: '#7ac8f0', alpha: 0.94, bed: '#040a18', foam: '#8ad4f8', shadow: '#02081a', shadowA: 0.7, line: '#b8d0e8' },
   abyss: { bg: '#1a0c36', fog: [6, 50], hemi: ['#b898ff', '#4a2868', 1.8], sun: ['#c8a8ff', 1.7], water: ['#6c40b8', '#502e92', '#3a2070', '#281450'], glint: '#f08ae8', alpha: 0.94, bed: '#05020c', foam: '#f09aec', shadow: '#04010c', shadowA: 0.75, line: '#d8c0f0' },
@@ -34,7 +34,7 @@ function pixelTex(c: HTMLCanvasElement): T.CanvasTexture {
 
 /** Packs sprites into one sheet, so all standing scenery is one draw call. */
 class Atlas {
-  c = canvas(1024, 512); tex = pixelTex(this.c);
+  c = canvas(1024, 1024); tex = pixelTex(this.c);
   private g = ctx2d(this.c); private x = 1; private y = 1; private row = 0;
   private at = new Map<HTMLCanvasElement, [number, number]>();
   uv(s: HTMLCanvasElement): [number, number, number, number] {
@@ -81,6 +81,8 @@ export class Diorama extends World3D {
   private texs = new Map<HTMLCanvasElement, T.CanvasTexture>();
   private zoneTex: T.Texture[] = [];
   private bobs: T.Object3D[] = [];
+  /** Scenery that plays frames: the waterfall and the mill wheel. */
+  private reels: { m: T.MeshLambertMaterial | T.MeshBasicMaterial; f: T.CanvasTexture[]; fps: number }[] = [];
 
   constructor(c: HTMLCanvasElement) { super(c, { fov: 28, pitch: 0.72, yaw: 0, tilt: 0.6, wave: 0, top: 0.7 }, PX, new T.BoxGeometry(1, 1, 1)); }
 
@@ -90,9 +92,9 @@ export class Diorama extends World3D {
 
   protected build(id: ZoneId): Env {
     for (const t of this.zoneTex) t.dispose();
-    this.zoneTex = []; this.bobs = [];
+    this.zoneTex = []; this.bobs = []; this.reels = [];
     this.land(id);
-    if (id === 'pond' || id === 'river') this.pier(); else if (id === 'sea') this.boat(); else this.lampPost(id);
+    if (id === 'pond') this.pier(); else if (id === 'river') { this.raft(); this.gorge(); } else if (id === 'sea') this.boat(); else this.lampPost(id);
     return ENV[id];
   }
 
@@ -107,7 +109,7 @@ export class Diorama extends World3D {
     for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
       if (kind !== 'grass') {
         const m = mask(i, j); if (m === 15 || !kind) continue;
-        if (m) g.drawImage(shoreTile(kind, SHORE[m][0], SHORE[m][1], true), i * 16, j * 16); else { const q = groundTile(kind, i, j); tile(g, q[0], q[1], q[2], i * 16, j * 16); }
+        if (m) g.drawImage(shoreTile(kind, SHORE[m][0], SHORE[m][1], true), i * 16, j * 16); else layGround(g, kind, i, j, i * 16, j * 16);
         continue;
       }
       const m = mask(i, j), q = m ? [0, 12] : GRASS_TILES[Math.floor(hash(i, j * 3 + 1) * GRASS_TILES.length)];
@@ -129,10 +131,10 @@ export class Diorama extends World3D {
     const sm = this.own(new T.DataTexture(far, W, H, T.RedFormat)); sm.needsUpdate = true;
     this.shoreMap(sm, X0, Z0, GW * 2, GH * 2);
 
-    const tint = id === 'deep' ? '#a8c0ec' : id === 'abyss' ? '#b090e0' : id === 'sea' ? '#fff4e0' : id === 'river' ? '#ece8c4' : '#e2f4da', dirt = id === 'deep' ? ['#86b8e8', '#5c90cc'] : id === 'sea' ? ['#e4ae70', '#c88c54'] : ['#b88458', '#a06e48'];
+    const tint = id === 'deep' ? '#a8c0ec' : id === 'abyss' ? '#b090e0' : id === 'sea' ? '#fff4e0' : id === 'river' ? '#e6d0c0' : '#e2f4da', dirt = id === 'deep' ? ['#86b8e8', '#5c90cc'] : id === 'sea' ? ['#e4ae70', '#c88c54'] : id === 'river' ? ['#8c7058', '#74604e'] : ['#b88458', '#a06e48'];
     const flat = new T.PlaneGeometry(GW * 2, GH * 2).rotateX(-Math.PI / 2).translate(X0 + GW, 0, Z0 + GH);
     const ground = new T.Mesh(flat, new T.MeshLambertMaterial({ map: this.own(pixelTex(top)), alphaTest: 0.5, color: tint })); ground.position.y = LAND; ground.receiveShadow = true; this.set.add(ground);
-    const et = this.own(pixelTex(earth)), mats = [...dirt, id === 'deep' ? '#d4e6fc' : id === 'sea' ? '#f0c48c' : '#7c9a3c'].map(c => new T.MeshLambertMaterial({ map: et, alphaTest: 0.5, color: c }));
+    const et = this.own(pixelTex(earth)), mats = [...dirt, id === 'deep' ? '#d4e6fc' : id === 'sea' ? '#f0c48c' : id === 'river' ? '#c07c34' : '#7c9a3c'].map(c => new T.MeshLambertMaterial({ map: et, alphaTest: 0.5, color: c }));
     if (!kind) this.terraces(tint);
     for (let k = 1; kind && k <= 14; k++) { const m = new T.Mesh(flat, mats[k < 3 ? 2 : Math.floor(k / 2) % 2]); m.position.y = LAND - k * 0.09; m.receiveShadow = true; this.set.add(m); }
 
@@ -145,12 +147,24 @@ export class Diorama extends World3D {
       put.push([x, z, r]); cards.stand(s, x, LAND, z, k, c);
       if (z < -10) glass.stand(s, x, LAND, z, k, dim, true);
     };
-    const bigs: NatureId[] = id === 'river' ? ['bigPine', 'bigGreen', 'bigPine', 'bigLime'] : ['bigGreen', 'bigLime', 'bigLime2', 'bigPine', 'bigPink', 'bigLime'];
-    const mids: NatureId[] = id === 'river' ? ['pine', 'treeRound', 'pine', 'treeLeafy'] : ['treeGreen', 'treeRound', 'treeGreen2', 'pine', 'treePink', 'treeLeafy'];
+    const bigs: NatureId[] = ['bigGreen', 'bigLime', 'bigLime2', 'bigPine', 'bigPink', 'bigLime'];
+    const mids: NatureId[] = ['treeGreen', 'treeRound', 'treeGreen2', 'pine', 'treePink', 'treeLeafy'];
     const low: NatureId[] = ['bush', 'bushRound', 'bushLeafy', 'fern', 'tallGrass', 'bushSmall', 'stoneRound', 'rockGrey'], flowers: NatureId[] = ['daisy', 'redFlower', 'clover', 'sunflower', 'daisy'];
     // Set pieces first, so the scattered things keep off them.
     const fix = (n: PropId, x: number, z: number, k = 1, y = LAND) => { const s = prop(n); put.push([x, z, s.width / PX * k * 0.42]); cards.stand(s, x, y, z, k, this.dark ? col(tint) : white); glass.stand(s, x, y, z, k, dim, true); };
     if (id === 'sea') { fix('palms2', -20, -21.6); fix('palm', -15.8, -20.6); fix('palms', 20.6, -21.4); fix('palm2', 16.8, -20.2); fix('palms', 1.6, -29); fix('palm', -20.4, 1.4); fix('palms2', 24, -1.4); fix('awning', -18.4, 3.4); fix('chest', 19.2, 0.6); fix('skull', -18.2, -19.6); }
+    if (id === 'river') {
+      // Crags shoulder to shoulder behind the far bank, a second row above them, open where the fall comes down.
+      const rock = (n: NatureId, x: number, y: number, z: number, k: number, c = white) => { cards.stand(nature(n), x, y, z, k, c); glass.stand(nature(n), x, y, z, k, dim, true); };
+      for (const [row, z, y, k] of [[0, -18.9, -0.3, 0.78]] as const) for (const [from, dir] of [[FALLS.x0 - 0.2, -1], [FALLS.x1 + 0.2, 1]] as const) for (let i: number = row, x: number = from; Math.abs(x) < 46; i++) {
+        const [n, step] = CRAGS[i % CRAGS.length], w = nature(n).width / PX * k; rock(n, x + dir * w / 2, y, z - (i % 2) * 0.4, k, white); x += dir * step / PX * k;
+      }
+      put.push([FALLS.x0 + 3.6, -21, 5]);
+      rock('rockGreyBig', FALLS.x0 - 0.5, -0.25, -18.2, 0.7); rock('rockGreySmall2', FALLS.x1 + 0.3, -0.25, -18.1, 1.1); rock('rockGreySmall', FALLS.x1 + 1.6, -0.25, -18.3, 1);
+      for (const [x, z, q] of BOULDERS) rock(q > 1.25 ? 'rockGreyBig' : q > 1.1 ? 'rockGreySmall2' : 'rockGreySmall', x, -0.25, z, q > 1.1 ? 0.9 : 1.1);
+      const maple = (x: number, z: number, h: 'red' | 'orange' | 'gold', k = 1) => { const m = autumn('maple', h); put.push([x, z, 2]); cards.stand(m, x, LAND, z, k, white); glass.stand(m, x, LAND, z, k, dim, true); };
+      fix('millHouse', 19.8, -17.2, 0.85); fix('torii', -16.6, -18.2, 0.95); maple(-20.2, -17, 'red', 0.8); maple(24.6, -15.6, 'red', 0.9); maple(-25.4, -15.4, 'gold', 0.9); maple(30, -12, 'orange'); maple(3.4, -18.5, 'red', 0.62); maple(9.8, -18.5, 'orange', 0.55);
+    }
     if (id === 'deep') { fix('tent', 18.4, 1.2); fix('barrel', -17.4, 1.6, 0.8); fix('keg', -5, 1.4); fix('rack', 13.6, 3); }
     if (id === 'abyss') {
       for (const [x, z, s] of COLUMNS) fix(s === 0 ? 'column' : s === 1 ? 'snapped' : 'stump', x, z, 1, -0.3);
@@ -164,19 +178,29 @@ export class Diorama extends World3D {
       const near = z > -3 && Math.abs(x) < 24;
       if (id === 'deep') { if (r < 0.16 && e > 1.2 && !near) place('bigSnowPine', x, z, 1); else if (r < 0.46 && !near) place(i % 4 ? 'snowPine' : 'snowPineGreen', x, z, 1.1); else if (r < 0.56 && !near) place('snowBoulder', x, z, 0.9); else if (r < 0.8) place((['snowRock', 'snowBall', 'iceRock', 'snowPile'] as const)[i % 4], x, z, 1); continue; }
       if (id === 'sea') { if (r < 0.2 && !near) place(prop(i % 2 ? 'palm' : 'palm2'), x, z, 1.1); else if (r < 0.5) place((['fern', 'fern2', 'bushLeafy', 'tallGrass'] as const)[i % 4], x, z, 0.95); else if (r < 0.66) place((['redFlower', 'sunflower', 'daisy'] as const)[i % 3], x, z, 0.8); else if (r < 0.74) place((['rockBrown', 'rockOrange'] as const)[i % 2], x, z, 1); continue; }
+      if (id === 'river') {
+        // Trees crowd the top of the gorge; only bushes and stones near the water.
+        const h = (['red', 'orange', 'gold', 'orange', 'red'] as const)[Math.floor(hash(i, 67) * 5)], up = z < -19.6;
+        if (z < -17.6 && !up && x < 15) continue;
+        if (up) { if (r < 0.5) { const n = r < 0.12 ? nature('bigPine') : autumn((['bigGreen', 'treeRound', 'treeGreen', 'maple'] as const)[i % 4], h), w = n.width / PX * 0.4; if (!put.some(p => Math.hypot(p[0] - x, (p[1] - z) * 1.3) < p[2] + w) && !(x > FALLS.x0 - 1 && x < FALLS.x1 + 1 && z > -32)) { put.push([x, z, w]); cards.stand(n, x, 2.3 + Math.min(1.6, (-19.6 - z) * 0.3), z, 0.95, white); } } continue; }
+        if (r < 0.3 && e > 1.14 && !near) place(r < 0.06 ? 'pine' : autumn((['treeRound', 'treeGreen', 'treeGreen2'] as const)[i % 3], h), x, z, 1.05);
+        else if (r < 0.6) place(autumn((['bush', 'bushRound', 'fern', 'tallGrass', 'bushSmall'] as const)[i % 5], h), x, z, 0.95);
+        else if (r < 0.72) place((['rockGreySmall', 'rockGreySmall2', 'stump'] as const)[i % 3], x, z, 0.9);
+        continue;
+      }
       if (r < 0.16 && e > 1.3 && !near) place(bigs[i % bigs.length], x, z, 0.95);
       else if (r < 0.42 && e > 1.17 && !near) place(mids[i % mids.length], x, z, 1.05);
       else if (r < 0.62) place(low[i % low.length], x, z, 0.95);
       else if (r < 0.85) place(flowers[i % flowers.length], x, z, 0.8);
     }
-    if (id === 'pond' || id === 'river') {
+    if (id === 'river') { /* No reeds: the current keeps the banks bare. */ } else if (id === 'pond') {
       for (let i = 0; i < 1500; i++) {
-        const x = (hash(i, 33) - 0.5) * (id === 'river' ? 64 : 34), z = -21 + hash(33, i) * 20, e = waterEdge(id, x, z);
+        const x = (hash(i, 33) - 0.5) * 34, z = -21 + hash(33, i) * 20, e = waterEdge(id, x, z);
         if (e < 1.0 || e > 1.05 || (z > -5 && Math.abs(x) < 7) || put.some(p => Math.hypot(p[0] - x, p[1] - z) < 1.9)) continue;
         put.push([x, z, 0]);
         cards.stand(nature(hash(i, 35) < 0.6 ? 'reeds' : 'tallGrass'), x, LAND - 0.15, z, 0.95, white);
       }
-      if (id === 'pond') for (let i = 0; i < 12; i++) { const q = (i / 12) * 6.283 + 0.3, x = Math.cos(q) * 12, z = -10 + Math.sin(q) * 7; if (z > -4.8 && Math.abs(x) < 8) continue; flatCards.lie(keyedTile('water', 11, 3), x, 0.14, z, 0.95); }
+      for (let i = 0; i < 12; i++) { const q = (i / 12) * 6.283 + 0.3, x = Math.cos(q) * 12, z = -10 + Math.sin(q) * 7; if (z > -4.8 && Math.abs(x) < 8) continue; flatCards.lie(keyedTile('water', 11, 3), x, 0.14, z, 0.95); }
     } else if (this.dark) {
       // Crystals that light themselves.
       const hue = id === 'abyss' ? new T.Color(1.9, 1.1, 2.1) : new T.Color(1, 1.6, 2), n = nature(id === 'abyss' ? 'gemPink' : 'gemBlue');
@@ -202,6 +226,34 @@ export class Diorama extends World3D {
     this.set.add(k.mesh(this.solid));
     const c = this.makeCrate(); c.position.set(3.6, d + 0.55, 2.3); c.rotation.y = 0.3; this.set.add(c);
     const b = new Cards(this.atlas); b.stand(SPR.bucket, -3, d, 1.2, 1, col('#ffffff')); this.set.add(b.mesh(this.cardMat, true));
+  }
+
+  /** The River's fall, a tall card of the pack's animated water between the crags, and the turning mill wheel. */
+  private gorge() {
+    const w = FALLS.x1 - FALLS.x0 + 0.6, tiles = Math.round(w / 2), h = 4.6, x = (FALLS.x0 + FALLS.x1) / 2;
+    const f = falls(tiles, 3).map(c => this.own(pixelTex(c))), m = new T.MeshBasicMaterial({ map: f[0], side: T.DoubleSide });
+    const q = new T.Mesh(new T.PlaneGeometry(w, h), m); q.position.set(x, h / 2 - 0.3, -18.75); q.rotation.x = -0.12; q.receiveShadow = true; this.set.add(q); this.reels.push({ m, f, fps: 9 });
+    // The stream above it.
+    const t = this.own(pixelTex(crop('water', 16, 7 * 16, 16, 16))); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(tiles, 8);
+    const s = new T.Mesh(new T.PlaneGeometry(w, 16).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ map: t, color: '#b8dce8' })); s.position.set(x, h - 0.4, -27); this.set.add(s);
+    const g = millWheel().map(c => this.own(pixelTex(c))), wm = new T.MeshBasicMaterial({ map: g[0], alphaTest: 0.5, side: T.DoubleSide }), r = 33 / PX;
+    for (const dz of [0, -0.25, -0.5]) { const p = new T.Mesh(new T.PlaneGeometry(r, r), wm); p.position.set(16.2, r / 2 - 1, -15.6 + dz); p.rotation.x = -LEAN / 2; p.castShadow = true; this.set.add(p); }
+    this.reels.push({ m: wm, f: g, fps: 7 });
+  }
+
+  /** The River's raft: five logs with cut ends, lashed together. */
+  private raft() {
+    const d = this.deck(), k = new Kit();
+    for (let i = 0; i < 5; i++) {
+      const x = (i - 2) * 2.06, z0 = -3.1 + [0.35, 0, 0.25, 0, 0.45][i], l = 14, z = z0 + l / 2;
+      for (const [w, h, c] of [[2, 1, '#a45a34'], [1.7, 1.3, '#c4743e'], [1.1, 1.5, '#e09a5c']] as const) k.box(w, h, l, c, [x, d - 0.75, z]);
+      for (const [w, c] of [[1.5, '#f0b878'], [1.05, '#d08c50'], [0.6, '#f4c48a']] as const) k.box(w, w * 0.72, 0.1, c, [x, d - 0.75, z0 - 0.04 - (1.6 - w) * 0.06]);
+      for (let q = 0; q < 4; q++) k.box(0.12, 0.03, 0.8 + hash(i, q), '#a86438', [x + (hash(q, i) - 0.5) * 0.9, d + 0.005, z0 + 1 + q * 1.9 + hash(i, q + 5)]);
+    }
+    for (const z of [-0.2, 2.6]) { k.box(10.5, 0.16, 0.42, '#e8d0a0', [0, d + 0.06, z]); for (let i = 0; i < 20; i++) k.box(0.14, 0.17, 0.44, '#c0a070', [-5 + i * 0.53, d + 0.065, z]); }
+    this.set.add(k.mesh(this.solid));
+    const c = this.makeCrate(); c.position.set(4, d + 0.55, 1.2); c.rotation.y = 0.3; this.set.add(c);
+    const b = new Cards(this.atlas); b.stand(SPR.bucket, -3.6, d, 1.3, 1, col('#ffffff')); this.set.add(b.mesh(this.cardMat, true));
   }
 
   /** Temple terraces: solid blocks with the pack's pavers on top and its brick down the sides. */
@@ -241,7 +293,7 @@ export class Diorama extends World3D {
     for (let i = 1; i <= 5; i++) layer(rt, D + i * 0.085, i === 5 ? '#ffffff' : '#b87850');
   }
 
-  protected override animate() { this.bobs.forEach((b, i) => { b.position.y = Math.round(Math.sin(this.time * 1.4 + i * 2) * 1.4) / PX; b.rotation.z = Math.sin(this.time * 1.1 + i) * 0.06; }); }
+  protected override animate() { for (const r of this.reels) r.m.map = r.f[Math.floor(this.time * r.fps) % r.f.length];  this.bobs.forEach((b, i) => { b.position.y = Math.round(Math.sin(this.time * 1.4 + i * 2) * 1.4) / PX; b.rotation.z = Math.sin(this.time * 1.1 + i) * 0.06; }); }
 
   // ------------------------------------------------------------------ models
 

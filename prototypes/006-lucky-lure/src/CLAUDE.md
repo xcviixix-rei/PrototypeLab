@@ -38,8 +38,8 @@ fish, hook them and pull them in on a breathing ring, roll for rarity, and dive 
 - Art since GDD v1.1: a **top-down pixel board built from the Ninja Adventure pack**, rendered in `src/r2d/`
   (`pix.ts` helpers, `fishart.ts` fish sprites, `sprites.ts` small props, `pack.ts` the **Ninja Adventure
   pack** (CC0, sheets in `public/art/na/`, loaded before boot): tiles, scenery and the people, `board.ts`
-  lays zone boards from pack tiles (shore tiles by marching squares on a 16 px grid), `places.ts` holds the Sea / Deep / Abyss
-  outlines and props that **every** art style shares (lagoon, ice fjord, temple; GDD §11.2),
+  lays zone boards from pack tiles (shore tiles by marching squares on a 16 px grid), `places.ts` holds the River / Sea / Deep / Abyss
+  outlines and props that **every** art style shares (autumn gorge, lagoon, ice fjord, temple; GDD §11.2),
   `view.ts` the renderer and effects; `main.ts` drives `View`). Check new sprites together on
   http://localhost:5176/artsheet.html. UI theme `body.pixel-ui` in `styles.css`: since v1.2 the pack's Wood UI (nine-patch `border-image` frames
   and plank buttons from `public/art/na/ui/`, whole-number scales) over walnut panels.

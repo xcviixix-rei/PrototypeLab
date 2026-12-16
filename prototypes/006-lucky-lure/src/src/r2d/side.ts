@@ -2,12 +2,12 @@
 // depth at the same scale, so distances, lure radii and clicks mean the same as on the top-down board; the
 // ring sits around the hook under water and the fish are dark shapes seen from the side.
 import { canvas, ctx2d, hash, blit, disc, ring, line, mix, shade, type Ctx } from './pix';
-import { Layout, ROD_SPOTS, ART_ROWS, riverCentre, type ZoneArt } from './board';
+import { Layout, ROD_SPOTS, ART_ROWS, type ZoneArt } from './board';
 import { View, SHADOW_SCALE } from './view';
 import { SPR } from './sprites';
 import { FISH, fishFrames, drawFishAt } from './fishart';
 import { FACE, nature, type NatureId } from './pack';
-import { lit as multiplied, prop } from './places';
+import { autumn, falls, lit as multiplied, millWheel, prop, type FALL } from './places';
 import { TUNING } from '../data/tuning';
 import { SPECIES, type ZoneId } from '../data/species';
 import type { CatchResult, Game, Rod, Shadow } from '../sim/game';
@@ -51,10 +51,10 @@ const LOOKS: Record<ZoneId, Look> = {
     sand: ['#e0bd84', '#c49a68'], weed: [['#2f8a5a', '#54b06a'], ['#1f6a80', '#267a88']], tint: '#17608c', rocks: ['boulderBrown', 'boulderBlue', 'stoneRound'], shadow: '#0c2c4c', rim: '#3f9ac0', foam: '#d8fbf8',
   },
   river: {
-    sky: ['#6fb4e0', '#9ccdea', '#c8e2ee', '#f2e6cc', '#ffd8a0'], far: [[20, 26, 12, '#a9c3d2'], [12, 18, 15, '#7fa6b0'], [4, 9, 19, '#5a8a78']],
-    shore: '#6a9a52', trees: ['pine', 'pine', 'treeLeafy', 'pine', 'treeGreen'], haze: '#8fb4b8',
+    sky: ['#6fb4e0', '#9ccdea', '#c8e2ee', '#f2e6cc', '#ffd8a0'], far: [[22, 30, 12, '#b4bccc'], [13, 20, 15, '#b08c84'], [5, 10, 19, '#b4683c']],
+    shore: '#c08038', trees: ['treeRound', 'treeGreen', 'treeRound', 'pine', 'treeGreen2'], haze: '#d0a890',
     water: ['#7cd4dc', '#4fb4cc', '#3492b6', '#26749c', '#1d5a82', '#17456a'], line: ['#ffffff', '#d4f6f6', '#a0e4ea'], shafts: 0.18, ridge: ['#2a6a8a', '#21587a'],
-    sand: ['#c9b494', '#94836e'], weed: [['#3a8a6a', '#66b07a'], ['#2a6a80', '#347c8a']], tint: '#1f668c', rocks: ['boulderBlue', 'boulderBlue', 'boulderBrown', 'stoneDark', 'stoneRound'], shadow: '#10344e', rim: '#5ab0cc', foam: '#e8fdff',
+    sand: ['#b4b8b0', '#7c8680'], weed: [['#3a8a6a', '#66b07a'], ['#2a6a80', '#347c8a']], tint: '#1f668c', rocks: ['rockGreyBig', 'rockGreySmall', 'boulderBlue', 'rockGreyBig', 'rockGreySmall2'], shadow: '#10344e', rim: '#5ab0cc', foam: '#e8fdff',
   },
   sea: {
     sky: ['#2f8ae0', '#54a8ec', '#86c8f4', '#bfe4f8', '#f4f0d8'], far: [[5, 13, 23, '#8ab8d4']],
@@ -130,16 +130,15 @@ export class SideView extends View {
   private floorAt(id: ZoneId, X: number): number {
     const L = this.L, x = L.wx(X), n = 3 * noise(X / 9, 1) + 1.5 * noise(X / 4, 7);
     const deep = L.Y(W.waterMinZ) + 3 - 9 * Math.exp(-(((x - 11) / 4) ** 2)) - 5 * Math.exp(-(((x + 8) / 3) ** 2));
-    if (id === 'river') return Math.min(L.vh - 6, deep + 4 + riverCentre(x) * 0.3) + n;
     // Banks at both ends: earth, the lagoon's beaches, walls of ice, temple terraces.
-    const [at, soft, top] = { pond: [14.9, 0.75, 5], sea: [18.2, 1, 6], deep: [17, 0.3, 15 + 6 * noise(X / 13, 4)], abyss: [17.6, 0.05, 9] }[id];
+    const [at, soft, top] = { pond: [14.9, 0.75, 5], river: [16.6, 0.16 + 0.1 * noise(X / 5, 4), x < 0 ? 32 : 6], sea: [18.2, 1, 6], deep: [17, 0.3, 15 + 6 * noise(X / 13, 4)], abyss: [17.6, 0.05, 9] }[id];
     const l = 1 / (1 + Math.exp((x + at) / soft)), r = 1 / (1 + Math.exp((at - x) / soft)), k = l + r - l * r;
     return (id === 'pond' ? deep : Math.min(L.vh - 6, deep + 4)) * (1 - k) + (L.surf - top) * k + (id === 'abyss' ? 0 : n * (1 - Math.max(l, r)));
   }
 
   protected override build(id: ZoneId): ZoneArt {
     const L = this.L, { vw, vh, surf: S } = L, look = this.look = LOOKS[id];
-    const boat = id === 'sea', pier = id === 'pond' || id === 'river', dark = id === 'deep' || id === 'abyss', pond = id === 'pond';
+    const boat = id === 'sea', pier = id === 'pond', river = id === 'river', anims: ZoneArt['anims'] = [], dark = id === 'deep' || id === 'abyss', pond = id === 'pond';
     const base = canvas(vw, vh), b = ctx2d(base), over = canvas(vw, vh), o = ctx2d(over);
     const bed = this.bed = Array.from({ length: vw }, (_, X) => this.floorAt(id, X));
     const land = bed.map(y => y < S - 1);
@@ -174,7 +173,7 @@ export class SideView extends View {
       layer(0, S + 4, (X, Y) => (Y > top(X) ? q : null));
     }
     if (look.trees.length) {
-      for (let X = -8, i = 0; X < vw + 16; X += 15 + Math.floor(hash(i, 61) * 12), i++) foot(look.trees[i % look.trees.length], X, S + 2, 0.5, look.haze);
+      for (let X = -8, i = 0; X < vw + 16; X += 15 + Math.floor(hash(i, 61) * 12), i++) { const n = look.trees[i % look.trees.length]; if (river && n !== 'pine') { const s = washed(autumn(n, (['red', 'orange', 'gold', 'orange'] as const)[i % 4]), look.haze, 0.42); b.drawImage(s, Math.round(X - s.width / 2), S + 2 - s.height); } else foot(n, X, S + 2, 0.5, look.haze); }
       const g = rgbOf(look.shore!);
       layer(S - 5, S + 2, (X, Y) => (Y >= S - 2 - 2 * noise(X / 5, 12) ? g : null));
     }
@@ -216,9 +215,23 @@ export class SideView extends View {
     // Sand and, around the Pond, the cut earth of the banks.
     const s0 = rgbOf(look.sand[0]), s1 = rgbOf(look.sand[1]), tint = rgbOf(look.tint);
     const grass = ['#a8c04a', '#7fa637', '#4f7a34'].map(rgbOf), earth = ['#b5744a', '#9a5c40', '#7a4638', '#5c3430'].map(rgbOf);
-    layer(S - 12, vh, (X, Y) => {
+    const amber = ['#f0b048', '#d08838', '#8a5a2c'].map(rgbOf), rock = ['#a8b4a8', '#8a988c', '#6c7c74', '#54645e', '#40504e'].map(rgbOf);
+    layer(S - 40, vh, (X, Y) => {
       const d = Y - bed[X];
       if (d < 0) return null;
+      if (river) {
+        // Grey gorge rock in blocks and cracks, under a skin of fallen leaves.
+        if (land[X] && d < 4 + 2 * noise(X / 2.2, 8)) return amber[d < 1 ? 0 : d < 3 ? 1 : 2];
+        if (!land[X] && d < 3 + 2 * noise(X / 6, 9)) return lerp(s0, tint, 0.4);
+        let n0 = 1e9, n1 = 1e9, cx = 0, cy = 0, id0 = 0; const gx = Math.floor(X / 21), gy = Math.floor(Y / 17);
+        for (let j = gy - 1; j <= gy + 1; j++) for (let i = gx - 1; i <= gx + 1; i++) {
+          const px = (i + 0.1 + hash(i, j) * 0.8) * 21, py = (j + 0.1 + hash(j, i + 5) * 0.8) * 17, m = Math.hypot(X - px, (Y - py) * 1.25);
+          if (m < n0) { n1 = n0; n0 = m; cx = px; cy = py; id0 = hash(i * 3, j * 7); } else if (m < n1) n1 = m;
+        }
+        // Each boulder is lit from the upper left.
+        const c = n1 - n0 < 1.3 ? rock[4] : rock[Math.max(0, Math.min(3, Math.round(1.2 + id0 * 0.9 + ((X - cx) + (Y - cy) * 1.4) / 11 + (dith(X, Y) - 0.5) * 0.3)))];
+        return Y > S ? lerp(c, tint, Math.min(0.66, 0.12 + (Y - S) / 170)) : c;
+      }
       if (id === 'deep') {
         // Blue ice: snow on top, paler near the edge, cracked and darker inside and below.
         const e = Y - S, facet = noise((X * 1.3 + Y) / 26, 41) + noise((X - Y * 1.5) / 31, 43);
@@ -252,7 +265,7 @@ export class SideView extends View {
     }
 
     // Things on the bottom.
-    look.rocks.concat(look.rocks).forEach((n, i) => { const X = Math.floor(vw * (0.5 + (hash(i, 91) - 0.5) * (pond ? 0.66 : 0.96))); if (bed[X] > S + (pond ? 50 : 90)) foot(n, X, bed[X] + 4, dark ? 0.55 : 0.36); });
+    look.rocks.concat(look.rocks).forEach((n, i) => { const X = Math.floor(vw * (0.5 + (hash(i, 91) - 0.5) * (pond || river ? 0.66 : 0.96))); if (bed[X] > S + (pond ? 50 : 90)) foot(n, X, bed[X] + 4, dark ? 0.55 : 0.36); });
     if (pond) for (const [j, k] of [['boot', 0.62], ['can', 0.46]] as const) { const s = washed(fishFrames(j)[0], look.tint, 0.35), X = Math.floor(k * vw); b.drawImage(s, X, Math.round(bed[X] - s.height + 2)); }
     if (id === 'sea') for (let k = 0; k < 46; k++) { const X = Math.floor(hash(k, 93) * vw); if (bed[X] < S + 12) continue; blit(b, washed(multiplied(SPR.coral, ['#ffffff', '#ffb870', '#e090ff', '#ffe070'][k % 4]), look.tint, 0.12), X, bed[X] - 1); }
     if (id === 'abyss') {
@@ -289,6 +302,13 @@ export class SideView extends View {
     }
 
     const stand = (c: HTMLCanvasElement, x: number, dy = 2) => { const X = Math.round(L.X(x)); o.drawImage(c, Math.round(X - c.width / 2), Math.round(bed[Math.max(0, Math.min(vw - 1, X))] + dy - c.height)); };
+    if (river) {
+      const leaf = (n: NatureId, h: keyof typeof FALL) => autumn(n, h);
+      stand(nature('pine'), -29); stand(leaf('maple', 'red'), -24.6, 3); stand(prop('torii'), -20.2); stand(leaf('fern', 'gold'), -22.2);
+      // The fall runs down the gorge's left wall into the pool; the mill turns on the right bank.
+      const fx = Math.round(L.X(-16.6)) - 4, fy = S - 35; anims.push({ frames: falls(2, 1 + Math.ceil(39 / 16)).map(c => { const q = canvas(32, 41); ctx2d(q).drawImage(c, 0, 0, 32, 34, 0, 0, 32, 34); ctx2d(q).drawImage(c, 0, c.height - 14, 32, 14, 0, 27, 32, 14); return q; }), x: fx, y: fy, fps: 9 });
+      stand(prop('millHouse'), 22.6, 3); stand(leaf('maple', 'orange'), 28.2, 3); stand(leaf('bush', 'red'), 26.4); anims.push({ frames: millWheel(), x: Math.round(L.X(17.5)) - 16, y: S - 23, fps: 7 });
+    }
     if (id === 'sea') { stand(prop('palms2'), -24, 3); stand(prop('palm2'), -20.4, 3); stand(prop('palms'), 24.6, 3); stand(prop('chest'), 20.6, 3); stand(nature('fern'), 21.8, 3); stand(nature('redFlower'), -21.6, 3); }
     if (id === 'deep') { const n = (c: HTMLCanvasElement) => multiplied(c, '#a8c0ec'); stand(n(nature('bigSnowPine')), -24.5); stand(n(nature('snowPine')), -20); stand(n(prop('tent')), 21.4); stand(n(nature('snowPine')), 26.2); stand(n(nature('snowRock')), -18); }
     if (id === 'abyss') { const n = (c: HTMLCanvasElement) => multiplied(c, '#a884d8'); stand(n(prop('column')), -18.8); stand(n(prop('statue')), -22.6); stand(n(prop('snapped')), -26); stand(n(prop('column')), 18.8); stand(n(prop('statue')), 22.8); stand(n(prop('column')), 26.4); stand(nature('gemPink'), -20.6); stand(nature('gemPink'), 20.6); }
@@ -306,6 +326,17 @@ export class SideView extends View {
       for (let X = x0 + 5; X < x1; X += 6) r(X, y, 1, 4, '#a45a38');
       r(x1 - 6, y - 7, 5, 7, '#2b1d1d'); r(x1 - 5, y - 6, 3, 6, '#c8784a'); r(x1 - 5, y - 6, 3, 1, '#ffb070');
       blit(o, SPR.bucket, Math.round(L.X(-5.4)), y - 4); blit(o, SPR.crate, Math.round(L.X(-7.2)), y - 4);
+    } else if (river) {
+      // The log raft end on: a row of cut logs, half under water, with planks lashed across and a mooring line.
+      const y = S - DECK, hw = Math.round(6 * L.u), n = Math.round(hw / 5.5), r = (X: number, Y: number, w: number, h: number, c: string) => { o.fillStyle = c; o.fillRect(X, Y, w, h); };
+      for (let i = -n; i <= n; i++) {
+        const X = L.cx + Math.round(i * hw / n); disc(o, X, S - 1, 6, '#2b1d1d'); disc(o, X, S - 1, 5, '#b8683c'); disc(o, X, S - 1, 4, '#f0a868'); disc(o, X, S - 1, 2.4, '#d08048'); disc(o, X, S - 1, 1, '#f0b880');
+        o.globalAlpha = 0.5; o.fillStyle = look.water[1]; for (let Y = S + 1; Y < S + 6; Y++) { const q = Math.round(Math.sqrt(Math.max(0, 36 - (Y - S + 1) ** 2))); o.fillRect(X - q, Y, q * 2 + 1, 1); } o.globalAlpha = 1;
+      }
+      r(L.cx - hw - 5, y - 1, hw * 2 + 10, 6, '#2b1d1d'); r(L.cx - hw - 4, y, hw * 2 + 8, 2, '#f0a868'); r(L.cx - hw - 4, y + 2, hw * 2 + 8, 2, '#c07040');
+      for (const k of [-0.82, -0.28, 0.28, 0.82]) { r(L.cx + Math.round(hw * k), y - 1, 4, 7, '#2b1d1d'); r(L.cx + Math.round(hw * k) + 1, y - 1, 2, 6, '#f0dcb0'); }
+      const a = L.cx + hw + 2, e = Math.round(L.X(18)); for (let X = a; X < e; X++) { const t = (X - a) / (e - a); r(X, Math.round(y + 1 + (S - 8 - y) * t + 6 * Math.sin(t * Math.PI)), 1, 1, '#e8d0a0'); }
+      blit(o, SPR.bucket, Math.round(L.X(-5.2)), y - 4); blit(o, SPR.crate, Math.round(L.X(5.4)), y - 4);
     } else if (!boat) {
       // Standing ground: a floe thick as a house, or a slab on two columns.
       const hw = Math.round(6.4 * L.u), y = S - DECK;
@@ -348,7 +379,7 @@ export class SideView extends View {
     this.clouds = dark ? [] : [0.1, 0.34, 0.58, 0.9].map((k, i) => ({ x: k * vw, y: 8 + hash(i, 5) * S * 0.36, k: 0.5 + hash(i, 6) * 0.45, v: 0.5 + hash(i, 7) }));
     const sparkles = Array.from({ length: dark ? 46 : 0 }, (_, k) => ({ x: Math.floor(hash(k, 51) * vw), y: S + 4 + Math.floor(hash(51, k) * (vh - S)), ph: hash(k, 52) * 40, len: 1 }));
     return {
-      id, base, over, sparkles, shore: [], hull: [], crests: [], dark, boat,
+      id, base, over, sparkles, shore: [], hull: [], cover: null, anims, crests: [], dark, boat,
       col: { foam: look.foam, shallow: look.water[0], deep: look.water[4], shadow: look.shadow, spark: '#ffffff', line: dark ? '#9ab0c8' : '#fffdf0', crest: look.line[1] },
     };
   }
@@ -368,6 +399,7 @@ export class SideView extends View {
       c.x += c.v * dt; if (c.x > L.vw + 40) c.x = -40;
       for (const [dy, col, f] of [[1, '#cfe2ee', 0.62], [-1, '#ffffff', 0.6]] as const) for (const [dx, oy, r] of [[0, 0, 7], [9, -3, 8], [19, 0, 7], [27, 2, 5], [-8, 2, 5]]) disc(x, c.x + dx * c.k, c.y + oy * c.k + dy, r * c.k, col, r * c.k * f);
     }
+    for (const a of this.art!.anims) x.drawImage(a.frames[Math.floor(this.time * a.fps) % a.frames.length], a.x, a.y);
     // Weed sways from the root up.
     for (const w of this.weeds) for (let k = 0; k < w.h; k++) {
       const X = Math.round(w.x + Math.sin(k * 0.35 + w.s + this.time * w.k) * 2 * (k / w.h + 0.2)), Y = w.y - k;
@@ -535,7 +567,7 @@ export class SideView extends View {
   protected override drawAmbient(dt: number) {
     const x = this.x, L = this.L, S = L.surf;
     for (const lf of this.leaves) {
-      lf.x += TUNING.river.drift * 0.8 * dt; lf.spin += dt; if (lf.x > 26) lf.x = -26;
+      lf.x += TUNING.river.drift * 0.8 * dt; lf.spin += dt; if (lf.x > 16) lf.x = -15.4;
       const X = Math.round(L.X(lf.x)), Y = S + this.wave(X) - 1;
       x.fillStyle = shade(lf.col, -0.4); x.fillRect(X - 1, Y + 1, 3, 1); x.fillStyle = lf.col; x.fillRect(X - 1, Y, 3, 1); x.fillRect(Math.floor(lf.spin) % 2 ? X - 1 : X + 1, Y - 1, 1, 1);
     }

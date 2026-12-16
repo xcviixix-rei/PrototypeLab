@@ -5,7 +5,7 @@
 import { canvas, ctx2d, disc, hash, mix, shade, blit, type Ctx } from './pix';
 import { SPR } from './sprites';
 import { tile, sheet, crop, nature, keyedTile, type NatureId } from './pack';
-import { COLUMNS, SHORE_OF, TERRACES, groundTile, lit, placeEdge, prop, shoreTile, type PropId } from './places';
+import { BOULDERS, COLUMNS, CRAGS, FALLS, SHORE_OF, TERRACES, autumn, cliff, falls, layGround, lit, millWheel, placeEdge, prop, shoreTile, type PropId } from './places';
 import { palette, repaintGround, tone } from './limited';
 import { ZONE_BY_ID } from '../data/zones';
 import type { ZoneId } from '../data/species';
@@ -35,8 +35,6 @@ export class Layout {
 
 // ------------------------------------------------------------------ zone shapes
 
-export function riverCentre(x: number) { return -9.5 + Math.sin(x * 0.07 + 0.6) * 1.1; }
-
 /** 0 in open water rising to 1 at the shore; above 1 is land. */
 export function waterEdge(zone: ZoneId, x: number, z: number): number {
   if (zone === 'pond') {
@@ -45,7 +43,6 @@ export function waterEdge(zone: ZoneId, x: number, z: number): number {
     const wob = 1 + 0.028 * Math.sin(a * 5 + 0.7) + 0.016 * Math.sin(a * 9 + 2.1);
     return Math.pow(Math.pow(Math.abs(x) / 15.4, 5) + Math.pow(Math.abs(z + 10.1) / 9.95, 5), 1 / 5) / wob;
   }
-  if (zone === 'river') return Math.abs(z - riverCentre(x)) / 9.1;
   return placeEdge(zone, x, z);
 }
 
@@ -57,7 +54,7 @@ function vnoise(x: number, y: number): number {
   return a + (b - a) * s(fx) + (c - a) * s(fy) + (a - b - c + d) * s(fx) * s(fy);
 }
 
-/** The dock (Pond, River) or the boat (Sea) outline, in metres; ice and stone reach as far in the zones below. */
+/** The dock (Pond), raft (River) or boat (Sea) outline, in metres; ice and stone reach as far in the zones below. */
 export const DOCK = { x0: -4.6, x1: 4.6, z0: -2.8, z1: 3 };
 export const BOAT_BOX = { x0: -5, x1: 5, z0: -2.3, z1: 1.7 };
 
@@ -76,7 +73,11 @@ export interface ZoneArt {
   shore: { x: number; y: number; ph: number }[];
   /** Hull outline pixels (boat zones), for the foam ring. */
   hull: { x: number; y: number; ph: number }[];
-  /** Wave crests on open water. */
+  /** How solid the scenery is over each pixel (RGBA): nothing on the water is drawn over it. */
+  cover: Uint8ClampedArray | null;
+  /** Scenery that moves: the River's waterfall and mill wheel, top left corner in art pixels. */
+  anims: { frames: HTMLCanvasElement[]; x: number; y: number; fps: number }[];
+  /** Wave crests on open water, streaks of current on the River. */
   crests: { x: number; y: number; ph: number; w: number }[];
   dark: boolean;
   boat: boolean;
@@ -97,7 +98,7 @@ export const SHORE: Record<number, [number, number]> = {
 export const GRASS_TILES: [number, number][] = [[0, 12], [0, 12], [0, 12], [4, 12], [0, 12], [4, 12], [1, 12], [2, 11], [3, 12], [3, 11]];
 /** How dark each zone's open water is drawn over the pack's bright water tile. */
 const WATER_TINT: Partial<Record<ZoneId, [string, number]>> = {
-  river: ['#2a6a9a', 0.12], deep: ['#0a1a4a', 0.5], abyss: ['#3a0a5a', 0.7],
+  river: ['#1c6488', 0.34], deep: ['#0a1a4a', 0.5], abyss: ['#3a0a5a', 0.7],
 };
 
 export function buildZone(L: Layout, id: ZoneId): ZoneArt {
@@ -132,7 +133,7 @@ export function buildZone(L: Layout, id: ZoneId): ZoneArt {
   const isLily = (i: number, j: number) => id === 'pond' && hash(i * 7, j * 13) < 0.07;
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
     const X = gx0 + i * 16, Y = gy0 + j * 16, m = mask(i, j);
-    if (m === 0 && kind !== 'grass') { const g = groundTile(kind!, i, j); tile(b, g[0], g[1], g[2], X, Y); continue; }
+    if (m === 0 && kind !== 'grass') { layGround(b, kind!, i, j, X, Y); continue; }
     if (m === 0) { const g = GRASS_TILES[Math.floor(hash(i, j * 3 + 1) * GRASS_TILES.length)]; tile(b, 'floor', g[0], g[1], X, Y); continue; }
     if (m === 15) {
       // Open water: the plain water tile, with lily pads well inside the pond's rim.
@@ -162,7 +163,7 @@ export function buildZone(L: Layout, id: ZoneId): ZoneArt {
     const n = (vnoise(X * 0.09, Y * 0.09) - 0.5) * 0.12;
     const e = 1 - edgeAt(X, Y);
     // The lagoon drops off in steps from the sand; the fjord and the temple are deep up to the edge.
-    return kind === 'grass' ? e + n : id === 'sea' ? e * 1.5 + n : 0.2 + e * 1.2 + n;
+    return kind === 'grass' || id === 'river' ? e + n : id === 'sea' ? e * 1.5 + n : 0.2 + e * 1.2 + n;
   };
   // Depth: pixels far from the shore darken in two soft-edged steps.
   const pal = palette();
@@ -208,9 +209,8 @@ export function buildZone(L: Layout, id: ZoneId): ZoneArt {
     };
     // In the limited palette greenery is darker than the grass, so it stands out from it.
     const tree = (n: NatureId) => tone(nature(n), 'deep', 'water', 'leaf');
-    const pondTrees: NatureId[] = ['treeGreen', 'treeGreen2', 'treeRound', 'pine', 'treeGreen', 'treeLeafy', 'treeGreen2'];
-    const riverTrees: NatureId[] = ['pine', 'pine', 'treeRound', 'treeGreen', 'pine', 'treeLeafy'];
-    const bigs: NatureId[] = id === 'river' ? ['bigPine', 'bigGreen', 'bigPine'] : ['bigGreen', 'bigLime', 'bigLime2', 'bigGreen', 'bigPine', 'bigLime', 'bigPink'];
+    const trees: NatureId[] = ['treeGreen', 'treeGreen2', 'treeRound', 'pine', 'treeGreen', 'treeLeafy', 'treeGreen2'];
+    const bigs: NatureId[] = ['bigGreen', 'bigLime', 'bigLime2', 'bigGreen', 'bigPine', 'bigLime', 'bigPink'];
     const smalls: NatureId[] = ['bush', 'bushRound', 'bushLeafy', 'bushSmall', 'fern', 'tallGrass'];
     const flowers: NatureId[] = ['daisy', 'redFlower', 'clover', 'sunflower', 'daisy', 'clover'];
     const rocks: NatureId[] = ['rockGrey', 'stoneRound', 'rockBrown', 'pebbles', 'stoneDark'];
@@ -222,7 +222,7 @@ export function buildZone(L: Layout, id: ZoneId): ZoneArt {
       if (far < 1.08) continue;
       // Big trees in the far woods and the corners; smaller trees, bushes, flowers and rocks elsewhere.
       if (r < 0.08 && far > 1.3 && dry(X, Y, 44)) put(tree(bigs[k % bigs.length]), X, Y, true);
-      else if (r < 0.24 && far > 1.16 && dry(X, Y, 26)) put(tree((id === 'river' ? riverTrees : pondTrees)[k % 7 % (id === 'river' ? 6 : 7)]), X, Y, true);
+      else if (r < 0.24 && far > 1.16 && dry(X, Y, 26)) put(tree(trees[k % 7]), X, Y, true);
       else if (r < 0.36 && dry(X, Y, 12)) put(tree(smalls[k % smalls.length]), X, Y, true);
       else if (r < 0.5 && dry(X, Y, 10)) put(tone(nature(flowers[k % flowers.length]), 'deep', 'water', 'light', true), X, Y, false);
       else if (r < 0.56 && dry(X, Y, 10)) put(tone(nature(rocks[k % rocks.length]), 'water', 'light', 'cream'), X, Y, false);
@@ -233,14 +233,16 @@ export function buildZone(L: Layout, id: ZoneId): ZoneArt {
     for (let k = 0; k < 400; k++) {
       const X = Math.floor(hash(k, 33) * W), Y = Math.floor(hash(33, k) * H);
       const e = edgeAt(X, Y), x = L.wx(X), zz = L.wz(Y);
-      if (e < 0.97 || e > 1.04 || nearDock(x, zz) || hash(k, 34) > (id === 'river' ? 0.25 : 0.4)) continue;
+      if (e < 0.97 || e > 1.04 || nearDock(x, zz) || hash(k, 34) > 0.4) continue;
       const s = tone(nature(hash(k, 35) < 0.6 ? 'reeds' : 'tallGrass'), 'water', 'leaf', 'light');
       o.drawImage(s, Math.round(X - s.width / 2), Math.round(Y - s.height + 3));
     }
   }
 
+  const anims: ZoneArt['anims'] = [];
+  let cover: ZoneArt['cover'] = null;
   if (kind !== 'grass') {
-    const cover = furnish(id, b, o, L, base, land, edgeAt);
+    cover = furnish(id, b, o, L, base, land, edgeAt, anims);
     // No foam over a palm that leans across the water.
     for (let i = shore.length; i-- > 0;) if (cover[(shore[i].y * W + shore[i].x) * 4 + 3] > 8) shore.splice(i, 1);
   }
@@ -248,6 +250,7 @@ export function buildZone(L: Layout, id: ZoneId): ZoneArt {
   // The dock or the boat.
   const hull: ZoneArt['hull'] = [];
   if (kind === 'grass') drawDock(b, o, L);
+  else if (id === 'river') drawRaft(b, o, L, hull, land);
   else if (boat) {
     drawBoat(b, o, L, hull);
     for (const [bx, bz, k] of [[-9.5, -20.6, 0], [8.5, -21, 1], [-15.4, -9.5, 1]] as const) blit(o, k ? SPR.buoyY : SPR.buoyR, L.X(bx), L.Y(bz));
@@ -264,9 +267,11 @@ export function buildZone(L: Layout, id: ZoneId): ZoneArt {
   const crests: ZoneArt['crests'] = [];
   if (boat) for (let k = 0; k < 60; k++) crests.push({ x: hash(k, 81) * W, y: Math.floor(hash(81, k) * H * 0.92), ph: hash(k, 82) * 20, w: 3 + Math.floor(hash(k, 83) * 4) });
 
+  if (id === 'river') for (let k = 0; k < 90; k++) crests.push({ x: hash(k, 81) * W, y: Math.floor(hash(81, k) * H), ph: hash(k, 82) * 20, w: 5 + Math.floor(hash(k, 83) * 12) });
+
   const sh = hexRgb(shade(deep, -0.5));
   return {
-    id, base, over, sparkles, shore, hull, crests, dark, boat,
+    id, base, over, sparkles, shore, hull, cover, anims, crests, dark, boat,
     col: {
       foam: pal?.cream ?? '#ffffff', shallow, deep,
       shadow: pal ? pal.ink : dark ? 'rgba(0,0,0,0.55)' : `rgba(${sh[0]},${sh[1]},${sh[2]},0.5)`,
@@ -295,6 +300,30 @@ function drawDock(b: Ctx, o: Ctx, L: Layout) {
   o.fillStyle = 'rgba(43,29,29,0.45)'; o.fillRect(X0, Y0, w, 1);
   blit(o, SPR.crate, X0 + w - 9, Y0 + h - 12);
   blit(o, SPR.bucket, X0 + 9, Y0 + h - 11);
+}
+
+/** The River's log raft, moored at the bank: five logs side by side, lashed with rope. */
+function drawRaft(b: Ctx, o: Ctx, L: Layout, hull: ZoneArt['hull'], land: Uint8Array) {
+  const end = tone(prop('logEnd'), 'water', 'light', 'cream'), n = 5, w = n * 16, X0 = Math.round(L.cx - w / 2), Y0 = Math.round(L.Y(-3.1)), ink = '#2b1d1d', pal = palette();
+  const top = (i: number) => Y0 + [3, 0, 2, 0, 4][i], bark = pal ? [pal.ink, pal.water, pal.leaf, pal.leaf, pal.light, pal.light, pal.leaf, pal.leaf, pal.leaf, pal.leaf, pal.leaf, pal.water, pal.water, pal.ink] : [ink, '#8a4a2a', '#b8683c', '#d08048', '#f0a868', '#f0a868', '#dc9050', '#d08048', '#d08048', '#c07040', '#b8683c', '#a45a38', '#7e4228', ink];
+  b.globalAlpha = 0.32; b.fillStyle = '#06283c'; for (let i = 0; i < n; i++) b.fillRect(X0 + i * 16 + 3, top(i) + 3, 16, 60); b.globalAlpha = 1;
+  for (let i = 0; i < n; i++) {
+    const X = X0 + i * 16 + 1, Y = top(i) + 9;
+    for (let q = 0; q < 14; q++) { o.fillStyle = bark[q]; o.fillRect(X + q, Y, 1, L.vh - Y); }
+    // Knots and splits in the wood.
+    for (let k = 0; k < 5; k++) { o.fillStyle = bark[k % 2 ? 11 : 4]; o.fillRect(X + 3 + Math.floor(hash(i, k) * 7), Y + 5 + Math.floor(hash(k, i + 9) * 44), 1, 2 + Math.floor(hash(k, i) * 4)); }
+    o.drawImage(end, X0 + i * 16 + 8 - (end.width >> 1), top(i));
+  }
+  const rope = pal ? [pal.light, pal.cream] : ['#c8a878', '#f0dcb0'];
+  for (const dy of [20, 41]) {
+    o.fillStyle = ink; o.fillRect(X0 + 1, Y0 + dy - 1, w - 2, 5);
+    for (let X = 1; X < w - 3; X++) { o.fillStyle = rope[(X >> 1) % 3 ? 1 : 0]; o.fillRect(X0 + 1 + X, Y0 + dy, 1, 3); }
+  }
+  blit(o, SPR.crate, X0 + w - 11, Y0 + 33); blit(o, SPR.bucket, X0 + 9, Y0 + 34);
+  // Water breaking on the far ends and the sides.
+  const wet = (X: number, Y: number) => { if (Y >= 0 && Y < L.vh && !land[Y * L.vw + X]) hull.push({ x: X, y: Y, ph: (X + Y) * 0.35 }); };
+  for (let i = 0; i < n; i++) for (let q = 0; q < 16; q++) wet(X0 + i * 16 + q, top(i) - 1);
+  for (let Y = Y0 + 4; Y < L.vh; Y++) { wet(X0 - 1, Y); wet(X0 - 2, Y + 1); wet(X0 + w, Y); }
 }
 
 /** The pack's rowing boat (80 × 32, bow to the right), centred under the rods, and its hull outline. */
@@ -339,7 +368,7 @@ const NIGHT: Partial<Record<ZoneId, [string, string]>> = { deep: ['#86a6dc', '#d
 
 /** Everything that stands around the open-water zones. In the dark ones the land itself moves to the upper layer, in night
  *  colours, so the darkness covers only the water. */
-function furnish(id: ZoneId, b: Ctx, o: Ctx, L: Layout, base: HTMLCanvasElement, land: Uint8Array, edgeAt: (X: number, Y: number) => number): Uint8ClampedArray {
+function furnish(id: ZoneId, b: Ctx, o: Ctx, L: Layout, base: HTMLCanvasElement, land: Uint8Array, edgeAt: (X: number, Y: number) => number, anims: ZoneArt['anims']): Uint8ClampedArray {
   const W = L.vw, H = L.vh, night = NIGHT[id], items: { Y: number; s: HTMLCanvasElement; X: number; wet?: boolean }[] = [], glow: typeof items = [];
   const shown = canvas(W, H), x = night ? ctx2d(shown) : b;
   const free: { X: number; Y: number; r: number }[] = [];
@@ -357,7 +386,42 @@ function furnish(id: ZoneId, b: Ctx, o: Ctx, L: Layout, base: HTMLCanvasElement,
     x.putImageData(g, 0, 0);
   }
 
-  if (id === 'sea') {
+  if (id === 'river') {
+    // The gorge wall behind the far bank, the fall that drops over it, and the mill where the bank comes forward.
+    const u = Math.round(L.X((FALLS.x0 + FALLS.x1) / 2)), fw = Math.max(2, Math.round((L.X(FALLS.x1) - L.X(FALLS.x0)) / 16)), fx = u - fw * 8;
+    let foot = 0; while (foot < H - 1 && land[foot * W + u]) foot++;
+    foot -= 3;
+    const wall = tone(cliff(8, 2), 'deep', 'water', 'light'), top = foot - 32;
+    for (let X = fx; X > -128; X -= 128) b.drawImage(wall, X - 128, top);
+    for (let X = fx + fw * 16; X < W; X += 128) b.drawImage(wall, X, top);
+    b.fillStyle = palette()?.water ?? '#74c6e8'; b.fillRect(fx, 0, fw * 16, Math.max(0, top + 8));
+    b.fillStyle = '#20303a'; b.fillRect(fx - 1, top + 6, fw * 16 + 2, 30);
+    // Crags stand in front of the plain wall, trees look over it.
+    const crags: typeof items = [], front: typeof items = [];
+    for (const [from, dir] of [[fx + 2, -1], [fx + fw * 16 - 2, 1]] as const) for (let k = 0, X = from; X > -70 && X < W + 70; k++) { const [n, step] = CRAGS[(k + (dir > 0 ? 2 : 0)) % CRAGS.length], s = tone(nature(n), 'deep', 'water', k % 3 ? 'leaf' : 'light'); crags.push({ X: Math.round(dir < 0 ? X - s.width : X), Y: foot + 2 + (k % 2), s }); X += dir * step; }
+    const pour = falls(fw, 3); anims.push({ frames: pour, x: fx, y: foot - 32 + 2, fps: 9 });
+    // Mossy rocks at its foot, trees along the rim.
+    const hue = (k: number) => (['red', 'orange', 'gold', 'orange', 'red'] as const)[Math.floor(hash(k, 67) * 5)], leafy = (n: NatureId, k: number) => tone(autumn(n, hue(k)), k % 2 ? 'deep' : 'water', k % 2 ? 'water' : 'light', k % 2 ? 'leaf' : 'cream');
+    for (let k = 0, X = -6; X < W + 20; X += 22 + hash(k, 64) * 12, k++) { if (X > fx - 18 && X < fx + fw * 16 + 18) continue; const s = hash(k, 65) < 0.25 ? leaf('pine') : leafy('treeRound', k); items.push({ X: Math.round(X - s.width / 2), Y: top + 4, s }); }
+    for (const [X, n] of [[fx - 3, 'rockGreyBig'], [fx + fw * 16 + 3, 'rockGreySmall2'], [fx + fw * 16 + 13, 'rockGreySmall']] as const) { const s = tone(nature(n), 'deep', 'water', 'cream'); front.push({ X: X - (s.width >> 1), Y: foot + 8, s, wet: true }); }
+    draw(b, items.splice(0)); draw(b, crags); draw(o, front);
+    for (const [bx, bz, s] of BOULDERS) put(tone(nature(s > 1.25 ? 'rockGreyBig' : s > 1.1 ? 'rockGreySmall2' : 'rockGreySmall'), 'deep', 'water', 'cream'), bx, bz, false, items, true);
+    const wheel = millWheel(), wx = Math.round(L.X(17.9)), wy = Math.round(L.Y(-13.4));
+    put(tone(prop('millHouse'), 'water', 'leaf', 'cream'), 22.6, -14.6, false); anims.push({ frames: wheel.map(c => tone(c, 'water', 'leaf', 'light')), x: wx - 16, y: wy - 33, fps: 7 }); free.push({ X: wx, Y: wy, r: 18 });
+    put(tone(prop('torii'), 'red', 'red', 'light'), -20.4, -15.8, false); const red = (h: 'red' | 'orange' | 'gold', k = 0) => tone(autumn('maple', h), k ? 'deep' : 'water', k ? 'water' : 'light', k ? 'leaf' : 'cream');
+    put(red('red'), -25.6, -14.6, false); put(red('orange', 1), -19.6, 1.6, false); put(red('red'), 27.6, -11.6, false); put(red('gold'), -33, -15, false); put(red('orange', 1), 35, -11, false);
+    for (let k = 0; k < 700; k++) {
+      const X = Math.floor(hash(k, 21) * W), Y = Math.floor(hash(21, k) * (H + 26)), e = edgeAt(X, Y), r = hash(k, 27), mx = L.wx(X), mz = L.wz(Y);
+      if (e < 1.07 || edgeAt(X - 8, Y) < 1.04 || edgeAt(X + 8, Y) < 1.04 || (Y < foot + 6) || (Math.abs(mx) < 8 && mz > -4)) continue;
+      if (r < 0.1 && e > 1.16) put(leafy(k % 2 ? 'bigGreen' : 'bigLime', k), mx, mz);
+      else if (r < 0.34 && e > 1.1) put(hash(k, 66) < 0.22 ? leaf('pine') : leafy((['treeRound', 'treeGreen', 'treeGreen2'] as const)[k % 3], k), mx, mz);
+      else if (r < 0.52) put(leafy((['bush', 'bushRound', 'fern', 'tallGrass', 'bushSmall'] as const)[k % 5], k + 1), mx, mz);
+      else if (r < 0.6) put(rock((['rockGreySmall', 'rockGreySmall2', 'pebbles'] as const)[k % 3]), mx, mz);
+      else if (r < 0.63) put(tone(nature('stump'), 'water', 'leaf', 'cream'), mx, mz);
+    }
+    // Fallen leaves on the ground.
+    for (let k = 0; k < 900; k++) { const X = Math.floor(hash(k, 71) * W), Y = Math.floor(hash(71, k) * H); if (Y < foot || edgeAt(X, Y) < 1.05) continue; b.fillStyle = palette() ? palette()!.light : ['#e8542c', '#ffd050', '#b03a2c', '#f08a30'][k % 4]; b.fillRect(X, Y, k % 3 ? 1 : 2, 1); }
+  } else if (id === 'sea') {
     // Coral heads glowing up through the shallows.
     for (let k = 0; k < 900; k++) {
       const X = Math.floor(hash(k, 91) * W), Y = Math.floor(hash(91, k) * H), e = edgeAt(X, Y), c = ['#ff7a9a', '#ffb45a', '#c070e0', '#ff5a7a'][k % 4];
@@ -392,13 +456,13 @@ function furnish(id: ZoneId, b: Ctx, o: Ctx, L: Layout, base: HTMLCanvasElement,
     for (let k = 0; k < 260; k++) { const X = Math.floor(hash(k, 21) * W), Y = Math.floor(hash(21, k) * H), mx = L.wx(X), mz = L.wz(Y); if (!land[Y * W + X] || !land[Math.max(0, Y - 10) * W + X] || (Math.abs(mx) < 7 && mz > -4)) continue; put(stone((['rubble', 'rubble2', 'rubble3', 'stump2'] as const)[k % 4]), mx, mz); }
   }
 
-  const draw = (c: Ctx, list: typeof items) => {
+  function draw(c: Ctx, list: typeof items) {
     for (const q of list.sort((a, z) => a.Y - z.Y)) {
       // Feet in the water get a dark pool and a thin line of foam.
-      if (q.wet) { disc(c, q.X + q.s.width / 2, q.Y - 2, q.s.width * 0.8, '#1a0a30', 4); disc(c, q.X + q.s.width / 2, q.Y - 2, q.s.width * 0.66, '#b070e0', 3); }
+      if (q.wet) { const [pool, froth] = id === 'river' ? ['#1c5c80', '#f4ffff'] : ['#1a0a30', '#b070e0']; disc(c, q.X + q.s.width / 2, q.Y - 2, q.s.width * 0.8, pool, 4); disc(c, q.X + q.s.width / 2, q.Y - 2, q.s.width * 0.66, froth, 3); }
       c.drawImage(q.s, q.X, q.Y - q.s.height);
     }
-  };
+  }
   const things = canvas(W, H), tx = ctx2d(things);
   draw(tx, items);
   x.drawImage(things, 0, 0);

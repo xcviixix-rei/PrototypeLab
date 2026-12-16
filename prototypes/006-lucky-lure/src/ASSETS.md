@@ -22,6 +22,9 @@ Source: https://pixel-boy.itch.io/ninja-adventure-asset-pack. Authors: Pixel-boy
 | public/art/na/boat.png | Backgrounds/Vehicles/Boat.png |
 | public/art/na/desert.png | Backgrounds/Tilesets/TilesetDesert.png (palms, beach stall, chest for the Sea) |
 | public/art/na/camp.png | Backgrounds/Tilesets/tileset_camp.png (tent, barrel, lamp post for the Deep Sea) |
+| public/art/na/relief.png | Backgrounds/Tilesets/TilesetRelief.png (the River's cliff) |
+| public/art/na/house.png | Backgrounds/Tilesets/TilesetHouse.png (mill house and red gate for the River) |
+| public/art/na/falls_top.png, falls_middle.png, falls_bottom.png | Backgrounds/Animated/Waterfall/TopSheet16x16.png, MiddleSheet16x16.png, BottomSheet16x16.png |
 | public/art/na/temple.png | Backgrounds/Tilesets/TilesetTemple.png (columns, statues, pavers for the Abyss) |
 | public/art/na/ripples.png, ripples_purple.png | Backgrounds/Animated/Water Ripples/SpriteSheet16x16.png, SpriteSheetPurple.png |
 | public/art/na/plant.png, flower.png | Backgrounds/Animated/Plant/SpriteSheet16x16.png, Flower/SpriteSheet16x16.png |

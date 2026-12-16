@@ -7,19 +7,19 @@ import { fishGeo } from './fish3d';
 import { col } from './batch';
 import { waterEdge } from '../r2d/board';
 import { hash } from '../r2d/pix';
-import { COLUMNS, TERRACES } from '../r2d/places';
+import { BOULDERS, COLUMNS, FALLS, TERRACES } from '../r2d/places';
 import type { ZoneId } from '../data/species';
 
 const ENV: Record<ZoneId, Env> = {
   pond: { bg: '#bfe3d8', fog: [14, 70], hemi: ['#dcecff', '#a8a070', 2], sun: ['#ffe6bc', 3.1], water: ['#6fdcd4', '#35a8c4', '#1f80b0', '#17649a'], glint: '#d8fcff', alpha: 0.86, bed: '#17607c', foam: '#f6ffff', shadow: '#0a3a58', shadowA: 0.6, line: '#fffaf0' },
-  river: { bg: '#f0dcc0', fog: [14, 70], hemi: ['#e4ecff', '#b09068', 1.9], sun: ['#ffdcae', 3.2], water: ['#8ce4e0', '#48b0cc', '#2c86b4', '#216a9c'], glint: '#e8ffff', alpha: 0.86, bed: '#1c5c78', foam: '#ffffff', shadow: '#103c58', shadowA: 0.6, line: '#fffaf0' },
+  river: { bg: '#f6d8b4', fog: [14, 74], hemi: ['#e4ecff', '#b88858', 1.9], sun: ['#ffd49c', 3.3], water: ['#8ce8e0', '#3cacc0', '#1f809c', '#176480'], glint: '#f0ffff', alpha: 0.88, bed: '#154c64', foam: '#ffffff', shadow: '#0c384c', shadowA: 0.62, line: '#fffaf0' },
   sea: { bg: '#a4e4f0', fog: [14, 80], hemi: ['#e0f2ff', '#8ab8a8', 2], sun: ['#fff0cc', 3.3], water: ['#6ce8dc', '#1cb4d0', '#0c86bc', '#0a60a0'], glint: '#e4ffff', alpha: 0.93, bed: '#0a3c68', foam: '#ffffff', shadow: '#06345c', shadowA: 0.62, line: '#fffaf0' },
   deep: { bg: '#16305a', fog: [10, 70], hemi: ['#a8c8ff', '#4a6490', 1.7], sun: ['#c0d8ff', 1.7], water: ['#3c94b8', '#1c5c8c', '#123e6c', '#0c2c54'], glint: '#8ad8ff', alpha: 1, bed: '#040a18', foam: '#8adcff', shadow: '#020812', shadowA: 0.7, line: '#b8d0e8' },
   abyss: { bg: '#1c0c38', fog: [6, 52], hemi: ['#c8a8ff', '#4a2868', 1.7], sun: ['#dcc0ff', 1.7], water: ['#7a48c8', '#5c34a0', '#42247c', '#2c1658'], glint: '#ff9af0', alpha: 1, bed: '#05020c', foam: '#ff9af0', shadow: '#04010a', shadowA: 0.75, line: '#d8c0f0' },
 };
 const GREENS: Record<string, string[][]> = {
   pond: [['#6fb04a', '#82c255', '#5fa144'], ['#9cc84a', '#b2d95c', '#86b640'], ['#f5a3b8', '#fbc0cc', '#ee8aa6'], ['#58a04c', '#6ab45a', '#4a8e42']],
-  river: [['#e08a34', '#f0a848', '#cc7028'], ['#d8b840', '#ecd058', '#c0a034'], ['#d05c34', '#e47848', '#b84828'], ['#7aa848', '#90bc58', '#68963e']],
+  river: [['#ee8430', '#ffa840', '#d06424'], ['#ecbc38', '#ffd850', '#cc9a2c'], ['#dc4a2c', '#f46c40', '#b83226'], ['#e06a2c', '#f48c3c', '#c04c24']],
 };
 const step = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const bump = (x: number, z: number) => 0.5 + 0.25 * Math.sin(x * 0.31 + z * 0.17) + 0.25 * Math.sin(z * 0.37 - x * 0.13 + 1);
@@ -53,10 +53,10 @@ export class LowPoly extends World3D {
   // ------------------------------------------------------------------ scenery
 
   protected build(id: ZoneId): Env {
-    this.buoys = []; this.pads = [];
+    this.buoys = []; this.pads = []; this.wheel = null;
     const k = new Kit(), glow = new Kit();
     if (id === 'abyss') this.temple(k, glow);
-    else { this.land(id, k); if (id === 'sea') { this.lagoon(k); this.boat(k); } else if (id === 'deep') this.fjord(k); else this.pier(k); }
+    else { this.land(id, k); if (id === 'sea') { this.lagoon(k); this.boat(k); } else if (id === 'deep') this.fjord(k); else if (id === 'river') { this.gorge(k); this.raft(k); } else this.pier(k); }
     if (this.dark) this.lamps(id, k);
     this.set.add(k.mesh(this.solid), glow.mesh(this.lit, false));
     return ENV[id];
@@ -67,19 +67,22 @@ export class LowPoly extends World3D {
     // Beaches rise slowly, ice stands up straight and climbs into peaks inland.
     if (id === 'sea') return -2 + step(0.8, 1.02, e) * 2.25 + step(1.02, 1.3, e) * 0.9;
     if (id === 'deep') { const m = Math.max(0, e - 1.25); return -1.7 + step(0.955, 1.01, e) * 2.3 + (z < 2 ? Math.min(13, m * 7) * (0.35 + 1.1 * bump(x * 1.5, z * 1.5)) : 0); }
+    // The gorge: a low bank, then sheer rock up to the wooded rim, with a notch where the fall comes over.
+    if (id === 'river') { const up = z < -21.6 ? 1 : 0, notch = x > FALLS.x0 && x < FALLS.x1 ? 1.2 : 0; return -1.7 + step(0.93, 1.02, e) * 2.3 + up * (2.9 + 0.9 * bump(x * 1.3, z * 1.3) + Math.max(0, -26 - z) * 0.35 - notch * 0.7) + (z > -21.6 && z < -4 ? step(1.25, 2.2, e) * 2 * bump(x, z) : 0); }
     const t = step(0.915, 1.035, e), far = step(1.2, 2.4, e);
     return -1.7 * (1 - t) + t * 0.5 + far * bump(x, z) * (z < -10 ? 2.6 : 0.5);
   }
 
   private land(id: ZoneId, k: Kit) {
     const river = id === 'river', sea = id === 'sea', ice = id === 'deep', cell = 1.1, nx = 124, nz = 68, X0 = -nx * cell / 2, Z0 = -58;
-    const grass = sea ? ['#fbe6b4', '#f4dca6', '#ffedc0', '#f0d49a'] : ice ? ['#e4eefc', '#d6e4f8', '#f2f8ff', '#cadcf4'] : river ? ['#b8b84e', '#a8ac48', '#c4be58', '#9ca044'] : ['#8fc653', '#86be4d', '#98cd5c', '#7eb548'], sand = sea ? ['#f0d8a0', '#e8cc92'] : ice ? ['#a8d0f0', '#8cbce4'] : river ? ['#d8c49c', '#c8b48e'] : ['#ecd196', '#e2c488'], under = sea ? ['#e0cc9c', '#d0bc90'] : ice ? ['#5c98cc', '#4c84bc'] : river ? ['#5a9a9c', '#4c8a90'] : ['#4aa4a4', '#3e9498'];
+    const grass = sea ? ['#fbe6b4', '#f4dca6', '#ffedc0', '#f0d49a'] : ice ? ['#e4eefc', '#d6e4f8', '#f2f8ff', '#cadcf4'] : river ? ['#d89a40', '#cc8a38', '#e4a84c', '#c87c34'] : ['#8fc653', '#86be4d', '#98cd5c', '#7eb548'], sand = sea ? ['#f0d8a0', '#e8cc92'] : ice ? ['#a8d0f0', '#8cbce4'] : river ? ['#b0a898', '#9c9488'] : ['#ecd196', '#e2c488'], under = sea ? ['#e0cc9c', '#d0bc90'] : ice ? ['#5c98cc', '#4c84bc'] : river ? ['#5a9a9c', '#4c8a90'] : ['#4aa4a4', '#3e9498'];
     const P: V3[][] = [];
     for (let j = 0; j <= nz; j++) { P[j] = []; for (let i = 0; i <= nx; i++) { const x = X0 + (i + (hash(i, j) - 0.5) * 0.5) * cell, z = Z0 + (j + (hash(j, i + 9) - 0.5) * 0.5) * cell; P[j][i] = [x, this.ground(id, x, z) + (hash(i + 3, j + 5) - 0.5) * 0.16, z]; } }
     const tri = (a: V3, b: V3, c: V3) => {
       const x = (a[0] + b[0] + c[0]) / 3, z = (a[2] + b[2] + c[2]) / 3, e = waterEdge(id, x, z), h = hash(x * 9, z * 7);
       // Bare rock shows where the peaks are steep.
       if (ice && e > 1.3 && Math.max(a[1], b[1], c[1]) - Math.min(a[1], b[1], c[1]) > 1.15) { k.tri(a, b, c, h > 0.5 ? '#6a84ac' : '#7c96bc'); return; }
+      if (river && Math.max(a[1], b[1], c[1]) - Math.min(a[1], b[1], c[1]) > 1.7) { k.tri(a, b, c, ['#b4c0ba', '#a2aea8', '#c2ccc4', '#94a09c'][Math.floor(h * 4)]); return; }
       k.tri(a, b, c, e > 1.07 ? grass[Math.floor(h * 4)] : e > 0.94 ? sand[h > 0.5 ? 1 : 0] : under[h > 0.5 ? 1 : 0]);
     };
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
@@ -92,16 +95,17 @@ export class LowPoly extends World3D {
     for (let i = 0; i < 1500; i++) {
       const x = (hash(i, 21) - 0.5) * 92, z = -50 + hash(21, i) * 60, e = waterEdge(id, x, z), r = hash(i, 27);
       if (e < 1.12 || (z > -3 && Math.abs(x) < 6.5)) continue;
+      if (river && ((z > -22.9 && z < -18.6 && x < 15) || (z < -19 && x > FALLS.x0 - 2.4 && x < FALLS.x1 + 2.4) || Math.hypot(x - 20, z + 18) < 4.6 || Math.hypot(x + 17.8, z + 18.2) < 2.6)) continue;
       const y = this.ground(id, x, z) - 0.06, near = z > -3 && Math.abs(x) < 24, s = 0.85 + hash(i, 5) * 0.5;
-      if (r < 0.42 && !near && e > 1.2) { if (free(x, z, 1.55 * s)) (hash(i, 8) < (river ? 0.5 : 0.36) ? this.pine : this.tree).call(this, k, x, y, z, s * 1.75, GREENS[id][Math.floor(hash(i, 9) * 4)], i); }
+      if (r < 0.42 && !near && e > 1.2) { if (free(x, z, 1.55 * s)) (hash(i, 8) < (river ? 0.14 : 0.36) ? this.pine : this.tree).call(this, k, x, y, z, s * 1.75, GREENS[id][Math.floor(hash(i, 9) * 4)], i); }
       else if (r < 0.52) { if (free(x, z, 0.8)) { k.at(x, y, z, r * 50, s * 1.5); k.ball(0.5, GREENS[id][3][1], [0, 0.28, 0], 1, 1, 0.05).ball(0.36, GREENS[id][3][0], [0.45, 0.18, 0.1], 1, 1, 0.04); } }
       else if (r < 0.58) { if (free(x, z, 0.9)) { k.at(x, y, z, r * 70, s * 1.4); k.ball(0.55, '#9aa4ac', [0, 0.18, 0], [1, 0.72, 1], 0, 0.1); if (r < 0.55) k.ball(0.3, '#b4bcc2', [0.6, 0.08, 0.2], [1, 0.8, 1], 0, 0.06); } }
       else if (r < 0.8) { k.at(x, y, z, r * 90, 1.5); for (let q = 0; q < 3; q++) k.add(new T.ConeGeometry(0.045, 0.45, 3), river ? '#a8983c' : '#6fa83e', [(q - 1) * 0.12, 0.2, (q % 2) * 0.1], [0, 0, (q - 1) * -0.3]); }
       else { k.at(x, y, z, 0, 1.5); k.cyl(0.025, 0.025, 0.3, '#5a9a3a', [0, 0.15, 0], [0, 0, 0], 4).cyl(0.13, 0.08, 0.08, ['#fff6e0', '#ffd04a', '#f06a5a', '#d8a0f0'][i % 4], [0, 0.33, 0], [0, 0, 0], 6); }
     }
     // Reeds in clumps along the shore.
-    for (let i = 0; i < 1600; i++) {
-      const x = (hash(i, 33) - 0.5) * (river ? 70 : 36), z = -22 + hash(33, i) * 24, e = waterEdge(id, x, z);
+    for (let i = 0; i < 1600 && !river; i++) {
+      const x = (hash(i, 33) - 0.5) * 36, z = -22 + hash(33, i) * 24, e = waterEdge(id, x, z);
       if (e < 0.965 || e > 1.04 || (z > -6 && Math.abs(x) < 6.5) || Math.sin(x * 0.9) + Math.sin(z * 0.8 + 2) < 0.5) continue;
       const h = 1 + hash(i, 34) * 1.1; k.at(x, this.ground(id, x, z), z, i); k.bar([0, 0, 0], [(hash(i, 35) - 0.5) * 0.4, h, 0], 0.045, 0.02, '#7aa844', 4); if (i % 3 === 0) k.cyl(0.08, 0.08, 0.36, '#8a5230', [(hash(i, 35) - 0.5) * 0.4, h, 0], [0, 0, 0], 5);
     }
@@ -113,7 +117,53 @@ export class LowPoly extends World3D {
       if (i % 3 === 0) for (let r = 0; r < 2; r++) for (let q = 0; q < 6; q++) { const b = q * 1.047 + r * 0.5; p.add(new T.ConeGeometry(0.12, 0.42, 4).translate(0, 0.2, 0), r ? '#ffd9e6' : '#ff9cc0', [Math.cos(b) * (0.18 - r * 0.1), 0.05 + r * 0.06, Math.sin(b) * (0.18 - r * 0.1)], [Math.sin(b) * (0.8 - r * 0.5), 0, -Math.cos(b) * (0.8 - r * 0.5)]); }
       const m = p.mesh(this.solid); m.position.set(x, 0.1, z); this.set.add(m); this.pads.push(m);
     }
-    if (river) for (const [x, z, s] of [[-17, -14.5, 1.5], [-15.6, -13.2, 0.9], [16.5, -5, 1.4], [18, -4.2, 0.8], [17.5, -16, 1.1], [-18, -4, 1.1]]) k.ball(s, '#8f9aa4', [x, -0.1, z], [1.1, 0.8, 1], 1, 0.14);
+  }
+
+  private wheel: T.Object3D | null = null;
+  /** The River: crags and a waterfall behind the far bank, boulders in the current, a gate and a water mill. */
+  private gorge(k: Kit) {
+    k.at();
+    const grey = ['#b4c0b8', '#a0aca6', '#c4cec6', '#94a09c'];
+    // Crags lean on the cliff so its face is never a straight wall.
+    for (let i = 0; i < 64; i++) {
+      const x = -46 + i * 1.46 + (hash(i, 1) - 0.5), s = 1.1 + hash(i, 2) * 0.9; if (x > FALLS.x0 - 1.6 && x < FALLS.x1 + 1.6) continue;
+      k.ball(s, grey[i % 4], [x, 0.4 + hash(i, 3) * 1.6, -21.2 - hash(i, 4) * 0.6], [0.95, 1.2 + hash(i, 5) * 0.5, 0.8], 1, s * 0.16);
+    }
+    for (const [x, s] of [[FALLS.x0 - 0.6, 1.7], [FALLS.x1 + 0.6, 1.9]]) for (const y of [0, 1.7, 3]) k.ball(s * (1 - y * 0.04), grey[Math.round(y) % 4], [x, y, -20.9], [0.8, 0.85, 0.8], 1, 0.26);
+    for (const [x, z, s] of [...BOULDERS, [FALLS.x0 + 0.4, -18.9, 0.9], [FALLS.x1 - 0.2, -18.8, 1.1], [FALLS.x0 + 3.4, -19.2, 0.6]] as [number, number, number][]) k.ball(s, grey[Math.round(s * 10) % 4], [x, 0.1, z], [1.1, 0.95, 1], 1, 0.16);
+    // The fall: a bent sheet with streaks that run down it and a froth of foam at the foot.
+    const w = FALLS.x1 - FALLS.x0 + 0.4, g = new T.PlaneGeometry(w, 1, 12, 14), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const t = 0.5 - p.getY(i); p.setXYZ(i, p.getX(i) * (1 + t * 0.1), t < 0.22 ? 3.75 - t * 1.2 : 3.48 - (t - 0.22) * 4.8, t < 0.22 ? -23 + t * 8 : -21.24 + (t - 0.22) * 2.4); }
+    const m = new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { t: this.auroraT }, vertexShader: 'varying vec2 q; void main(){ q=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 q; uniform float t; float h(float x){ return fract(sin(x*91.7)*437.5); } void main(){ float c=floor(q.x*26.),s=h(c),y=fract(q.y*(1.2+s)+t*(.9+s*.6)+s*7.); float a=smoothstep(.45,.5,y)*(.35+.65*h(c+9.)); a=max(a,smoothstep(.16,.02,q.y+.05*sin(q.x*40.+t*6.))); vec3 w=mix(vec3(.24,.62,.74),vec3(.5,.84,.9),s); gl_FragColor=vec4(mix(w,vec3(1.),a*.85),1.); }' });
+    const f = new T.Mesh(g, m); f.position.set((FALLS.x0 + FALLS.x1) / 2, 0, 0); this.set.add(f);
+    for (let i = 0; i < 11; i++) { const b = new Kit(); b.ball(0.55 + hash(i, 6) * 0.4, '#ffffff', [0, 0, 0], [1.2, 0.6, 0.9], 1, 0.08); this.floats(b, FALLS.x0 + 0.4 + i * 0.68, -19.4 + hash(i, 7) * 0.6, true); }
+    // Red maples by the gate and the mill.
+    for (const [x, z, c, s] of [[-21.4, -16.6, 2, 2.6], [-15.2, -20.2, 0, 1.9], [13.6, -20.8, 2, 2.1], [25, -16.6, 2, 2.6], [-24.6, -19, 1, 2.4]] as const) this.tree(k, x, this.ground('river', x, z) - 0.1, z, s, GREENS.river[c], Math.round(x));
+    // A red gate on the left bank.
+    const y0 = this.ground('river', -17.8, -18.2); k.at(-17.8, y0, -18.2, 0.3, 1.05);
+    for (const x of [-1.2, 1.2]) k.cyl(0.15, 0.18, 3.2, '#d8402c', [x, 1.6, 0], [0, 0, 0], 8).cyl(0.22, 0.24, 0.3, '#3a3438', [x, 0.12, 0], [0, 0, 0], 8);
+    k.box(3.1, 0.2, 0.24, '#d8402c', [0, 2.5, 0]).box(3.9, 0.22, 0.36, '#e04a34', [0, 3.2, 0]).box(4.2, 0.14, 0.46, '#3a3438', [0, 3.38, 0]);
+    // The mill: plaster and beams under a shingled roof, its wheel in the river.
+    const y1 = this.ground('river', 20, -18) - 0.1; k.at(20, y1, -18.4, -0.16, 0.95);
+    k.box(5, 3, 3.8, '#f0dcb8', [0, 1.5, 0]).box(5.2, 0.5, 4, '#8f9a98', [0, 0.2, 0]); for (const x of [-2.5, -0.8, 0.9, 2.5]) k.box(0.2, 3, 0.12, '#7a4a30', [x, 1.5, 1.94]); k.box(5.1, 0.2, 0.12, '#7a4a30', [0, 2.9, 1.94]).box(1, 1.8, 0.1, '#5a3424', [0.05, 0.9, 1.96]).box(0.8, 0.7, 0.1, '#ffe08a', [-1.65, 1.8, 1.96]).box(0.8, 0.7, 0.1, '#ffe08a', [1.7, 1.8, 1.96]);
+    for (const s of [1, -1]) for (let i = 0; i < 4; i++) k.box(5.8, 0.16, 0.86, i % 2 ? '#a4523a' : '#8f4432', [0, 4.75 - i * 0.5, s * (0.36 + i * 0.64)], [s * 0.66, 0, 0]);
+    for (const x of [-2.45, 2.45]) k.tri([x, 3, -1.9], [x, 3, 1.9], [x, 4.8, 0], '#e4cca4'); k.box(0.7, 1.6, 0.7, '#8f9a98', [1.6, 5, -0.5]); k.at();
+    const h = new Kit(), R = 2.3; for (const z of [-0.45, 0.45]) h.add(new T.TorusGeometry(R, 0.13, 5, 16), '#a4643c', [0, 0, z]); h.cyl(0.2, 0.2, 2.4, '#5a3424', [0, 0, -0.4], [Math.PI / 2, 0, 0], 8);
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, c = Math.cos(a), s = Math.sin(a); for (const z of [-0.45, 0.45]) h.bar([0, 0, z], [c * R, s * R, z], 0.08, 0.08, '#c8844c'); h.box(0.62, 0.1, 1.1, '#e0a060', [c * (R + 0.12), s * (R + 0.12), 0], [0, 0, a]); }
+    const o = h.mesh(this.solid); o.position.set(16.3, 1.3, -16.4); this.set.add(o); this.wheel = o;
+  }
+
+  /** Five logs lashed into a raft, cut ends to the water. */
+  private raft(k: Kit) {
+    const d = this.deck();
+    for (let i = 0; i < 5; i++) {
+      const x = (i - 2) * 1.98, z0 = -3.1 + [0.35, 0, 0.25, 0, 0.45][i], l = 14, r = 1.02, y = d - 0.92;
+      k.cyl(r, r, l, ['#b87444', '#a8663a', '#c07c4a'][i % 3], [x, y, z0 + l / 2], [Math.PI / 2, 0, 0], 12);
+      k.cyl(0.86, 0.86, 0.06, '#f0c088', [x, y, z0 - 0.02], [Math.PI / 2, 0, 0], 12).cyl(0.56, 0.56, 0.06, '#d89a5c', [x, y, z0 - 0.05], [Math.PI / 2, 0, 0], 12).cyl(0.26, 0.26, 0.06, '#f4cc98', [x, y, z0 - 0.08], [Math.PI / 2, 0, 0], 10);
+      for (const z of [-0.4, 2.8]) k.add(new T.TorusGeometry(r + 0.03, 0.1, 5, 14), '#ecd8a8', [x, y, z]).add(new T.TorusGeometry(r + 0.03, 0.1, 5, 14), '#dcc490', [x, y, z + 0.2]);
+    }
+    const c = this.crateKit(); k.at(3.96, d, 1.6, 0.35, 0.9); k.add(c.geometry(), '#c08348', [0, 0.5, 0]); k.at();
+    k.at(-3.9, d, 1.2); k.add(new T.CylinderGeometry(0.42, 0.32, 0.7, 12, 1, true), '#8fb4c4', [0, 0.35, 0]).cyl(0.37, 0.37, 0.04, '#3f9ac0', [0, 0.55, 0], [0, 0, 0], 12); k.at();
   }
 
   private tree(k: Kit, x: number, y: number, z: number, s: number, c: string[], i: number) {
@@ -248,7 +298,7 @@ export class LowPoly extends World3D {
   }
 
   protected override animate() {
-    this.auroraT.value = this.time;
+    this.auroraT.value = this.time; if (this.wheel) this.wheel.rotation.z = this.time * -0.8;
     this.buoys.forEach((b, i) => { b.position.y = Math.sin(this.time * 1.3 + i * 2) * 0.12; b.rotation.set(Math.sin(this.time * 1.1 + i) * 0.1, 0, Math.cos(this.time * 0.9 + i * 3) * 0.1); });
     this.pads.forEach((b, i) => { b.position.y = 0.12 + Math.sin(this.time * 1.1 + b.position.x) * 0.05; b.rotation.y = i + Math.sin(this.time * 0.3 + i) * 0.1; });
   }

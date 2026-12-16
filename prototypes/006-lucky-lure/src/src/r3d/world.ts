@@ -200,12 +200,12 @@ export abstract class World3D implements Renderer {
     this.makeWater(id);
     for (const r of this.rigs) (r.line.mat as T.MeshBasicMaterial).color.set(e.line);
     this.flies = id === 'pond' ? [[-11, -15], [9, -17], [-12, -5], [12, -6]].map(([hx, hz]) => ({ hx, hz, x: hx, z: hz, tx: hx, tz: hz, wait: Math.random() * 2 })) : [];
-    this.leaves = id === 'river' ? Array.from({ length: 22 }, () => ({ x: (Math.random() - 0.5) * 44, z: -17 + Math.random() * 14, col: ['#e0902a', '#c8c040', '#d0602a', '#e8b040'][Math.floor(Math.random() * 4)], spin: Math.random() * 6 })) : [];
+    this.leaves = id === 'river' ? Array.from({ length: 22 }, () => ({ x: (Math.random() - 0.5) * 44, z: -17 + Math.random() * 14, col: ['#f09a2a', '#ffd04a', '#e0502a', '#c83a2a'][Math.floor(Math.random() * 4)], spin: Math.random() * 6 })) : [];
     this.snow = Array.from({ length: 60 }, () => ({ x: (Math.random() - 0.5) * 40, y: Math.random() * 5, z: -24 + Math.random() * 28, k: Math.random() * 9 }));
   }
   protected get dark() { return this.zone === 'deep' || this.zone === 'abyss'; }
 
-  /** The outline of the zones below the River as a picture the water can read: 1 at the shore, over 130 x 90 m. */
+  /** The outline of the zones past the Pond as a picture the water can read: 1 at the shore, over 130 x 90 m. */
   private outline(id: ZoneId) {
     const w = 260, h = 180, a = new Uint8Array(w * h);
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) a[j * w + i] = Math.round(Math.max(0, Math.min(2, waterEdge(id, (i + 0.5) / 2 - 65, (j + 0.5) / 2 - 67))) * 127.5);
@@ -217,8 +217,8 @@ export abstract class World3D implements Renderer {
   protected shoreMap(t: T.Texture, x0: number, z0: number, w: number, d: number) { this.u.uShore.value = t; this.u.uBox.value.set(x0, z0, w, d); }
 
   private makeWater(id: ZoneId) {
-    if (id !== 'pond' && id !== 'river') this.outline(id);
-    const [w, d, cz, seg] = id === 'pond' ? [34, 24, -10, 1.15] : id === 'river' ? [110, 25, -9.5, 1.3] : [130, 90, -22, 1.7];
+    if (id !== 'pond') this.outline(id);
+    const [w, d, cz, seg] = id === 'pond' ? [34, 24, -10, 1.15] : [130, 90, -22, 1.7];
     let g: T.BufferGeometry = new T.PlaneGeometry(w, d, this.px ? 1 : Math.round(w / seg), this.px ? 1 : Math.round(d / seg)).rotateX(-Math.PI / 2);
     if (!this.px) {
       // Uneven triangles, so the glare never lines up in squares.
@@ -236,7 +236,6 @@ export abstract class World3D implements Renderer {
         float h2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
         float edgeAt(vec2 p){ float r=.5;
           if(uZone<.5){ float a=atan(p.y+10.1,p.x),w=1.+.028*sin(a*5.+.7)+.016*sin(a*9.+2.1); r=pow(pow(abs(p.x)/15.4,5.)+pow(abs(p.y+10.1)/9.95,5.),.2)/w; }
-          else if(uZone<1.5) r=abs(p.y+9.5-sin(p.x*.07+.6)*1.1)/9.1;
           else r=texture2D(uEdge,vec2((p.x+65.)/130.,(p.y+67.)/90.)).r*2.;
           return r; }
         float poolAt(vec4 q,vec2 p){ float d=distance(q.xy,p)/q.z; return q.w*(uPx>0.?(d<.64?1.:d<.82?.6:d<1.?.3:0.):1.-smoothstep(.5,1.,d)); }`)
@@ -245,14 +244,16 @@ export abstract class World3D implements Renderer {
         float dep=uZone<1.5?1.-e:min(.36+clamp(-p.y/60.,-.1,.5),(1.-e)*(uDark>.5?3.:1.7)); dep+=.05*sin(p.x*.65+p.y*.5+uT*.15)+.04*sin(p.y*1.05-p.x*.5-uT*.1);
         vec3 gold=vec3(1.,.68,.16),gli=mix(uGlint,gold,uGlow*.8); vec3 wc; float flow=uZone>.5&&uZone<1.5?uT*1.1:uT*.12;
         if(uPx>0.){ float t=dep+mod(c8.x+c8.y,2.)*.05; wc=t>.5?uC[3]:t>.3?uC[2]:t>.12?uC[1]:uC[0];
-          float row=c8.y,seg=floor((vW.x-flow)*uPx/(7.+floor(h2(vec2(row,3.))*7.))),k=h2(vec2(seg,row)); if(k>.982&&sin(uT*1.3+k*900.)>.1) wc=mix(wc,gli,.75); }
+          bool run=uZone>.5&&uZone<1.5; float row=c8.y,seg=floor((vW.x-flow*(run?1.+h2(vec2(row,5.)):1.))*uPx/(7.+floor(h2(vec2(row,3.))*(run?16.:7.)))),k=h2(vec2(seg,row)); if(k>(run?.955:.982)&&sin(uT*1.3+k*900.)>.1) wc=mix(wc,gli,.75); }
         else { wc=dep<.3?mix(uC[0],uC[1],smoothstep(0.,.3,dep)):mix(uC[1],mix(uC[2],uC[3],smoothstep(.5,.8,dep)),smoothstep(.3,.55,dep));
-          float gl=sin(p.x*1.7-flow*1.7+sin(p.y*2.3+uT*.5))*sin(p.y*3.1+uT*.4+sin((p.x-flow)*.9)); wc=mix(wc,gli,smoothstep(.8,.9,gl*smoothstep(.1,.7,sin(p.x*.33+p.y*.21+uT*.12)*sin(p.y*.47-p.x*.15+1.3)+.35))*.5); }
+          float gl=sin(p.x*1.7-flow*1.7+sin(p.y*2.3+uT*.5))*sin(p.y*3.1+uT*.4+sin((p.x-flow)*.9)); wc=mix(wc,gli,smoothstep(.8,.9,gl*smoothstep(.1,.7,sin(p.x*.33+p.y*.21+uT*.12)*sin(p.y*.47-p.x*.15+1.3)+.35))*.5);
+          // White water: long streaks carried down the River.
+          if(uZone>.5&&uZone<1.5){ float s=sin(p.y*5.3+sin(p.x*.35-flow*.35)*1.6)*sin((p.x-flow*1.6)*.55+sin(p.y*1.9)*2.); wc=mix(wc,gli,smoothstep(.92,.98,s)*.42); } }
         // The aurora mirrored in the fjord: three slow ribbons.
         vec3 aur=vec3(0.); if(uAur>.5) for(int i=0;i<3;i++){ float f=float(i),y=-16.5+f*3.6+1.3*sin(p.x*.22+uT*.25+f*2.)+.5*sin(p.x*.7-uT*.4),w=1.+.6*sin(p.x*.4+uT*.6+f),b=1.-abs(p.y-y)/w; b=uPx>0.?(b>.5?1.:b>0.?.5:0.):smoothstep(0.,1.,b); aur+=b*(i==0?vec3(.1,.75,.45):i==1?vec3(.1,.5,.7):vec3(.4,.2,.75)); }
         float fo=0.,al=1.;
         if(uBox.z>0.){ float ds=texture2D(uShore,vec2((p.x-uBox.x)/uBox.z,(p.y-uBox.y)/uBox.w)).r*8.; fo=step(ds,1.6+.9*sin(uT*1.7+p.x*1.1+p.y*.8)); }
-        else { float q=(1.-e)*(uZone<.5||uZone>1.5?12.:9.); fo=smoothstep(.34,.26,abs(q-.12-.1*sin(uT*1.6+p.x*.9+p.y*.7))); al=mix(.55,1.,smoothstep(0.,1.6,q)); }
+        else { float q=(1.-e)*12.; fo=smoothstep(.34,.26,abs(q-.12-.1*sin(uT*1.6+p.x*.9+p.y*.7))); al=mix(.55,1.,smoothstep(0.,1.6,q)); }
         wc=mix(wc,mix(uFoam,gold,uGlow*.55),fo); diffuseColor.rgb=wc; diffuseColor.a=max(opacity*al,fo*.95);`)
         .replace('#include <opaque_fragment>', `
         if(uDark>.5){ float l=0.; for(int i=0;i<4;i++) l=max(l,poolAt(uPool[i],p)); outgoingLight*=mix(.36+uLift*.5,1.25,l); }
@@ -561,6 +562,7 @@ export abstract class World3D implements Renderer {
   private drawAmbient(dt: number) {
     for (const l of this.leaves) {
       l.x += TUNING.river.drift * 0.8 * dt; l.spin += dt; if (l.x > 22) { l.x = -22; l.z = -17 + Math.random() * 14; }
+      if (waterEdge('river', l.x, l.z) > 0.96) continue;
       this.chips.put(l.x, 0.12, l.z + Math.sin(l.spin) * 0.15, 0.42, 0.05, 0.24, l.col, 1, 0, l.spin * 0.6);
     }
     for (const f of this.flies) {
