@@ -1,4 +1,6 @@
 // DOM HUD: coins, streak, Pearls, tabs and panels, toasts, banners, reel bar, catch cards, tutorial.
+import { UI_SIZES } from '../data/ui';
+import { uiBox } from './scale';
 import type { Game, CatchResult, ShopEntry } from '../sim/game';
 import { RARITIES } from '../data/rarity';
 import { ART_STYLES } from '../data/palettes';
@@ -496,8 +498,8 @@ export class Hud {
     el.classList.add('done');
     $('.tx', el).innerHTML = `<b>Order filled!</b> +${fmt(reward)}${pearl ? ' · <span class="pearltag">+1 Pearl banked</span>' : ''}`;
     ($('.bar div', el) as HTMLElement).style.width = '100%';
-    const r = el.getBoundingClientRect();
-    this.flyCoins({ x: r.left + r.width / 2, y: r.top + r.height / 2 }, 8);
+    const r = uiBox(el);
+    this.flyCoins({ x: r.x + r.w / 2, y: r.y + r.h / 2 }, 8);
     this.orderSig = '';
     setTimeout(() => { el.classList.remove('done'); el.classList.add('fresh'); setTimeout(() => el.classList.remove('fresh'), 500); }, 1400);
   }
@@ -522,10 +524,9 @@ export class Hud {
     setTimeout(() => d.remove(), 950);
   }
 
-  /** Coins arc from a screen point into the counter; the counter bumps on arrival. */
+  /** Coins arc from a point (in interface pixels) into the counter; the counter bumps on arrival. */
   flyCoins(from: { x: number; y: number }, n: number) {
-    const rect = this.coinsEl.getBoundingClientRect();
-    const tx = rect.left + 22, ty = rect.top + rect.height / 2;
+    const r = uiBox(this.coinsEl), tx = r.x + 22, ty = r.y + r.h / 2;
     for (let i = 0; i < n; i++) {
       const c = document.createElement('div');
       c.className = 'coin flycoin';
@@ -552,10 +553,10 @@ export class Hud {
     const d = document.createElement('div');
     d.className = 'card';
     // Beside the leaping fish, not on top of it: to whichever side has more room.
-    const side = at.x < window.innerWidth / 2 ? 1 : -1;
+    const W = this.ui.clientWidth, H = this.ui.clientHeight, side = at.x < W / 2 ? 1 : -1;
     const x = at.x + side * 210;
-    d.style.left = `${Math.max(140, Math.min(window.innerWidth - 140, x))}px`;
-    d.style.top = `${Math.max(150, Math.min(window.innerHeight - 120, at.y + 60))}px`;
+    d.style.left = `${Math.max(140, Math.min(W - 140, x))}px`;
+    d.style.top = `${Math.max(150, Math.min(H - 120, at.y + 60))}px`;
     d.style.borderColor = r.rarity >= 2 ? rar.color : '';
     d.style.boxShadow = r.rarity >= 2 ? `0 4px 0 #12303a, 0 0 ${10 + r.rarity * 8}px ${rar.color}` : '';
     const tags: string[] = [];
@@ -594,6 +595,7 @@ export class Hud {
       <label>Screen shake <input type="range" min="0" max="1" step="0.05" data-k="shake" value="${s.shake}"></label>
       <label>Flashes <input type="range" min="0" max="1" step="0.05" data-k="flash" value="${s.flash}"></label>
       <label>Art style <select data-k="art">${ART_STYLES.map(a => `<option value="${a.id}" ${a.id === s.art ? 'selected' : ''}>${a.name}</option>`).join('')}</select></label>
+      <label>UI size <select data-k="uiSize">${UI_SIZES.map(u => `<option value="${u.id}" ${u.id === s.uiSize ? 'selected' : ''}>${u.name}</option>`).join('')}</select></label>
       <label>Show tips (each one appears once, when it is needed) <input type="checkbox" data-k="tips" ${s.tips ? 'checked' : ''}></label>
       <div style="font-size:13px;opacity:.75;margin-top:8px">Played ${fmtTime(this.g.meta.totalTime)} · ${st.catches} catches · ${st.perfects} Perfect hooks · best streak ${st.bestStreak}</div>
       <div class="row"><button data-a="close">Resume</button><button data-a="export">Export save</button><button data-a="import">Import save</button><button data-a="tips">Replay tips</button><button class="danger" data-a="reset">Reset game</button></div>

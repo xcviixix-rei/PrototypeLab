@@ -50,6 +50,8 @@ fish, hook them and pull them in on a breathing ring, roll for rarity, and dive 
   `ui/skin.ts`, `body.limited`), **side view** (`r2d/side.ts`), and in `r3d/` the **pixel diorama** and **low-poly 3D** on a
   shared base, plus **claymation** (`LowPoly` built with `claykit.ts`; `clay.ts` holds the Pond, crew and fish, `clayzones.ts` the other zones) (`world.ts`: camera, water, rings, lines, leaps; `batch.ts`: instanced marks, particles, post). A new effect
   or sim object must be drawn in `view.ts`, `side.ts` (if it overrides it) and `world.ts`. New fish need only `fishart.ts`.
+- The HUD is scaled as one layer (`ui/scale.ts`, GDD §10.4). Inside `#ui` use interface pixels: `toUi()` for world or mouse
+  points, `uiBox()` instead of `getBoundingClientRect()`, `var(--uw)` / `var(--uh)` instead of `vw` / `vh`.
 - Performance (GDD §11.5): a 2D frame costs well under 1 ms; keep per-pixel work out of the frame loop
   (paint static layers in `buildZone`).
 - Economy checks: `npx tsx tools/sim/run.ts` (one run, minute by minute) and

@@ -1,6 +1,7 @@
 // The Tide Tree screen (GDD §8.4): a sea map of skills, bigger than the window. Scroll zooms in whole steps,
 // dragging (right button anywhere, left on open water) looks around. Skills are pixel badges joined by plank
 // bridges as they are bought. Hidden until the first prestige. Art: treeart.ts.
+import { uiBox, uiScale } from './scale';
 import type { Game } from '../sim/game';
 import { TREE, TREE_BY_ID, BRANCH_COLOR, parseReq, type Branch, type TreeNode } from '../data/tree';
 import { fmt } from './fmt';
@@ -114,7 +115,7 @@ export class TreeScreen {
   private bindCamera() {
     const el = this.el;
     el.addEventListener('contextmenu', e => e.preventDefault());
-    el.addEventListener('wheel', e => { e.preventDefault(); if (e.deltaY) this.zoom(e.deltaY < 0 ? 1 : -1, e.clientX, e.clientY); }, { passive: false });
+    el.addEventListener('wheel', e => { e.preventDefault(); if (e.deltaY) this.zoom(e.deltaY < 0 ? 1 : -1, e.clientX / uiScale(), e.clientY / uiScale()); }, { passive: false });
     el.addEventListener('pointerdown', e => {
       e.stopPropagation();
       // Right or middle button drags from anywhere; the left one only from open water, so clicks still buy.
@@ -128,8 +129,8 @@ export class TreeScreen {
       if (!d || e.pointerId !== d.id) return;
       if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) return;
       if (!d.moved) { d.moved = true; el.classList.add('drag'); this.hideTip(); }
-      this.cam.x -= (e.clientX - d.x) / this.cam.z;
-      this.cam.y -= (e.clientY - d.y) / this.cam.z;
+      this.cam.x -= (e.clientX - d.x) / uiScale() / this.cam.z;
+      this.cam.y -= (e.clientY - d.y) / uiScale() / this.cam.z;
       d.x = e.clientX; d.y = e.clientY;
       this.place();
     });
@@ -199,12 +200,12 @@ export class TreeScreen {
       ${max === 1 ? `<div class="tc">${st === 'owned' ? 'Owned' : `<span class="pearl"></span> ${n.costs[0]} Pearls`}</div>` : ''}
       ${need ? `<div class="tl">${need}</div>` : st === 'poor' ? '<div class="tl">Not enough Pearls yet</div>' : ''}`;
     // Beside the node, on whichever side has room, and always inside the window.
-    const r = this.nodeEls.get(n.id)!.getBoundingClientRect();
+    const r = uiBox(this.nodeEls.get(n.id)!), W = this.el.clientWidth, H = this.el.clientHeight;
     this.tip.style.display = 'block';
     const w = this.tip.offsetWidth, h = this.tip.offsetHeight;
-    const x = r.right + 10 + w < innerWidth - 8 ? r.right + 10 : r.left - 10 - w;
+    const x = r.x + r.w + 10 + w < W - 8 ? r.x + r.w + 10 : r.x - 10 - w;
     this.tip.style.left = `${Math.max(8, x)}px`;
-    this.tip.style.top = `${Math.max(8, Math.min(innerHeight - h - 8, r.top + r.height / 2 - h / 2))}px`;
+    this.tip.style.top = `${Math.max(8, Math.min(H - h - 8, r.y + r.h / 2 - h / 2))}px`;
   }
 
   // ------------------------------------------------------------------ open, close, draw

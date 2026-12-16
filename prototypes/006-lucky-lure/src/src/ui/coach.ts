@@ -1,6 +1,7 @@
 // Onboarding coach marks (GDD §10.5). One tip at a time: a wooden speech bubble with the pack's arrow
 // pointing at the thing it talks about, and a pulsing frame around HUD targets. A tip retires for good when
 // the player does the thing (even with no tip up), closes it, or it has had its showings and seconds; the list and the wording are in src/data/tutorial.ts.
+import { uiBox } from './scale';
 import type { Game, GameEvent } from '../sim/game';
 import { TIPS, TIP_BY_ID, TUTORIAL, type TipDef } from '../data/tutorial';
 
@@ -223,8 +224,7 @@ export class Coach {
     }
     const e = this.el(t.target);
     if (!e) return null;
-    const r = e.getBoundingClientRect(), u = this.ui.getBoundingClientRect();
-    return { box: { x: r.left - u.left, y: r.top - u.top, w: r.width, h: r.height }, dom: true, panel: !!e.closest('#panel') };
+    return { box: uiBox(e), dom: true, panel: !!e.closest('#panel') };
   }
 
   private place() {
@@ -240,7 +240,7 @@ export class Coach {
     const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
     let side: 'up' | 'down' | 'left' | 'right';
     // Inside the side panel the bubble waits outside it, so it never covers the row it talks about.
-    const edge = tb.panel ? this.ui.querySelector('#panel')!.getBoundingClientRect().left - this.ui.getBoundingClientRect().left : box.x;
+    const edge = tb.panel ? uiBox(this.ui.querySelector('#panel')!).x : box.x;
     if (t.side) side = t.side;
     else if (dom && cx > vw * 0.6 && box.w < vw * 0.4) side = 'left';
     else if (dom && cx < vw * 0.25 && cy > vh * 0.5) side = 'right'; // lower-left buttons sit stacked: talk from the side

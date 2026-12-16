@@ -9,6 +9,7 @@ The full pack zip (`Ninja Adventure - Asset Pack.zip`, 90 MB, downloaded by the 
 | File | Source | Author | Licence | Personal-use only |
 |---|---|---|---|---|
 | public/fonts/PixelifySans-wght.ttf | https://github.com/google/fonts/tree/main/ofl/pixelifysans | The Pixelify Sans Project Authors (https://github.com/eifetx/Pixelify-Sans) | SIL Open Font License 1.1 (licence text in public/fonts/PixelifySans-OFL.txt) | no |
+| public/fonts/NinjaAdventure-Normal.ttf (numbers and B, C, G, Z) | https://pixel-boy.itch.io/ninja-adventure-asset-pack, Ui/Font/NormalFont.ttf | Pixel-boy and AAA | CC0 1.0 | no |
 
 ## Ninja Adventure asset pack
 

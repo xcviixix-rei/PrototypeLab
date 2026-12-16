@@ -12,7 +12,8 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1a22; font-family: var(--font); color: var(--ink); user-select: none; -webkit-user-select: none; }
 #game, .stage3d { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
-#ui { position: fixed; inset: 0; pointer-events: none; }
+/* Laid out in its own pixels and scaled to the window by ui/scale.ts; --uw and --uh are 1% of its size. */
+#ui { position: fixed; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; pointer-events: none; --panel-w: clamp(350px, calc(var(--uw) * 36), 440px); }
 #ui .hit { pointer-events: auto; }
 
 .pill {
@@ -49,11 +50,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1a22; fon
 .tab.has-new .dot { display: block; }
 @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); background: #fff2a0; } }
 
-#panel { position: absolute; top: 78px; bottom: 78px; right: 14px; width: min(400px, 34vw); background: var(--panel); border: 3px solid var(--edge); border-radius: 20px; box-shadow: var(--shadow); padding: 14px; overflow-y: auto; transform: translateX(110%); transition: transform 0.2s ease-out; pointer-events: auto; }
+#panel { position: absolute; top: 78px; bottom: 78px; right: 14px; width: var(--panel-w); background: var(--panel); border: 3px solid var(--edge); border-radius: 20px; box-shadow: var(--shadow); padding: 14px; overflow-y: auto; transform: translateX(110%); transition: transform 0.2s ease-out; pointer-events: auto; }
 #panel.open { transform: translateX(0); }
 #panel h2 { margin: 0 0 10px; font-size: 22px; font-weight: 900; display: flex; justify-content: space-between; align-items: center; }
 #panel h2 button { font: 900 16px var(--font); border: 3px solid var(--edge); border-radius: 10px; background: #fff; cursor: pointer; padding: 2px 10px; }
-.item { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; padding: 10px 12px; margin-bottom: 8px; border: 3px solid var(--edge); border-radius: 14px; background: #fff; }
+.item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; padding: 10px 12px; margin-bottom: 8px; border: 3px solid var(--edge); border-radius: 14px; background: #fff; }
 .item .name { font-weight: 900; font-size: 16px; }
 .item .lvl { font-weight: 800; font-size: 13px; opacity: 0.6; margin-left: 6px; }
 .item .desc { grid-column: 2; font-size: 13px; opacity: 0.8; line-height: 1.3; }
@@ -104,7 +105,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1a22; fon
 .card .tag.pearltag { background: #8a6ad8; }
 @keyframes card { 0% { opacity: 0; transform: translate(-50%, -80%) scale(0.7); } 10% { opacity: 1; transform: translate(-50%, -100%) scale(1.06); } 16%, 85% { transform: translate(-50%, -100%) scale(1); opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -115%) scale(0.96); } }
 
-#reel { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); width: min(520px, 70vw); display: none; text-align: center; }
+#reel { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); width: min(520px, calc(var(--uw) * 70)); display: none; text-align: center; }
 #reel.show { display: block; }
 #reel .label { font-weight: 900; font-size: 20px; color: #fff; text-shadow: 0 3px 0 var(--edge); margin-bottom: 6px; }
 #reel .track { position: relative; height: 34px; border: 3px solid var(--edge); border-radius: 18px; background: #17303c; box-shadow: var(--shadow); overflow: hidden; }
@@ -122,9 +123,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1a22; fon
 #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 #vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 60%, rgba(0, 20, 30, 0.35)); }
 
-#modal { position: absolute; inset: 0; background: rgba(8, 24, 30, 0.55); display: none; align-items: center; justify-content: center; pointer-events: auto; }
+#modal { position: absolute; inset: 0; z-index: 4; background: rgba(8, 24, 30, 0.55); display: none; align-items: center; justify-content: center; pointer-events: auto; }
 #modal.show { display: flex; }
-#modal .box { background: var(--paper); border: 3px solid var(--edge); border-radius: 22px; box-shadow: var(--shadow); padding: 20px 24px; width: min(440px, 90vw); }
+#modal .box { background: var(--paper); border: 3px solid var(--edge); border-radius: 22px; box-shadow: var(--shadow); padding: 20px 24px; max-height: calc(var(--uh) * 96); overflow-y: auto; width: min(500px, calc(var(--uw) * 90)); }
 #modal h2 { margin: 0 0 12px; font-weight: 900; }
 #modal label { display: flex; justify-content: space-between; align-items: center; font-weight: 800; margin: 10px 0; gap: 12px; }
 #modal input[type=range] { width: 55%; }
@@ -141,7 +142,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1a22; fon
 #loading .bar { width: 320px; height: 20px; border: 3px solid var(--edge); border-radius: 12px; background: #fff; overflow: hidden; }
 #loading .bar div { height: 100%; width: 0%; background: var(--gold); transition: width 0.2s; }
 #loading.done { opacity: 0; pointer-events: none; }
-#ui.panel-open #toasts, #ui.panel-open #banner { left: calc((100% - min(400px, 34vw) - 14px) / 2); }
+#ui.panel-open #toasts, #ui.panel-open #banner { left: calc((100% - var(--panel-w) - 14px) / 2); }
 
 /* ---------------------------------------------------------------- Phase 2 */
 #netbtn { position: absolute; left: 92px; bottom: 16px; width: 78px; height: 78px; border-radius: 50%; border: 3px solid var(--edge); background: #d8d2c4; box-shadow: var(--shadow); display: none; flex-direction: column; align-items: center; justify-content: center; font: 900 16px var(--font); color: var(--ink); cursor: pointer; pointer-events: auto; }
@@ -216,7 +217,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1a22; fon
 #ending .stat { font: 800 20px var(--font); }
 #ending .stat b { color: var(--gold); }
 #ending .done { position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%); font: 900 18px var(--font); padding: 12px 26px; border-radius: 16px; border: 3px solid var(--edge); background: var(--gold); color: var(--ink); cursor: pointer; box-shadow: var(--shadow); opacity: 0; animation: fadein 1s ease-out 8s forwards; }
-@keyframes roll { from { transform: translateY(0); } to { transform: translateY(-100%) translateY(-110vh); } }
+@keyframes roll { from { transform: translateY(0); } to { transform: translateY(-100%) translateY(calc(var(--uh) * -110)); } }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
 #ui.tidal #coins { box-shadow: var(--shadow), 0 0 18px rgba(120, 220, 255, 0.9); }
 
@@ -244,7 +245,7 @@ body.trailer #ui, body.trailer #tree { display: none !important; }
 #order.done { background: #c8f7dc; animation: bump 0.3s ease-out; }
 #order.done .skip { display: none; }
 #ui.has-order #buffs { top: 176px; }
-#ui.panel-open #order { right: calc(min(400px, 34vw) + 30px); }
+#ui.panel-open #order { right: calc(var(--panel-w) + 30px); }
 
 /* Fish portraits and mark chips */
 img.pt { display: block; width: 100%; aspect-ratio: 192 / 112; object-fit: contain; opacity: 0; transition: opacity 0.2s; background: radial-gradient(ellipse at 50% 60%, rgba(31,163,154,0.18), transparent 70%); border-radius: 8px; }
@@ -263,6 +264,23 @@ img.pt.sil.ok { filter: brightness(0); opacity: 0.28; }
 canvas.pixel { image-rendering: pixelated; image-rendering: crisp-edges; }
 
 /* ---------------------------------------------------------------- pixel-art UI (GDD §10.4) */
+/* Numbers come from the Ninja Adventure pack's font: Pixelify Sans draws 2, 3, 5, 8 and S almost alike. */
+@font-face {
+  font-family: "Pack Numbers";
+  src: url("/fonts/NinjaAdventure-Normal.ttf") format("truetype");
+  font-weight: 100 900; /* already bold: never thicken it, that closes the gaps */
+  size-adjust: 112%;
+  unicode-range: U+2C, U+2E, U+30-39;
+  font-display: swap;
+}
+/* And its B, C, G and Z, which Pixelify Sans draws like 8, O, 6 and 2 ("+200B" read as "+2008"). */
+@font-face {
+  font-family: "Pack Capitals";
+  src: url("/fonts/NinjaAdventure-Normal.ttf") format("truetype");
+  font-weight: 100 900;
+  unicode-range: U+42-43, U+47, U+5A;
+  font-display: swap;
+}
 @font-face {
   font-family: "Pixelify Sans";
   src: url("/fonts/PixelifySans-wght.ttf") format("truetype");
@@ -270,7 +288,7 @@ canvas.pixel { image-rendering: pixelated; image-rendering: crisp-edges; }
   font-display: block;
 }
 body.pixel-ui {
-  --font: "Pixelify Sans", "Segoe UI", system-ui, sans-serif;
+  --font: "Pack Numbers", "Pack Capitals", "Pixelify Sans", "Segoe UI", system-ui, sans-serif;
   -webkit-font-smoothing: none;
   letter-spacing: 0.02em;
 }
@@ -359,7 +377,7 @@ body.pixel-ui img.pt { aspect-ratio: 72 / 42; }
 body.pixel-ui .card img.pt { width: 144px; }
 /* The angler stands at the bottom centre of the board: fight bars sit just above the dock. */
 /* Up top, so it never covers the ring the player is watching; toasts make room. */
-body.pixel-ui #reel { top: 66px; bottom: auto; width: min(420px, 50vw); }
+body.pixel-ui #reel { top: 66px; bottom: auto; width: min(420px, calc(var(--uw) * 50)); }
 body.pixel-ui #reel .track { height: 24px; }
 body.pixel-ui #reel .hint { font-size: 16px; }
 body.pixel-ui #ui.fighting #toasts { top: 156px; }
@@ -379,7 +397,7 @@ body.pixel-ui .item .ic { box-shadow: inset 0 -3px 0 rgba(0,0,0,0.25), 0 2px 0 v
    A brass-trimmed frame, a sticky header strip with the tab's pixel icon, level badges and pips,
    clear affordable / maxed states and a pixel scrollbar. */
 body.pixel-ui #panel {
-  width: min(440px, 36vw); padding: 0 12px 12px; border: 3px solid var(--edge);
+  width: var(--panel-w); padding: 0 12px 12px; border: 3px solid var(--edge);
   background: linear-gradient(#262b4e, #222746);
   box-shadow: inset 0 0 0 2px #c8923a, inset 0 0 0 4px #1c1830, inset 0 0 0 6px #3a4278, 0 5px 0 var(--edge), 0 9px 0 rgba(0,0,0,0.25);
 }
@@ -397,7 +415,7 @@ body.pixel-ui #panel h2 button.close {
 body.pixel-ui #panel h2 button.close:hover { background: #e05a5a; }
 body.pixel-ui #panel h2 button.close:active { transform: translateY(2px); box-shadow: inset 0 -1px 0 #8a2a2a, 0 0 0 var(--edge); }
 
-body.pixel-ui .item { grid-template-columns: auto 1fr auto; gap: 3px 12px; padding: 10px 12px; margin-bottom: 8px; transition: transform 0.08s, background 0.12s; }
+body.pixel-ui .item { grid-template-columns: auto minmax(0, 1fr) auto; gap: 3px 12px; padding: 10px 12px; margin-bottom: 8px; transition: transform 0.08s, background 0.12s; }
 body.pixel-ui .item:hover { transform: translateY(-1px); background: #343b6c; }
 body.pixel-ui .item .ic { grid-row: 1 / span 3; }
 body.pixel-ui .item .name { display: flex; align-items: baseline; gap: 8px; font-size: 17px; color: #fff; }
@@ -790,9 +808,18 @@ body.clay #order.done { filter: hue-rotate(45deg) saturate(1.5) drop-shadow(0 4p
 body.clay #coach b { color: #b4461c; }
 
 /* ---------- Prototype Lab back link: a small chip, as in 001, because the game fills the window. */
-.lab-chip { position: fixed; right: 12px; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 4px 10px;
+.lab-chip { transform: scale(var(--ui-scale, 1)); transform-origin: 100% 100%; position: fixed; right: 12px; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 4px 10px;
   border-radius: 6px; background: rgba(44, 40, 32, 0.78); color: #f6e7c8; font: 600 12px/1.4 system-ui, "Segoe UI", sans-serif; }
 .lab-chip a { color: inherit; text-decoration: none; }
 .lab-chip a:hover, .lab-chip a:focus-visible { text-decoration: underline; }
 .lab-chip .lab-status { font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: #ffad55; }
 body:has(#tree.show) .lab-chip { display: none; }
+
+/* ---------------------------------------------------------------- tight layouts (big UI size, small or square windows) */
+#ui.narrow #tabs { left: auto; right: 12px; transform: none; gap: 5px; }
+#ui.narrow #tabs .tab { padding-left: 9px; padding-right: 9px; }
+#ui.narrow #sonarbtn { left: 96px; }
+#ui.narrow #netbtn { left: 14px; }
+#ui.short #streak { top: 43%; }
+#ui.short #streak .bar { height: 140px; }
+body:has(#ui.narrow) .lab-chip { left: 50%; right: auto; top: 4px; bottom: auto; transform: translateX(-50%); }

@@ -1,6 +1,6 @@
 # Lucky Lure — Game Design Document
 
-> Working title. Version 1.16 (the Claymation art style), 2026-12-16.
+> Working title. Version 1.17 (the interface scales with the window), 2026-12-16.
 > The numbers live in `src/data/`; this document says what they mean and what they aim at, and lists the current
 > values. They are tuned with the economy simulator (`tools/sim`) and by playtests. If the two disagree, the code is what
 > players get: fix one of them.
@@ -895,6 +895,8 @@ Simulator profiles: `casual` and `skilled` (`tools/sim/bot.ts`; see the `economy
 
 The HUD and panels match the pixel board (`body.pixel-ui`, always on since v1.0):
 - Font: **Pixelify Sans** (SIL OFL 1.1, `public/fonts/`); small text set 1–2 px larger to stay readable.
+  **Numbers (v1.17)** use the Ninja Adventure pack's font (CC0), because Pixelify Sans draws 2, 3, 5, 8 and S almost alike;
+  so do the capitals B, C, G and Z, which read as 8, O, 6 and 2 ("+200B" looked like "+2008").
 - **Board frames:** dark navy panels with a double outline (a near-black outer line plus a light inner
   bevel), cream text, square corners and hard drop shadows. Buy buttons are gold and bevelled with dark
   text; disabled ones sink to slate. Toasts and hints are dark speech boxes.
@@ -917,6 +919,11 @@ The HUD and panels match the pixel board (`body.pixel-ui`, always on since v1.0)
   button (normal, hover, pressed, disabled frames); the close and danger buttons are tinted red.
   Sliders use the pack's grabber and check boxes the pack's check box. The navy colours above stay
   only as fallbacks.
+
+**UI size (v1.17).** The interface is laid out for a 1280 × 720 window and scales as one layer with the real one (×1.5 at
+1080p, ×2 at 1440p, never below ×0.8), so it always keeps its share of the screen. **Settings → UI size** multiplies that:
+Small ×0.8, Normal, Large ×1.2, Huge ×1.4, stopping where menus would no longer fit. In tight layouts the tabs move to the
+right and the streak bar gets shorter. Numbers: `src/data/ui.ts`; conversions between window and interface pixels: `src/ui/scale.ts`.
 
 ### 10.5 Onboarding: tips at the right moment (v1.3, calmer since v1.10)
 
@@ -1232,3 +1239,4 @@ capture mode (hides the UI, forces a Mythic).
 | 2026-12-16 | 1.14 | **Sea, Deep Sea and Abyss redrawn as three places** (§6, §11.2; feedback: they looked "almost the same, only the color changes"): a palm lagoon, a frozen fjord under an aurora and a drowned temple, in all five art styles, from the same CC0 pack. Only the Sea keeps the boat. Game rules and numbers unchanged |
 | 2026-12-16 | 1.15 | **The River redrawn as an autumn gorge** (§6, §11.2; feedback: make it "more distinguishable from the pond"), in all five art styles: waterfall, crags, maples, mill, visible current, log raft. Game rules and numbers unchanged |
 | 2026-12-16 | 1.16 | **Claymation art style** (§11.6): a sixth look in Settings → Art style, with clay menus. All five zones, the crew and the fish are modelled for it. Game rules and numbers unchanged |
+| 2026-12-16 | 1.17 | **The interface scales with the window** (§10.4; feedback: it was too small on big screens), with a UI size setting (Small, Normal, Large, Huge). Clearer pixel numbers: 2, 3, 5 and 8 no longer look alike, nor do B and 8. Game rules and numbers unchanged |

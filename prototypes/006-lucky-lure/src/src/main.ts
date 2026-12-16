@@ -1,4 +1,5 @@
 // Boot, input, the fixed-step loop and routing sim events to render / audio / UI.
+import { fitUi, toUi } from './ui/scale';
 import { loadPack } from './r2d/pack';
 import './ui/styles.css';
 import { fishPortrait } from './r2d/fishart';
@@ -51,7 +52,8 @@ async function boot() {
   const audio = new Audio();
   audio.setZone(ZONE_BY_ID[shownZone].index);
 
-  const screenOf = (x: number, y: number, z: number) => view.toScreen(x, y, z);
+  /** A point in the world, in interface pixels. */
+  const screenOf = (x: number, y: number, z: number) => toUi(view.toScreen(x, y, z));
 
   const persist = () => {
     if (CAPTURE) return;
@@ -65,6 +67,7 @@ async function boot() {
     audio.vol = { master: s.master, sfx: s.sfx, music: s.music };
     audio.applyVolume();
     view.shakeScale = s.shake;
+    fitUi(s.uiSize);
     const styled = view.setStyle(s.art);
     void skinUi(palette(), game.save.settings.art === 'clay');
     setIconPixel(true);

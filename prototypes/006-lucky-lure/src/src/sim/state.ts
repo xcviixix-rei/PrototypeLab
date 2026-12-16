@@ -1,3 +1,4 @@
+import type { UiSize } from '../data/ui';
 import type { OrderState } from '../data/orders';
 
 // Persistent save shape. `run` resets on prestige, `meta` and `settings` never do.
@@ -110,6 +111,7 @@ export interface Settings {
   quality: 'auto' | 'high' | 'low';
   /** Art style (GDD §11.6): full colour (default) or the limited palette. */
   art: ArtStyle;
+  uiSize: UiSize;
 }
 
 export interface SaveState {
@@ -179,7 +181,7 @@ export function newSave(seed = (Math.random() * 2 ** 31) | 0): SaveState {
       endless: false,
       deepmawAt: 0,
     },
-    settings: { master: 0.8, sfx: 0.9, music: 0.6, shake: 1, flash: 1, quality: 'auto', art: 'pixel', tips: true },
+    settings: { master: 0.8, sfx: 0.9, music: 0.6, shake: 1, flash: 1, quality: 'auto', art: 'pixel', uiSize: 'normal', tips: true },
   };
 }
 
