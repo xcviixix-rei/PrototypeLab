@@ -725,6 +725,70 @@ body.limited #tree { background: var(--p-deep); }
 body.limited .tree-tip .rk { color: var(--p-light); }
 body.limited #modal select option { background: var(--p-ink); color: var(--p-cream); }
 
+/* ---------------------------------------------------------------- the Claymation art style (GDD §11.6)
+   Cream slabs with a brown rim (painted in skin.ts) and a round, bold system font. Rarity names keep their colours. */
+body.clay {
+  --font: ui-rounded, "Arial Rounded MT Bold", "Nunito", "Segoe UI Black", "Segoe UI", system-ui, sans-serif;
+  --ink: #4a2814; --dark: #43230f; --edge: #6d3f20; --paper: #f3e6c6; --panel: #f3e6c6; --well: #dcc79c;
+  --wood: #b58a58; --orange: #e8792c; --gold: #ffc531; --shadow: 0 5px 8px rgba(40, 18, 4, 0.38); font-family: var(--font);
+}
+body.clay *:not(canvas):not(img) { image-rendering: auto; }
+body.clay .tab, body.clay .item button, body.clay #modal button, body.clay #tree button, body.clay #ending .done, body.clay #order .skip, body.clay #keep button {
+  border-width: 12px; color: var(--ink); text-shadow: none; filter: drop-shadow(0 4px 4px rgba(40, 18, 4, 0.4));
+}
+body.clay .tab { padding: 0 6px; margin: 0 -2px; }
+body.clay .tab.on { color: var(--ink); text-shadow: none; }
+body.clay .tab:active, body.clay .item button:not(:disabled):active, body.clay #modal button:active { filter: none; }
+body.clay .item button { padding: 0 2px; margin: -4px 0; }
+body.clay .item button:not(:disabled) { border-image: var(--btn-h); }
+body.clay .item button:disabled, body.clay .item.maxed button:disabled, body.clay .tree-zoom button:disabled { color: #8d7a5c; text-shadow: none; filter: none; }
+body.clay .item button.eq { filter: hue-rotate(60deg) drop-shadow(0 4px 4px rgba(40, 18, 4, 0.4)); }
+body.clay #panel h2 button.close { border-width: 10px; width: 38px; height: 38px; padding: 0; line-height: 1; color: var(--ink); text-shadow: none; filter: none; }
+body.clay #panel h2, body.clay #modal .box h2, body.clay .tree-title, body.clay #banner, body.clay .tree-tip .tn { color: #b4461c; text-shadow: none; }
+body.clay #panel h2 { box-shadow: inset 0 -3px 0 #e0cda2; }
+body.clay #panel, body.clay #modal .box, body.clay .pill, body.clay .card { border-radius: 22px !important; }
+body.clay #panel, body.clay #modal .box { border-width: 17px; }
+body.clay .pill, body.clay .card, body.clay #order, body.clay .tree-tip, body.clay #netbtn, body.clay #sonarbtn, body.clay #conch, body.clay #banner, body.clay .tree-title, body.clay .tree-pearls, body.clay .tree-legend { border-width: 12px; }
+body.clay #panel, body.clay #modal .box, body.clay .pill, body.clay .card, body.clay #order, body.clay .tree-tip, body.clay #netbtn, body.clay #sonarbtn, body.clay #conch, body.clay #banner, body.clay .tree-title, body.clay .tree-pearls, body.clay .tree-legend, body.clay #coach { background: none; box-shadow: none; filter: drop-shadow(0 4px 5px rgba(40, 18, 4, 0.38)); }
+body.clay .pill, body.clay .tree-pearls { padding-top: 0; padding-bottom: 0; }
+body.clay .item, body.clay .log-card, body.clay .feat, body.clay .buff { border-radius: 14px !important; }
+body.clay .item, body.clay .log-card:not(.unknown), body.clay .feat.got { background: #fbf4e2; box-shadow: inset -2px -3px 4px rgba(120, 80, 30, 0.28), inset 2px 2px 3px #fff, 0 2px 3px rgba(80, 45, 10, 0.25); }
+body.clay .item:hover { background: #fffaf0; }
+body.clay .item.can { box-shadow: inset 0 0 0 3px #ffc531, inset -3px -5px 4px rgba(190, 120, 0, 0.25), 0 2px 3px rgba(80, 45, 10, 0.25); }
+body.clay .item.maxed { background: #dfe9bf; }
+body.clay .item.new { animation: newitem 1.2s ease-out; }
+body.clay .item .name, body.clay .item:not(.can):not(.maxed):not(.owned) .name { color: var(--ink); }
+body.clay .item .desc { color: #6d4c34; opacity: 1; }
+body.clay .item .lvl, body.clay .item .pips.bar em { color: #6d4c34; }
+body.clay .item .lvl, body.clay .item .ic, body.clay .chip, body.clay .tree-tip .rk { border-radius: 8px !important; }
+body.clay .item .pips i, body.clay .coin, body.clay .pearl, body.clay .tab .dot { border-radius: 50% !important; }
+body.clay .coin { background: radial-gradient(circle at 34% 28%, #fff2b4 0 12%, #ffcb3a 34%, #e79a14 88%) !important; border: 0; box-shadow: 0 2px 3px rgba(60, 25, 0, 0.45); }
+body.clay .pearl { background: radial-gradient(circle at 34% 28%, #fff 0 16%, #e9dcfb 45%, #a993d6 92%) !important; border: 0; box-shadow: 0 2px 3px rgba(60, 25, 0, 0.45); }
+body.clay .log-card.unknown, body.clay .feat { color: #a08c6a; border-color: #cdb788; }
+body.clay .log-zone { color: #b4461c; }
+body.clay .toast, body.clay #hint { border-radius: 16px !important; background: #f7ecd2; box-shadow: var(--shadow); border-color: #8a5230; }
+body.clay .toast b, body.clay #conch b { color: #b4461c; }
+body.clay #streak .bar { border-radius: 16px !important; border-color: #8a5230; box-shadow: inset 2px 3px 5px rgba(80, 40, 0, 0.45), var(--shadow); }
+body.clay .buff { border-color: #8a5230; box-shadow: var(--shadow); }
+body.clay #travelfade { background: #5a3018; color: #f7ecd2; }
+body.clay #modal select, body.clay #modal textarea { border-radius: 10px !important; background: #fffaf0; }
+body.clay #modal { background: rgba(60, 30, 10, 0.45); }
+body.clay .tree-tip .rk { color: #7d6546; }
+body.clay .tree-tip .rk.got { color: #3f7a20; }
+body.clay .tree-tip .tl { color: #b4301c; }
+body.clay .tree-legend button:hover { color: #b4461c; }
+body.clay #tree .node .tags span { color: #fff; }
+body.clay #tree .node.available .cost, body.clay #tree .node.owned .rank { color: var(--dark); }
+body.clay #netbtn, body.clay #sonarbtn, body.clay #conch { color: var(--ink); text-shadow: none; }
+body.clay #streak .count { font-size: 13px; white-space: nowrap; }
+body.clay #streak .mult { font-size: 17px; }
+body.clay #coach { color: var(--ink); }
+body.clay #coach .ok { color: var(--ink); text-shadow: none; }
+body.clay #netbtn.ready { filter: hue-rotate(70deg) saturate(2) drop-shadow(0 4px 5px rgba(40, 18, 4, 0.38)); }
+body.clay #netbtn.armed, body.clay #sonarbtn.on { border-image: var(--btn-h); }
+body.clay #order.done { filter: hue-rotate(45deg) saturate(1.5) drop-shadow(0 4px 5px rgba(40, 18, 4, 0.38)); }
+body.clay #coach b { color: #b4461c; }
+
 /* ---------- Prototype Lab back link: a small chip, as in 001, because the game fills the window. */
 .lab-chip { position: fixed; right: 12px; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 4px 10px;
   border-radius: 6px; background: rgba(44, 40, 32, 0.78); color: #f6e7c8; font: 600 12px/1.4 system-ui, "Segoe UI", sans-serif; }

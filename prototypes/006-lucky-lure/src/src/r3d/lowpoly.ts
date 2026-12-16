@@ -1,16 +1,16 @@
 // The "Low-poly 3D" art style (GDD §11.6): a faceted toy world that runs past every edge of the screen.
 // Scenery, people and fish are modelled in code (kit.ts, fish3d.ts).
 import * as T from 'three';
-import { World3D, type Env, type Figure, type FishModel } from './world';
+import { World3D, type Env, type Figure, type FishModel, type ViewOpts } from './world';
 import { Kit, type V3 } from './kit';
-import { fishGeo } from './fish3d';
+import { fishGeo, type FishGeo } from './fish3d';
 import { col } from './batch';
 import { waterEdge } from '../r2d/board';
 import { hash } from '../r2d/pix';
 import { BOULDERS, COLUMNS, FALLS, TERRACES } from '../r2d/places';
 import type { ZoneId } from '../data/species';
 
-const ENV: Record<ZoneId, Env> = {
+export const ENV: Record<ZoneId, Env> = {
   pond: { bg: '#bfe3d8', fog: [14, 70], hemi: ['#dcecff', '#a8a070', 2], sun: ['#ffe6bc', 3.1], water: ['#6fdcd4', '#35a8c4', '#1f80b0', '#17649a'], glint: '#d8fcff', alpha: 0.86, bed: '#17607c', foam: '#f6ffff', shadow: '#0a3a58', shadowA: 0.6, line: '#fffaf0' },
   river: { bg: '#f6d8b4', fog: [14, 74], hemi: ['#e4ecff', '#b88858', 1.9], sun: ['#ffd49c', 3.3], water: ['#8ce8e0', '#3cacc0', '#1f809c', '#176480'], glint: '#f0ffff', alpha: 0.88, bed: '#154c64', foam: '#ffffff', shadow: '#0c384c', shadowA: 0.62, line: '#fffaf0' },
   sea: { bg: '#a4e4f0', fog: [14, 80], hemi: ['#e0f2ff', '#8ab8a8', 2], sun: ['#fff0cc', 3.3], water: ['#6ce8dc', '#1cb4d0', '#0c86bc', '#0a60a0'], glint: '#e4ffff', alpha: 0.93, bed: '#0a3c68', foam: '#ffffff', shadow: '#06345c', shadowA: 0.62, line: '#fffaf0' },
@@ -24,7 +24,8 @@ const GREENS: Record<string, string[][]> = {
 const step = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const bump = (x: number, z: number) => 0.5 + 0.25 * Math.sin(x * 0.31 + z * 0.17) + 0.25 * Math.sin(z * 0.37 - x * 0.13 + 1);
 
-const PEOPLE: Record<string, { shirt: string; pants: string; hat: 'straw' | 'cap' | 'captain' | 'hood'; hatC: string; band: string; beard: string | null; skin: string; k: number }> = {
+export interface Person { shirt: string; pants: string; hat: 'straw' | 'cap' | 'captain' | 'hood'; hatC: string; band: string; beard: string | null; skin: string; k: number }
+export const PEOPLE: Record<string, Person> = {
   angler: { shirt: '#f4ecd8', pants: '#3f78a8', hat: 'straw', hatC: '#eec46a', band: '#d8503a', beard: '#e8e4dc', skin: '#f0b890', k: 1 },
   nephew: { shirt: '#ffd04a', pants: '#4a7a50', hat: 'cap', hatC: '#e0523c', band: '#fff6e0', beard: null, skin: '#f4c09a', k: 0.84 },
   oldsalt: { shirt: '#2f4468', pants: '#39404e', hat: 'captain', hatC: '#f4f4f0', band: '#1f2c48', beard: '#f4f4f0', skin: '#e0a07a', k: 1.04 },
@@ -33,20 +34,24 @@ const PEOPLE: Record<string, { shirt: string; pants: string; hat: 'straw' | 'cap
 
 export class LowPoly extends World3D {
   protected px = 0;
-  private solid = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: T.DoubleSide });
-  private lit = new T.MeshBasicMaterial({ vertexColors: true });
-  private white = new T.MeshBasicMaterial({ color: '#ffffff' });
-  private halo: T.Texture;
-  private buoys: T.Object3D[] = [];
-  private pads: T.Object3D[] = [];
+  protected solid: T.Material = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: T.DoubleSide });
+  protected lit: T.Material = new T.MeshBasicMaterial({ vertexColors: true });
+  protected white = new T.MeshBasicMaterial({ color: '#ffffff' });
+  protected halo: T.Texture;
+  protected buoys: T.Object3D[] = [];
+  protected pads: T.Object3D[] = [];
 
-  constructor(c: HTMLCanvasElement) {
-    super(c, { fov: 30, pitch: 0.74, yaw: 0.14, tilt: 0.35, wave: 0.07, top: 0.72 }, 0, new T.OctahedronGeometry(0.75));
+  constructor(c: HTMLCanvasElement, view: ViewOpts = { fov: 30, pitch: 0.74, yaw: 0.14, tilt: 0.35, wave: 0.07, top: 0.72 }, chip: T.BufferGeometry = new T.OctahedronGeometry(0.75)) {
+    super(c, view, 0, chip);
     const h = document.createElement('canvas'); h.width = h.height = 128;
     const x = h.getContext('2d')!, g = x.createRadialGradient(64, 64, 10, 64, 64, 64);
     g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(0.5, 'rgba(255,255,255,.4)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
     this.halo = new T.CanvasTexture(h);
   }
+
+  /** The model builder: clay.ts swaps in one that rounds and dents every shape. */
+  protected kit(): Kit { return new Kit(); }
+  protected fishGeo(id: string): FishGeo { return fishGeo(id); }
 
   protected deck() { return { pond: 0.8, river: 0.8, sea: 0.5, deep: 0.62, abyss: 0.9 }[this.zone]; }
 
@@ -54,15 +59,17 @@ export class LowPoly extends World3D {
 
   protected build(id: ZoneId): Env {
     this.buoys = []; this.pads = []; this.wheel = null;
-    const k = new Kit(), glow = new Kit();
+    const k = this.kit(), glow = this.kit();
     if (id === 'abyss') this.temple(k, glow);
     else { this.land(id, k); if (id === 'sea') { this.lagoon(k); this.boat(k); } else if (id === 'deep') this.fjord(k); else if (id === 'river') { this.gorge(k); this.raft(k); } else this.pier(k); }
     if (this.dark) this.lamps(id, k);
     this.set.add(k.mesh(this.solid), glow.mesh(this.lit, false));
-    return ENV[id];
+    return this.mood3d(id);
   }
 
-  private ground(id: ZoneId, x: number, z: number) {
+  protected mood3d(id: ZoneId): Env { return ENV[id]; }
+
+  protected ground(id: ZoneId, x: number, z: number) {
     const e = waterEdge(id, x, z);
     // Beaches rise slowly, ice stands up straight and climbs into peaks inland.
     if (id === 'sea') return -2 + step(0.8, 1.02, e) * 2.25 + step(1.02, 1.3, e) * 0.9;
@@ -73,7 +80,7 @@ export class LowPoly extends World3D {
     return -1.7 * (1 - t) + t * 0.5 + far * bump(x, z) * (z < -10 ? 2.6 : 0.5);
   }
 
-  private land(id: ZoneId, k: Kit) {
+  protected land(id: ZoneId, k: Kit) {
     const river = id === 'river', sea = id === 'sea', ice = id === 'deep', cell = 1.1, nx = 124, nz = 68, X0 = -nx * cell / 2, Z0 = -58;
     const grass = sea ? ['#fbe6b4', '#f4dca6', '#ffedc0', '#f0d49a'] : ice ? ['#e4eefc', '#d6e4f8', '#f2f8ff', '#cadcf4'] : river ? ['#d89a40', '#cc8a38', '#e4a84c', '#c87c34'] : ['#8fc653', '#86be4d', '#98cd5c', '#7eb548'], sand = sea ? ['#f0d8a0', '#e8cc92'] : ice ? ['#a8d0f0', '#8cbce4'] : river ? ['#b0a898', '#9c9488'] : ['#ecd196', '#e2c488'], under = sea ? ['#e0cc9c', '#d0bc90'] : ice ? ['#5c98cc', '#4c84bc'] : river ? ['#5a9a9c', '#4c8a90'] : ['#4aa4a4', '#3e9498'];
     const P: V3[][] = [];
@@ -113,15 +120,15 @@ export class LowPoly extends World3D {
     if (!river) for (let i = 0; i < 12; i++) {
       // Lily pads, a notch cut out, some in flower.
       const a = (i / 12) * 6.283 + 0.3, x = Math.cos(a) * 12.4, z = -10 + Math.sin(a) * 7.2; if (z > -4.5 && Math.abs(x) < 8) continue;
-      const p = new Kit(), s = 0.75 + hash(i, 3) * 0.4; p.add(new T.CylinderGeometry(s, s, 0.07, 12, 1, false, i, 5.6), '#6cb850');
+      const p = this.kit(), s = 0.75 + hash(i, 3) * 0.4; p.add(new T.CylinderGeometry(s, s, 0.07, 12, 1, false, i, 5.6), '#6cb850');
       if (i % 3 === 0) for (let r = 0; r < 2; r++) for (let q = 0; q < 6; q++) { const b = q * 1.047 + r * 0.5; p.add(new T.ConeGeometry(0.12, 0.42, 4).translate(0, 0.2, 0), r ? '#ffd9e6' : '#ff9cc0', [Math.cos(b) * (0.18 - r * 0.1), 0.05 + r * 0.06, Math.sin(b) * (0.18 - r * 0.1)], [Math.sin(b) * (0.8 - r * 0.5), 0, -Math.cos(b) * (0.8 - r * 0.5)]); }
       const m = p.mesh(this.solid); m.position.set(x, 0.1, z); this.set.add(m); this.pads.push(m);
     }
   }
 
-  private wheel: T.Object3D | null = null;
+  protected wheel: T.Object3D | null = null;
   /** The River: crags and a waterfall behind the far bank, boulders in the current, a gate and a water mill. */
-  private gorge(k: Kit) {
+  protected gorge(k: Kit) {
     k.at();
     const grey = ['#b4c0b8', '#a0aca6', '#c4cec6', '#94a09c'];
     // Crags lean on the cliff so its face is never a straight wall.
@@ -136,7 +143,7 @@ export class LowPoly extends World3D {
     for (let i = 0; i < p.count; i++) { const t = 0.5 - p.getY(i); p.setXYZ(i, p.getX(i) * (1 + t * 0.1), t < 0.22 ? 3.75 - t * 1.2 : 3.48 - (t - 0.22) * 4.8, t < 0.22 ? -23 + t * 8 : -21.24 + (t - 0.22) * 2.4); }
     const m = new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { t: this.auroraT }, vertexShader: 'varying vec2 q; void main(){ q=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 q; uniform float t; float h(float x){ return fract(sin(x*91.7)*437.5); } void main(){ float c=floor(q.x*26.),s=h(c),y=fract(q.y*(1.2+s)+t*(.9+s*.6)+s*7.); float a=smoothstep(.45,.5,y)*(.35+.65*h(c+9.)); a=max(a,smoothstep(.16,.02,q.y+.05*sin(q.x*40.+t*6.))); vec3 w=mix(vec3(.24,.62,.74),vec3(.5,.84,.9),s); gl_FragColor=vec4(mix(w,vec3(1.),a*.85),1.); }' });
     const f = new T.Mesh(g, m); f.position.set((FALLS.x0 + FALLS.x1) / 2, 0, 0); this.set.add(f);
-    for (let i = 0; i < 11; i++) { const b = new Kit(); b.ball(0.55 + hash(i, 6) * 0.4, '#ffffff', [0, 0, 0], [1.2, 0.6, 0.9], 1, 0.08); this.floats(b, FALLS.x0 + 0.4 + i * 0.68, -19.4 + hash(i, 7) * 0.6, true); }
+    for (let i = 0; i < 11; i++) { const b = this.kit(); b.ball(0.55 + hash(i, 6) * 0.4, '#ffffff', [0, 0, 0], [1.2, 0.6, 0.9], 1, 0.08); this.floats(b, FALLS.x0 + 0.4 + i * 0.68, -19.4 + hash(i, 7) * 0.6, true); }
     // Red maples by the gate and the mill.
     for (const [x, z, c, s] of [[-21.4, -16.6, 2, 2.6], [-15.2, -20.2, 0, 1.9], [13.6, -20.8, 2, 2.1], [25, -16.6, 2, 2.6], [-24.6, -19, 1, 2.4]] as const) this.tree(k, x, this.ground('river', x, z) - 0.1, z, s, GREENS.river[c], Math.round(x));
     // A red gate on the left bank.
@@ -148,13 +155,13 @@ export class LowPoly extends World3D {
     k.box(5, 3, 3.8, '#f0dcb8', [0, 1.5, 0]).box(5.2, 0.5, 4, '#8f9a98', [0, 0.2, 0]); for (const x of [-2.5, -0.8, 0.9, 2.5]) k.box(0.2, 3, 0.12, '#7a4a30', [x, 1.5, 1.94]); k.box(5.1, 0.2, 0.12, '#7a4a30', [0, 2.9, 1.94]).box(1, 1.8, 0.1, '#5a3424', [0.05, 0.9, 1.96]).box(0.8, 0.7, 0.1, '#ffe08a', [-1.65, 1.8, 1.96]).box(0.8, 0.7, 0.1, '#ffe08a', [1.7, 1.8, 1.96]);
     for (const s of [1, -1]) for (let i = 0; i < 4; i++) k.box(5.8, 0.16, 0.86, i % 2 ? '#a4523a' : '#8f4432', [0, 4.75 - i * 0.5, s * (0.36 + i * 0.64)], [s * 0.66, 0, 0]);
     for (const x of [-2.45, 2.45]) k.tri([x, 3, -1.9], [x, 3, 1.9], [x, 4.8, 0], '#e4cca4'); k.box(0.7, 1.6, 0.7, '#8f9a98', [1.6, 5, -0.5]); k.at();
-    const h = new Kit(), R = 2.3; for (const z of [-0.45, 0.45]) h.add(new T.TorusGeometry(R, 0.13, 5, 16), '#a4643c', [0, 0, z]); h.cyl(0.2, 0.2, 2.4, '#5a3424', [0, 0, -0.4], [Math.PI / 2, 0, 0], 8);
+    const h = this.kit(), R = 2.3; for (const z of [-0.45, 0.45]) h.add(new T.TorusGeometry(R, 0.13, 5, 16), '#a4643c', [0, 0, z]); h.cyl(0.2, 0.2, 2.4, '#5a3424', [0, 0, -0.4], [Math.PI / 2, 0, 0], 8);
     for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, c = Math.cos(a), s = Math.sin(a); for (const z of [-0.45, 0.45]) h.bar([0, 0, z], [c * R, s * R, z], 0.08, 0.08, '#c8844c'); h.box(0.62, 0.1, 1.1, '#e0a060', [c * (R + 0.12), s * (R + 0.12), 0], [0, 0, a]); }
     const o = h.mesh(this.solid); o.position.set(16.3, 1.3, -16.4); this.set.add(o); this.wheel = o;
   }
 
   /** Five logs lashed into a raft, cut ends to the water. */
-  private raft(k: Kit) {
+  protected raft(k: Kit) {
     const d = this.deck();
     for (let i = 0; i < 5; i++) {
       const x = (i - 2) * 1.98, z0 = -3.1 + [0.35, 0, 0.25, 0, 0.45][i], l = 14, r = 1.02, y = d - 0.92;
@@ -166,16 +173,16 @@ export class LowPoly extends World3D {
     k.at(-3.9, d, 1.2); k.add(new T.CylinderGeometry(0.42, 0.32, 0.7, 12, 1, true), '#8fb4c4', [0, 0.35, 0]).cyl(0.37, 0.37, 0.04, '#3f9ac0', [0, 0.55, 0], [0, 0, 0], 12); k.at();
   }
 
-  private tree(k: Kit, x: number, y: number, z: number, s: number, c: string[], i: number) {
+  protected tree(k: Kit, x: number, y: number, z: number, s: number, c: string[], i: number) {
     k.at(x, y, z, i, s); k.cyl(0.1, 0.17, 1, '#8a5a3c', [0, 0.45, 0], [0, 0, 0], 6);
     k.ball(0.66, c[0], [0, 1.3, 0], 1, 1, 0.07).ball(0.46, c[1], [0.4, 1.05, 0.2], 1, 1, 0.05).ball(0.44, c[2], [-0.38, 1.1, 0.14], 1, 1, 0.05).ball(0.42, c[1], [0.06, 1.8, -0.04], 1, 1, 0.05);
   }
-  private pine(k: Kit, x: number, y: number, z: number, s: number, _c: string[], i: number) {
+  protected pine(k: Kit, x: number, y: number, z: number, s: number, _c: string[], i: number) {
     k.at(x, y, z, i, s); k.cyl(0.1, 0.14, 0.5, '#7a4e34', [0, 0.25, 0], [0, 0, 0], 6);
     for (const [c, r, h, yy] of [['#2f7d56', 0.74, 0.9, 0.78], ['#37895c', 0.58, 0.8, 1.28], ['#439a66', 0.4, 0.75, 1.78]] as const) k.add(new T.ConeGeometry(r, h, 8), c, [0, yy, 0], [0, i * r, 0]);
   }
 
-  private pier(k: Kit) {
+  protected pier(k: Kit) {
     const d = this.deck(), wood = ['#d8975c', '#c98449', '#e2a76c'];
     for (let i = 0; i < 20; i++) k.box(9.2 + (hash(i, 2) - 0.5) * 0.3, 0.2, 0.74, wood[i % 3], [(hash(i, 3) - 0.5) * 0.14, d - 0.1, -1.9 + i * 0.8], [0, (hash(i, 4) - 0.5) * 0.02, 0]);
     for (const x of [-1, 1]) {
@@ -187,7 +194,7 @@ export class LowPoly extends World3D {
   }
 
   /** A clinker rowing boat, bow to the right: rim, two strakes, keel, floor and benches. */
-  private boat(k: Kit) {
+  protected boat(k: Kit) {
     const N = 16, R = 6.4, cz = -0.3, half = (t: number) => 2.5 * (1 - Math.pow(Math.abs(t), 2.7));
     const line = (t: number): [number, number][] => { const w = half(t), u = 0.45 * t * t * t * t; return [[w * 0.84, 0.48], [w * 0.92, 1.05 + u], [w + 0.1, 1.08 + u], [w * 0.97, 0.55 + u * 0.8], [w * 0.8, 0.05 + u * 0.6], [w * 0.4, -0.5 + u]]; };
     const c = ['#b8743e', '#f0c08a', '#d8975c', '#b86e3c', '#8a4e2c'];
@@ -200,11 +207,11 @@ export class LowPoly extends World3D {
     for (const s of [1, -1]) k.bar([-2.5, 1.2, cz + 2.4 * s], [2.2, 1.25, cz + 2.5 * s], 0.07, 0.07, '#8a5a3c');
   }
 
-  private rocks(k: Kit, x: number, z: number, s: number, c: string, n: number) { for (let i = 0; i < n; i++) k.ball(s * (1 - i * 0.22), c, [x + (hash(i, x) - 0.5) * s * 2, s * 0.1, z + (hash(x, i) - 0.5) * s * 1.6], [1, 0.75 + hash(i, z) * 0.6, 1], 1, s * 0.13); }
-  private floats(b: Kit, x: number, z: number, glow = false) { const m = b.mesh(glow ? this.lit : this.solid, !glow); m.position.set(x, 0, z); this.set.add(m); this.buoys.push(m); }
+  protected rocks(k: Kit, x: number, z: number, s: number, c: string, n: number) { for (let i = 0; i < n; i++) k.ball(s * (1 - i * 0.22), c, [x + (hash(i, x) - 0.5) * s * 2, s * 0.1, z + (hash(x, i) - 0.5) * s * 1.6], [1, 0.75 + hash(i, z) * 0.6, 1], 1, s * 0.13); }
+  protected floats(b: Kit, x: number, z: number, glow = false) { const m = b.mesh(glow ? this.lit : this.solid, !glow); m.position.set(x, 0, z); this.set.add(m); this.buoys.push(m); }
 
   /** The Sea: palms and ferns on the islands, coral in the shallows, a beach hut and buoys. */
-  private lagoon(k: Kit) {
+  protected lagoon(k: Kit) {
     const id: ZoneId = 'sea', put: [number, number][] = [];
     for (let i = 0; i < 900; i++) {
       const x = (hash(i, 21) - 0.5) * 100, z = -42 + hash(21, i) * 50, e = waterEdge(id, x, z), r = hash(i, 27), y = this.ground(id, x, z) - 0.05;
@@ -227,13 +234,13 @@ export class LowPoly extends World3D {
     k.at();
     this.rocks(k, -16.6, -6, 0.9, '#c8ad88', 3); this.rocks(k, 16.4, -12.5, 0.9, '#d4ba94', 3);
     for (const [x, z, c] of [[-10.5, -20.5, '#e84a34'], [9.5, -21, '#ffcc3a'], [-15.5, -12, '#ffcc3a']] as const) {
-      const b = new Kit(); b.cyl(0.5, 0.75, 0.6, c, [0, 0.1, 0], [0, 0, 0], 9).cyl(0.3, 0.48, 0.9, '#fff6e8', [0, 0.8, 0], [0, 0, 0], 9).cyl(0.16, 0.28, 0.6, c, [0, 1.5, 0], [0, 0, 0], 9).ball(0.18, '#fff2a0', [0, 1.95, 0]);
+      const b = this.kit(); b.cyl(0.5, 0.75, 0.6, c, [0, 0.1, 0], [0, 0, 0], 9).cyl(0.3, 0.48, 0.9, '#fff6e8', [0, 0.8, 0], [0, 0, 0], 9).cyl(0.16, 0.28, 0.6, c, [0, 1.5, 0], [0, 0, 0], 9).ball(0.18, '#fff2a0', [0, 1.95, 0]);
       this.floats(b, x, z);
     }
   }
 
   /** The Deep Sea: snowy pines and a tent on the ice, floes, and an aurora over the peaks. */
-  private fjord(k: Kit) {
+  protected fjord(k: Kit) {
     const id: ZoneId = 'deep', put: [number, number, number][] = [[18, 0.6, 3]];
     for (let i = 0; i < 1300; i++) {
       const x = (hash(i, 21) - 0.5) * 92, z = -50 + hash(21, i) * 60, e = waterEdge(id, x, z), r = hash(i, 27), s = 0.85 + hash(i, 5) * 0.5;
@@ -250,7 +257,7 @@ export class LowPoly extends World3D {
     k.quad(A, C, F, D, '#f0b060').quad(B, E, F, C, '#dc9448').tri(D, F, E, '#c88440').tri(A, [-0.5, 0, 1.6], C, '#e8a452').tri([0.5, 0, 1.6], B, C, '#e8a452').tri([-0.5, 0, 1.5], [0.5, 0, 1.5], [0, 1.9, 1.5], '#5a3424'); k.bar([0, 2.3, 1.7], [0, 3, 1.7], 0.06, 0.05, '#7a5030');
     const c = this.crateKit(); k.at(-4.6, this.deck(), 1.8, 0.35); k.add(c.geometry(), '#c08348', [0, 0.5, 0]); k.at(-15.6, 0.6, 1.4, 0.3); k.bar([-1, 0, 0], [-1, 1.7, 0], 0.07, 0.06, '#8a5a3c').bar([1, 0, 0], [1, 1.7, 0], 0.07, 0.06, '#8a5a3c').bar([-1.2, 1.6, 0], [1.2, 1.6, 0], 0.05, 0.05, '#8a5a3c'); for (const x of [-0.6, 0, 0.6]) k.ball(0.18, '#a8c4dc', [x, 1.2, 0], [0.7, 1.9, 0.4], 1); k.at();
     for (const [x, z, s] of [[-14.2, -16.2, 1], [14.4, -11.4, 1.2], [-14.4, -4.8, 0.9], [14.2, -3.4, 0.8], [3.4, -23, 1.2], [-1.6, -26, 0.8], [0.5, -31, 1.4]]) {
-      const b = new Kit(); b.add(new T.CylinderGeometry(s, s * 1.06, 0.3, 7), (_x, y) => (y > 0.1 ? '#f4f9ff' : '#8cc4ec'), [0, 0.1, 0], [0, x, 0]); if (s > 0.95) b.ball(s * 0.5, '#dceafc', [s * 0.2, 0.4, 0], [1, 0.8, 1], 0, 0.08); this.floats(b, x, z);
+      const b = this.kit(); b.add(new T.CylinderGeometry(s, s * 1.06, 0.3, 7), (_x, y) => (y > 0.1 ? '#f4f9ff' : '#8cc4ec'), [0, 0.1, 0], [0, x, 0]); if (s > 0.95) b.ball(s * 0.5, '#dceafc', [s * 0.2, 0.4, 0], [1, 0.8, 1], 0, 0.08); this.floats(b, x, z);
     }
     const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, uniforms: { t: this.auroraT }, vertexShader: 'varying vec2 q; void main(){ q=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 q; uniform float t; void main(){ float w=.5+.5*sin(q.x*26.+t*.5+sin(q.x*9.-t*.3)*2.); float a=smoothstep(0.,.08,q.y)*pow(1.-q.y,1.6)*(.35+.65*w)*smoothstep(0.,.15,q.x)*smoothstep(1.,.85,q.x); gl_FragColor=vec4(mix(vec3(.15,1.,.6),vec3(.55,.3,1.),q.y*1.2)*a*.75,1.); }' });
     for (let i = 0; i < 3; i++) {
@@ -258,10 +265,10 @@ export class LowPoly extends World3D {
       const r = new T.Mesh(g, m); r.position.set(i * 7 - 7, 12.5 + i * 2, -34 - i * 5); r.renderOrder = 3; this.set.add(r);
     }
   }
-  private auroraT = { value: 0 };
+  protected auroraT = { value: 0 };
 
   /** The Abyss: terraces, colonnades, statues and the temple front, lit by crystals. */
-  private temple(k: Kit, glow: Kit) {
+  protected temple(k: Kit, glow: Kit) {
     const d = this.deck(), pale = ['#c8b4dc', '#bca6d4', '#d4c2e6'], dark = '#7a60a4';
     TERRACES.forEach(([x0, x1, z0, z1], i) => {
       const w = x1 - x0, l = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, top = i ? 0.6 : d;
@@ -290,11 +297,11 @@ export class LowPoly extends World3D {
   }
 
   /** The lamp the crew fish by, and jellyfish lights drifting past the edges. */
-  private lamps(id: ZoneId, k: Kit) {
+  protected lamps(id: ZoneId, k: Kit) {
     const ab = id === 'abyss', d = this.deck();
-    for (let i = 0; i < 5; i++) { const x = (i % 2 ? -1 : 1) * (14 + hash(i, 62) * 1), z = -19 + i * 3.6, b = new Kit(), c = ab ? '#ff80e8' : '#70d8ff'; if (!ab && i > 2) break; b.add(new T.SphereGeometry(0.42, 8, 4, 0, 6.283, 0, 1.6), c, [0, 0.4, 0]); for (let q = 0; q < 5; q++) b.bar([Math.cos(q * 1.25) * 0.25, 0.4, Math.sin(q * 1.25) * 0.25], [Math.cos(q * 1.25) * 0.3, -0.2, Math.sin(q * 1.25) * 0.3], 0.05, 0.02, c, 3); this.floats(b, x, z, true); }
+    for (let i = 0; i < 5; i++) { const x = (i % 2 ? -1 : 1) * (14 + hash(i, 62) * 1), z = -19 + i * 3.6, b = this.kit(), c = ab ? '#ff80e8' : '#70d8ff'; if (!ab && i > 2) break; b.add(new T.SphereGeometry(0.42, 8, 4, 0, 6.283, 0, 1.6), c, [0, 0.4, 0]); for (let q = 0; q < 5; q++) b.bar([Math.cos(q * 1.25) * 0.25, 0.4, Math.sin(q * 1.25) * 0.25], [Math.cos(q * 1.25) * 0.3, -0.2, Math.sin(q * 1.25) * 0.3], 0.05, 0.02, c, 3); this.floats(b, x, z, true); }
     k.bar([5.2, d - 0.1, -0.6], [5.2, d + 2.6, -0.6], 0.09, 0.07, '#7a5a48').bar([5.2, d + 2.5, -0.6], [4.4, d + 2.6, -0.6], 0.06, 0.05, '#7a5a48');
-    const lamp = new Kit(); lamp.box(0.36, 0.46, 0.36, ab ? '#d8b0ff' : '#ffe0a0', [4.4, d + 2.25, -0.6]); this.set.add(lamp.mesh(new T.MeshBasicMaterial({ vertexColors: true, color: new T.Color(1.8, 1.6, 1.4) }), false));
+    const lamp = this.kit(); lamp.box(0.36, 0.46, 0.36, ab ? '#d8b0ff' : '#ffe0a0', [4.4, d + 2.25, -0.6]); this.set.add(lamp.mesh(new T.MeshBasicMaterial({ vertexColors: true, color: new T.Color(1.8, 1.6, 1.4) }), false));
   }
 
   protected override animate() {
@@ -305,16 +312,16 @@ export class LowPoly extends World3D {
 
   // ------------------------------------------------------------------ models
 
-  private crateKit() { const c = new Kit(); c.box(0.96, 0.9, 0.96, '#c08348'); for (const y of [-0.38, 0.38]) c.box(1.04, 0.14, 1.04, '#8f5a30', [0, y, 0]); for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) c.box(0.14, 0.9, 0.14, '#8f5a30', [x * 0.46, 0, z * 0.46]); return c; }
+  protected crateKit() { const c = this.kit(); c.box(0.96, 0.9, 0.96, '#c08348'); for (const y of [-0.38, 0.38]) c.box(1.04, 0.14, 1.04, '#8f5a30', [0, y, 0]); for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) c.box(0.14, 0.9, 0.14, '#8f5a30', [x * 0.46, 0, z * 0.46]); return c; }
   protected makeCrate() { const g = new T.Group(); g.add(this.crateKit().mesh(this.solid)); return g; }
-  protected makeHolder() { const k = new Kit(); k.cyl(0.14, 0.2, 0.7, '#8a5a30', [0, 0.35, 0]).cyl(0.22, 0.22, 0.12, '#5a3a1a', [0, 0.66, 0]); return k.mesh(this.solid); }
+  protected makeHolder() { const k = this.kit(); k.cyl(0.14, 0.2, 0.7, '#8a5a30', [0, 0.35, 0]).cyl(0.22, 0.22, 0.12, '#5a3a1a', [0, 0.66, 0]); return k.mesh(this.solid); }
   protected makeBobber() {
-    const k = new Kit(); k.add(new T.SphereGeometry(0.3, 12, 6, 0, 6.284, Math.PI / 2, Math.PI / 2), '#fff8ec').add(new T.SphereGeometry(0.31, 12, 6, 0, 6.284, 0, Math.PI / 2), '#f03c24').cyl(0.03, 0.03, 0.3, '#3a3030', [0, 0.4, 0]);
+    const k = this.kit(); k.add(new T.SphereGeometry(0.3, 12, 6, 0, 6.284, Math.PI / 2, Math.PI / 2), '#fff8ec').add(new T.SphereGeometry(0.31, 12, 6, 0, 6.284, 0, Math.PI / 2), '#f03c24').cyl(0.03, 0.03, 0.3, '#3a3030', [0, 0.4, 0]);
     return k.mesh(new T.MeshLambertMaterial({ vertexColors: true }));
   }
 
   protected makeFish(id: string, big: boolean): FishModel {
-    const g = fishGeo(id), o = new T.Group(), inner = new T.Group(), body = new T.Mesh<T.BufferGeometry, T.Material>(g.body, this.solid), tail = new T.Group();
+    const g = this.fishGeo(id), o = new T.Group(), inner = new T.Group(), body = new T.Mesh<T.BufferGeometry, T.Material>(g.body, this.solid), tail = new T.Group();
     body.castShadow = true; inner.add(body); if (big) inner.scale.setScalar(1.5);
     inner.rotation.set(0.28, -0.25, 0); // a little of the back and the face
     let fin: T.Mesh<T.BufferGeometry, T.Material> | null = null;
@@ -327,9 +334,8 @@ export class LowPoly extends World3D {
     const b = new T.Box3().setFromObject(m.obj), z = b.getSize(new T.Vector3()); s.scale.set(Math.max(3, z.x * 1.7), Math.max(2.6, z.y * 2.1), 1); s.position.z = -0.8; s.renderOrder = 7; m.obj.add(s);
   }
 
-  protected makeFigure(look: string): Figure {
-    const p = PEOPLE[look] ?? PEOPLE.nephew, o = new T.Group(), smooth = this.solid;
-    const body = new Kit(), head = new Kit();
+  /** Body and head of a person, facing away from the camera (-z), 1.4 units tall. */
+  protected dress(look: string, p: Person, body: Kit, head: Kit) {
     for (const x of [-0.13, 0.13]) body.add(new T.CapsuleGeometry(0.1, 0.16, 2, 8), p.pants, [x, 0.22, 0]).box(0.2, 0.13, 0.3, '#4a3a34', [x, 0.065, -0.03]);
     body.add(new T.CapsuleGeometry(0.235, 0.2, 3, 10), p.shirt, [0, 0.58, 0]).cyl(0.25, 0.23, 0.26, p.pants, [0, 0.46, 0], [0, 0, 0], 10);
     if (look === 'angler') for (const x of [-0.11, 0.11]) body.box(0.055, 0.34, 0.5, p.pants, [x, 0.66, 0]);
@@ -340,8 +346,14 @@ export class LowPoly extends World3D {
     else if (p.hat === 'cap') head.add(new T.SphereGeometry(0.26, 10, 5, 0, 6.284, 0, 1.5), p.hatC, [0, 0.06, 0]).box(0.3, 0.04, 0.24, p.hatC, [0, 0.09, -0.32]).ball(0.04, p.band, [0, 0.33, 0]);
     else if (p.hat === 'captain') head.cyl(0.34, 0.25, 0.16, p.hatC, [0, 0.27, 0], [0, 0, 0], 12).cyl(0.26, 0.26, 0.1, p.band, [0, 0.16, 0], [0, 0, 0], 12).box(0.32, 0.04, 0.18, '#1a2030', [0, 0.12, -0.27]).ball(0.05, '#ffd040', [0, 0.2, -0.27]);
     else head.ball(0.31, p.hatC, [0, 0.03, 0.06], 1, 1).add(new T.TorusGeometry(0.22, 0.06, 5, 10), p.band, [0, 0.01, -0.2]);
+  }
+  protected armShape(p: Person, x: number, k: Kit) { k.bar([0, 0, 0], [x * -0.2, -0.04, -0.34], 0.085, 0.075, p.shirt, 7).ball(0.09, p.skin, [x * -0.2, -0.03, -0.4]); }
+  protected makeFigure(look: string): Figure {
+    const p = PEOPLE[look] ?? PEOPLE.nephew, o = new T.Group(), smooth = this.solid;
+    const body = this.kit(), head = this.kit();
+    this.dress(look, p, body, head);
     const bm = body.mesh(smooth), hm = head.mesh(smooth); hm.position.y = 1.0;
-    const arm = (x: number) => { const k = new Kit(); k.bar([0, 0, 0], [x * -0.2, -0.04, -0.34], 0.085, 0.075, p.shirt, 7).ball(0.09, p.skin, [x * -0.2, -0.03, -0.4]); const m = k.mesh(smooth); m.position.set(x * 0.24, 0.74, -0.02); return m; };
+    const arm = (x: number) => { const k = this.kit(); this.armShape(p, x, k); const m = k.mesh(smooth); m.position.set(x * 0.24, 0.74, -0.02); return m; };
     const L = arm(-1), R = arm(1), all = new T.Group(); all.add(bm, hm, L, R); all.scale.setScalar(2 * p.k); o.add(all);
     let turn = 0;
     return {

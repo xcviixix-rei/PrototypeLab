@@ -27,6 +27,8 @@ export interface Env {
   water: [string, string, string, string]; glint: string; alpha: number; bed: string;
   foam: string; shadow: string; shadowA: number; line: string;
 }
+/** How a style looks at the world. `clay` lights every mark and the water as modelled clay. */
+export interface ViewOpts { fov: number; pitch: number; yaw: number; tilt: number; wave: number; top: number; clay?: boolean }
 export interface Figure { obj: T.Object3D; update(p: FigurePose, dx: number, dz: number, time: number, busy: boolean): void }
 /** A fish lies along +x, nose first, centred, seen from +z. */
 export interface FishModel { obj: T.Object3D; tick(time: number, flash: boolean): void }
@@ -98,7 +100,7 @@ export abstract class World3D implements Renderer {
   /** A wind-blown or flickering bit of scenery, each frame. */
   protected animate(_dt: number) {}
 
-  constructor(public canvas: HTMLCanvasElement, private view: { fov: number; pitch: number; yaw: number; tilt: number; wave: number; top: number }, px: number, chip: T.BufferGeometry) {
+  constructor(public canvas: HTMLCanvasElement, private view: ViewOpts, px: number, chip: T.BufferGeometry) {
     this.r = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: location.search.includes('capture') });
     this.r.info.autoReset = false; this.r.shadowMap.enabled = true; this.r.shadowMap.type = T.PCFShadowMap;
     this.r.toneMapping = T.ACESFilmicToneMapping; this.r.toneMappingExposure = 1.12;
@@ -107,7 +109,8 @@ export abstract class World3D implements Renderer {
     const s = this.sun;
     s.castShadow = true; s.shadow.mapSize.set(2048, 2048); Object.assign(s.shadow.camera, { left: -27, right: 27, top: 24, bottom: -24, near: 1, far: 90 });
     s.shadow.bias = -0.0006; s.shadow.normalBias = 0.09; s.position.set(-20, 27, -15); s.target.position.set(0, 0, -8);
-    this.low = new Marks(160, px, false, 5); this.top = new Marks(96, px, true, 20); this.fish = new FishMarks(64, px); this.chips = new Chips(1200, chip);
+    const clay = view.clay;
+    this.low = new Marks(160, px, false, 5, clay); this.top = new Marks(96, px, true, 20, clay); this.fish = new FishMarks(64, px, clay); this.chips = new Chips(1200, chip, clay ? new T.MeshLambertMaterial() : undefined);
     this.u.uPx.value = px; this.u.uWave.value = view.wave;
     this.drops = new T.LineSegments(new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(new Float32Array(320 * 6), 3)), new T.LineBasicMaterial({ color: '#dcebff', transparent: true, opacity: 0.6 }));
     this.drops.frustumCulled = false; this.drops.visible = false;
@@ -115,7 +118,7 @@ export abstract class World3D implements Renderer {
     for (let i = 0; i < 320; i++) { const x = (Math.random() - 0.5) * 50, y = Math.random() * 16, z = -30 + Math.random() * 36; p.setXYZ(i * 2, x, y, z); p.setXYZ(i * 2 + 1, x - 0.12, y + 0.7, z); }
     (this.sky.material as T.ShaderMaterial).uniforms.bands.value = px ? 1 : 0; this.sky.frustumCulled = false; this.sky.renderOrder = -1;
     this.scene.add(this.sky, this.set, this.hemi, s, s.target, this.lamp, this.low.mesh, this.top.mesh, this.fish.mesh, this.chips.mesh, this.drops);
-    this.rayTex = rays(px > 0);
+    this.rayTex = clay ? clayRays() : rays(px > 0);
     this.resize();
   }
 
@@ -216,6 +219,9 @@ export abstract class World3D implements Renderer {
   /** The style's own map of metres to shore (diorama: its banks follow tiles, not the smooth outline). */
   protected shoreMap(t: T.Texture, x0: number, z0: number, w: number, d: number) { this.u.uShore.value = t; this.u.uBox.value.set(x0, z0, w, d); }
 
+  /** GLSL for `vec4 clayAt(vec3 p, vec3 n)`: slope of the clay's dents and prints, and its shade. */
+  protected clayWater(_m: { uniforms: Record<string, T.IUniform> }): string { return ''; }
+
   private makeWater(id: ZoneId) {
     if (id !== 'pond') this.outline(id);
     const [w, d, cz, seg] = id === 'pond' ? [34, 24, -10, 1.15] : [130, 90, -22, 1.7];
@@ -225,8 +231,9 @@ export abstract class World3D implements Renderer {
       const q = g.attributes.position; for (let i = 0; i < q.count; i++) q.setXYZ(i, q.getX(i) + (hash(i, 1) - 0.5) * seg * 0.6, 0, q.getZ(i) + (hash(1, i) - 0.5) * seg * 0.6);
       g = g.toNonIndexed();
     }
-    const m = this.px ? new T.MeshLambertMaterial() : new T.MeshPhongMaterial({ flatShading: true, shininess: 60, specular: '#26343a' });
-    m.transparent = true; m.opacity = this.env.alpha;
+    const clay = !!this.view.clay;
+    const m = this.px ? new T.MeshLambertMaterial() : clay ? new T.MeshStandardMaterial({ roughness: 0.6 }) : new T.MeshPhongMaterial({ flatShading: true, shininess: 60, specular: '#26343a' });
+    m.transparent = true; m.opacity = clay ? 1 : this.env.alpha;
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, this.u);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; uniform float uT,uWave;')
@@ -238,8 +245,9 @@ export abstract class World3D implements Renderer {
           if(uZone<.5){ float a=atan(p.y+10.1,p.x),w=1.+.028*sin(a*5.+.7)+.016*sin(a*9.+2.1); r=pow(pow(abs(p.x)/15.4,5.)+pow(abs(p.y+10.1)/9.95,5.),.2)/w; }
           else r=texture2D(uEdge,vec2((p.x+65.)/130.,(p.y+67.)/90.)).r*2.;
           return r; }
+        float depAt(vec2 p){ float e=edgeAt(p); return (uZone<1.5?1.-e:min(.36+clamp(-p.y/60.,-.1,.5),(1.-e)*(uDark>.5?3.:1.7)))+.05*sin(p.x*.65+p.y*.5)+.04*sin(p.y*1.05-p.x*.5)+.015*sin(p.x*2.3+p.y*1.7); }
         float poolAt(vec4 q,vec2 p){ float d=distance(q.xy,p)/q.z; return q.w*(uPx>0.?(d<.64?1.:d<.82?.6:d<1.?.3:0.):1.-smoothstep(.5,1.,d)); }`)
-        .replace('#include <map_fragment>', `
+        .replace(clay ? '#include <none>' : '#include <map_fragment>', `
         vec2 p=uPx>0.?(floor(vW.xz*uPx)+.5)/uPx:vW.xz; vec2 c8=floor(vW.xz*uPx); float e=edgeAt(p);
         float dep=uZone<1.5?1.-e:min(.36+clamp(-p.y/60.,-.1,.5),(1.-e)*(uDark>.5?3.:1.7)); dep+=.05*sin(p.x*.65+p.y*.5+uT*.15)+.04*sin(p.y*1.05-p.x*.5-uT*.1);
         vec3 gold=vec3(1.,.68,.16),gli=mix(uGlint,gold,uGlow*.8); vec3 wc; float flow=uZone>.5&&uZone<1.5?uT*1.1:uT*.12;
@@ -258,7 +266,22 @@ export abstract class World3D implements Renderer {
         .replace('#include <opaque_fragment>', `
         if(uDark>.5){ float l=0.; for(int i=0;i<4;i++) l=max(l,poolAt(uPool[i],p)); outgoingLight*=mix(.36+uLift*.5,1.25,l); }
         outgoingLight+=aur*.22;
-        #include <opaque_fragment>`);
+        #include <opaque_fragment>`)
+        .replace(clay ? '#include <normal_fragment_maps>' : '#include <none>', 'normal=normalize((viewMatrix*vec4(nC,0.)).xyz);');
+      if (clay) {
+        // Sheets of blue clay laid on each other: each depth has a pressed edge that catches the light.
+        s.fragmentShader = this.clayWater(s) + s.fragmentShader
+          .replace('#include <map_fragment>', `
+          vec2 p=vW.xz; float e=edgeAt(p),flow=uZone>.5&&uZone<1.5?uT*1.1:0.; vec3 gold=vec3(1.,.68,.16),nC=vec3(0.,1.,0.);
+          float dep=depAt(p),q0=.2; vec2 g=vec2(depAt(p+vec2(q0,0.))-dep,depAt(p+vec2(0.,q0))-dep)/q0; float gl=max(length(g),.02); g/=gl;
+          vec3 wc=uC[0]; float lip=0.,drop=0.; for(int i=0;i<3;i++){ float m=(dep-(i==0?.13:i==1?.3:.52))/gl; wc=mix(wc,uC[i+1],smoothstep(-.02,.02,m)); lip+=smoothstep(-.02,.0,m)*smoothstep(.2,.02,m); drop+=smoothstep(-.2,0.,m)*step(m,0.); }
+          float lit=dot(-g,vec2(-.8,-.6)); wc*=1.+lip*(lit*.3+.06)-drop*(.16-lit*.14);
+          vec4 cl=clayAt(vW,vec3(0.,1.,0.)); wc*=.9+.2*cl.w; nC=normalize(vec3(0.,1.,0.)-vec3(cl.x,0.,cl.z)-vec3(g.x,0.,g.y)*lip*.35);
+          if(uZone>.5&&uZone<1.5){ float s=sin(p.y*5.3+sin(p.x*.35-flow*.35)*1.6)*sin((p.x-flow*1.6)*.55+sin(p.y*1.9)*2.); wc=mix(wc,uGlint,smoothstep(.9,.95,s)*.75); }
+          wc=mix(wc,wc*gold*1.5,uGlow*.35);
+          vec3 aur=vec3(0.); if(uAur>.5) for(int i=0;i<3;i++){ float f=float(i),y=-16.5+f*3.6+1.3*sin(p.x*.22+uT*.25+f*2.)+.5*sin(p.x*.7-uT*.4),w=1.+.6*sin(p.x*.4+uT*.6+f),b=1.-abs(p.y-y)/w; aur+=smoothstep(0.,.3,b)*(i==0?vec3(.1,.75,.45):i==1?vec3(.1,.5,.7):vec3(.4,.2,.75)); }
+          diffuseColor.rgb=wc;`);
+      }
     };
     const q = new T.Mesh(g, m);
     q.position.set(0, 0, cz); q.receiveShadow = true; q.renderOrder = 2;
@@ -459,6 +482,14 @@ export abstract class World3D implements Renderer {
     q.line.set(tip, C, b.setY(b.y + 0.15));
   }
 
+  protected makeTank(): T.Object3D {
+    const t = new T.Group();
+    const box = (w: number, h: number, z: number, y: number, m: T.Material) => { const k = new T.Mesh(new T.BoxGeometry(w, h, z), m); k.position.y = y; k.castShadow = true; t.add(k); };
+    box(1.7, 0.18, 1, 0.09, new T.MeshLambertMaterial({ color: '#6a4a2a' })); box(1.6, 0.12, 0.9, 0.24, new T.MeshLambertMaterial({ color: '#e0c890' }));
+    box(1.6, 0.8, 0.9, 0.68, new T.MeshLambertMaterial({ color: '#6ac8e8', transparent: true, opacity: 0.45, depthWrite: false }));
+    return t;
+  }
+
   /** Crates, gulls and the aquarium. */
   private drawThings(g: Game, dt: number) {
     const seen = new Set<number>();
@@ -481,10 +512,7 @@ export abstract class World3D implements Renderer {
     if (g.has('aquarium')) {
       const d = this.deck();
       if (!this.tank) {
-        this.tank = new T.Group();
-        const box = (w: number, h: number, z: number, y: number, m: T.Material) => { const k = new T.Mesh(new T.BoxGeometry(w, h, z), m); k.position.y = y; k.castShadow = true; this.tank!.add(k); };
-        box(1.7, 0.18, 1, 0.09, new T.MeshLambertMaterial({ color: '#6a4a2a' })); box(1.6, 0.12, 0.9, 0.24, new T.MeshLambertMaterial({ color: '#e0c890' }));
-        box(1.6, 0.8, 0.9, 0.68, new T.MeshLambertMaterial({ color: '#6ac8e8', transparent: true, opacity: 0.45, depthWrite: false }));
+        this.tank = this.makeTank();
         this.scene.add(this.tank);
       }
       this.tank.position.set(-3, d, 1.1);
@@ -613,4 +641,18 @@ function rays(pixel: boolean): T.Texture {
   for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.2832, l = h * (i % 2 ? 0.62 : 0.98), w = 0.06; x.beginPath(); x.moveTo(h, h); x.lineTo(h + Math.cos(a - w) * l, h + Math.sin(a - w) * l); x.lineTo(h + Math.cos(a + w) * l, h + Math.sin(a + w) * l); x.fill(); }
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; if (pixel) t.magFilter = T.NearestFilter;
   return t;
+}
+
+/** The same burst as strips of clay: round ends, one side lit. */
+function clayRays(): T.Texture {
+  const n = 512, c = document.createElement('canvas'); c.width = c.height = n;
+  const x = c.getContext('2d')!, h = n / 2; x.lineCap = 'round';
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * 6.2832, l = h * (i % 2 ? 0.66 : 0.93), w = 26, px = -Math.sin(a), py = Math.cos(a), s = -px * 0.8 - py * 0.6 > 0 ? 1 : -1;
+    for (const [o, k, g] of [[0, 1, 0.62], [s * 3, 0.72, 0.8], [s * 6, 0.36, 1]] as const) {
+      x.fillStyle = `rgb(${g * 255},${g * 255},${g * 255})`; const r1 = w * k * 0.5, r0 = r1 * 0.35, ox = h + px * o, oy = h + py * o, ex = ox + Math.cos(a) * (l - w), ey = oy + Math.sin(a) * (l - w);
+      x.beginPath(); x.moveTo(ox + px * r0, oy + py * r0); x.lineTo(ex + px * r1, ey + py * r1); x.arc(ex, ey, r1, a + Math.PI / 2, a - Math.PI / 2, true); x.lineTo(ox - px * r0, oy - py * r0); x.fill();
+    }
+  }
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
 }

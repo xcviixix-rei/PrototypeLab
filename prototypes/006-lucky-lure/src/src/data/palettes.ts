@@ -2,7 +2,9 @@
 // kept for the things the player must see (the ring, the bobber, coins).
 import type { ZoneId } from './species';
 
-export type ArtStyle = 'pixel' | 'limited' | 'diorama' | 'side' | 'lowpoly';
+/** The styles drawn by three.js, loaded on first use. */
+export type World3DStyle = 'diorama' | 'lowpoly' | 'clay';
+export type ArtStyle = 'pixel' | 'limited' | 'side' | World3DStyle;
 
 /** Settings → Art style, in menu order. */
 export const ART_STYLES: { id: ArtStyle; name: string }[] = [
@@ -11,6 +13,7 @@ export const ART_STYLES: { id: ArtStyle; name: string }[] = [
   { id: 'diorama', name: 'Pixel diorama (2.5D)' },
   { id: 'side', name: 'Side view' },
   { id: 'lowpoly', name: 'Low-poly 3D' },
+  { id: 'clay', name: 'Claymation' },
 ];
 
 export interface Palette {

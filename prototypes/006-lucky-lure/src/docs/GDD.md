@@ -1,6 +1,6 @@
 # Lucky Lure — Game Design Document
 
-> Working title. Version 1.15 (the River becomes an autumn gorge), 2026-12-16.
+> Working title. Version 1.16 (the Claymation art style), 2026-12-16.
 > The numbers live in `src/data/`; this document says what they mean and what they aim at, and lists the current
 > values. They are tuned with the economy simulator (`tools/sim`) and by playtests. If the two disagree, the code is what
 > players get: fix one of them.
@@ -1058,10 +1058,10 @@ painting a zone's static layers takes 16–54 ms once, on travel. The limited pa
 frame at 1600×900, for snapping the finished frame to the palette. v1.13, at 1600×900 on the development PC: side view
 1–3 ms, pixel diorama and low-poly 3D about 2–3 ms. Not measured on integrated graphics yet.
 
-### 11.6 Art styles (v1.12, five since v1.13)
+### 11.6 Art styles (v1.12, six since v1.16)
 
 **Settings → Art style** switches between *Full colour* (the default), *Limited palette*, *Pixel diorama (2.5D)*,
-*Side view* and *Low-poly 3D*, live and saved with the settings. Every style covers the whole window in all five zones. It is a look only: rules, numbers, sounds and layout are the same.
+*Side view*, *Low-poly 3D* and *Claymation*, live and saved with the settings. Every style covers the whole window in all five zones. It is a look only: rules, numbers, sounds and layout are the same.
 
 - **Limited palette:** each zone uses six colours from dark to light, plus red and gold (`src/data/palettes.ts`).
   Pond: teal and green. River: blue water, amber woods. Sea: blues. Deep: navy. Abyss: violet. The boat and pier
@@ -1080,11 +1080,18 @@ frame at 1600×900, for snapping the finished frame to the palette. v1.13, at 16
   trees and people with real shadows and reflections, water in whole pixels, soft focus at the top and bottom.
 - **Low-poly 3D** (`src/r3d/lowpoly.ts`): a faceted world modelled in code that runs past every edge of the screen.
   Every species has a model, built from the same description as its pixel sprite (`fish3d.ts`).
+- **Claymation** (`src/r3d/clay.ts`, `claykit.ts`): everything modelled from coloured clay, with dents and fingerprints.
+  The water is sheets of blue clay laid on each other, ripples are rolled coils, fish shadows are pressed flat shapes. People
+  and scenery move at 12 poses a second like stop motion; rings, hooks and fish shadows stay smooth, because
+  the player times clicks by them. All five zones are modelled by hand on the shared outlines
+  (`clayzones.ts`): the River has a fall of clay ropes, a red gate standing in the water and a mill; the Sea a boat of stacked
+  coils, a lighthouse and a crab; the Deep Sea an igloo, a snowman, a camp fire and penguins on the floes; the Abyss lit stone
+  heads, glowing mushrooms and tentacles at the edges of the fishing water. Menus become cream clay slabs (`skin.ts`, `body.clay`).
 - **3D camera:** it backs off until the whole fishing water fits between the HUD's edges at any window shape. Rings and
   pips always draw on top of the scenery, so "click now" is never hidden.
-- **Loading:** the 3D styles are a separate file (`assets/world3d.js`, about 170 KB compressed), fetched only when one is
+- **Loading:** the 3D styles are a separate file (`assets/world3d.js`, about 200 KB compressed), fetched only when one is
   chosen. Without WebGL the game says so and goes back to full colour.
-- The HUD, Fish Log portraits and Tide Tree map keep the full-colour pixel look in the three newer styles.
+- The HUD, Fish Log portraits and Tide Tree map keep the full-colour pixel look in the four newer styles; in Claymation the menus around them are clay.
 
 ---
 
@@ -1224,3 +1231,4 @@ capture mode (hides the UI, forces a Mythic).
 | 2026-12-16 | 1.13 | **Three more art styles** (§11.6): Pixel diorama (2.5D), Side view and Low-poly 3D in Settings → Art style, playable in all five zones and filling the window. The 3D ones load three.js only when chosen. Game rules and numbers unchanged |
 | 2026-12-16 | 1.14 | **Sea, Deep Sea and Abyss redrawn as three places** (§6, §11.2; feedback: they looked "almost the same, only the color changes"): a palm lagoon, a frozen fjord under an aurora and a drowned temple, in all five art styles, from the same CC0 pack. Only the Sea keeps the boat. Game rules and numbers unchanged |
 | 2026-12-16 | 1.15 | **The River redrawn as an autumn gorge** (§6, §11.2; feedback: make it "more distinguishable from the pond"), in all five art styles: waterfall, crags, maples, mill, visible current, log raft. Game rules and numbers unchanged |
+| 2026-12-16 | 1.16 | **Claymation art style** (§11.6): a sixth look in Settings → Art style, with clay menus. All five zones, the crew and the fish are modelled for it. Game rules and numbers unchanged |

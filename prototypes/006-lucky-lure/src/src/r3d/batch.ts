@@ -26,16 +26,24 @@ export class Marks {
   private a: T.InstancedBufferAttribute; private b: T.InstancedBufferAttribute; private c: T.InstancedBufferAttribute;
   private n = 0;
   private min: number;
-  constructor(private max: number, px: number, overAll: boolean, order: number) {
+  constructor(private max: number, px: number, overAll: boolean, order: number, clay = false) {
     this.a = new T.InstancedBufferAttribute(new Float32Array(max * 4), 4);
     this.b = new T.InstancedBufferAttribute(new Float32Array(max * 4), 4);
     this.c = new T.InstancedBufferAttribute(new Float32Array(max * 4), 4);
     this.g.setAttribute('a', this.a).setAttribute('b', this.b).setAttribute('c', this.c);
     const m = new T.ShaderMaterial({
-      transparent: true, depthWrite: false, depthTest: !overAll, uniforms: { px: { value: px } },
+      transparent: true, depthWrite: false, depthTest: !overAll, uniforms: { px: { value: px }, clay: { value: clay ? 1 : 0 } },
       vertexShader: `attribute vec4 a,b,c; varying vec2 p; varying vec4 vb,vc; void main(){ float s=b.x+.3; p=position.xz*s; vb=b; vc=c; gl_Position=projectionMatrix*viewMatrix*vec4(a.xyz+vec3(p.x,0.,p.y),1.); }`,
-      fragmentShader: `uniform float px; varying vec2 p; varying vec4 vb,vc;
-        void main(){ vec2 q=px>0.?(floor(p*px)+.5)/px:p; float r=vb.x,th=vb.y,arc=vb.z,d=length(q),al=vc.a;
+      fragmentShader: `uniform float px,clay; varying vec2 p; varying vec4 vb,vc;
+        // A rolled coil (or a pressed ball, for pips) lit from the upper left, and the shadow it throws.
+        float coil(vec2 q){ float r=vb.x,th=vb.y,d=length(q),w=fwidth(d); if(vb.z<-1.5) return smoothstep(r*1.12+w,r*1.12-w,d); float a=smoothstep(r+w,r-w,d)*smoothstep(r-th-w,r-th+w,d);
+          if(vb.z<1.){ float t=atan(q.x,-q.y)/6.28318; if(t<0.) t+=1.; if(t>vb.z) a=0.; } return a; }
+        void main(){
+          if(clay>.5&&!(vb.z<-.5&&vb.z>-1.5)){ const vec2 L=vec2(-.8,-.6); float r=vb.x,d=length(p),ball=vb.z<-1.5?1.:0.,th=ball>.5?r*1.12:min(vb.y,r),A=coil(p),S=coil(p+L*min(.1,th*.6))*.34;
+            float t=ball>.5?d/(r*1.12):vb.y>r?smoothstep(r*.7,r,d):(d-(r-th*.5))/(th*.5); float s=dot(p/max(d,.001)*t,L);
+            vec3 c=vc.rgb*(.84+.34*s)+vec3(1.,.95,.85)*smoothstep(.45,.85,s)*.22*(1.-smoothstep(.85,1.1,abs(t)));
+            float al=A+S*(1.-A); if(al<.01) discard; gl_FragColor=vec4(mix(vec3(.02,.05,.09),c,A/al),al*vc.a); return; }
+          vec2 q=px>0.?(floor(p*px)+.5)/px:p; float r=vb.x,th=vb.y,arc=vb.z,d=length(q),al=vc.a;
           float w=px>0.?.0001:fwidth(d);
           if(arc<-1.5){ if(max(abs(q.x),abs(q.y))>r) discard; }
           else if(arc<-.5){ if(d>r) discard; vec2 g=abs(fract(q/vb.w+.5)-.5)*vb.w; if(min(g.x,g.y)>th&&d<r-th*2.) discard; }
@@ -46,7 +54,7 @@ export class Marks {
     this.mesh = new T.Mesh(this.g, m);
     this.mesh.frustumCulled = false; this.mesh.renderOrder = order;
     // Under a pixel and a half, a pixel ring breaks into dashes.
-    this.min = px ? 1.45 / px : 0;
+    this.min = px ? 1.45 / px : clay ? 0.15 : 0;
   }
   begin() { this.n = 0; }
   /** `lum` above 1 makes the mark glow. */
@@ -65,20 +73,24 @@ export class FishMarks {
   private g = QUAD();
   private a: T.InstancedBufferAttribute; private b: T.InstancedBufferAttribute; private c: T.InstancedBufferAttribute; private d: T.InstancedBufferAttribute;
   private n = 0;
-  constructor(private max: number, px: number) {
+  constructor(private max: number, px: number, clay = false) {
     const at = () => new T.InstancedBufferAttribute(new Float32Array(max * 4), 4);
     this.a = at(); this.b = at(); this.c = at(); this.d = at();
     this.g.setAttribute('a', this.a).setAttribute('b', this.b).setAttribute('c', this.c).setAttribute('d', this.d);
     const m = new T.ShaderMaterial({
-      transparent: true, depthWrite: false, uniforms: { px: { value: px } },
+      transparent: true, depthWrite: false, uniforms: { px: { value: px }, clay: { value: clay ? 1 : 0 } },
       vertexShader: `attribute vec4 a,b,c,d; varying vec2 p; varying vec4 vb,vc,vd; void main(){ float s=b.y*.62+.2; p=position.xz*s; vb=b; vc=c; vd=d; gl_Position=projectionMatrix*viewMatrix*vec4(a.xyz+vec3(p.x,0.,p.y),1.); }`,
-      fragmentShader: `uniform float px; varying vec2 p; varying vec4 vb,vc,vd;
+      fragmentShader: `uniform float px,clay; varying vec2 p; varying vec4 vb,vc,vd;
         bool inside(vec2 q){ float c=cos(vb.x),s=sin(vb.x),len=vb.y,wid=vb.z,wig=vb.w; float u=q.x*c+q.y*s,v=-q.x*s+q.y*c;
           float bu=(u-len*.1)/(len*.38),vv=v-wig*min(0.,u)*.5,fat=bu>0.?.5:.5*(1.+bu*.35);
           if(bu*bu+pow(vv/(wid*fat),2.)<=1.) return true;
           if(u<-len*.24&&u>-len*.46){ float t=(-u-len*.24)/(len*.22),vt=abs(v+wig*u*.8); return vt<=wid*(.1+t*.3)&&!(t>.7&&vt<wid*(t-.7)*.6); }
           return false; }
-        void main(){ vec2 q=px>0.?(floor(p*px)+.5)/px:p; float e=px>0.?1./px:.09;
+        void main(){
+          // Clay: a flat fish pressed onto the water, its rim catching the light.
+          if(clay>.5){ const vec2 L=vec2(-.8,-.6); float lo=0.,hi=0.,sh=0.; bool in0=inside(p); for(int i=1;i<=4;i++){ float k=float(i)*.028; if(!inside(p+L*k)) hi+=.25; if(!inside(p-L*k)) lo+=.25; if(inside(p+L*k*1.2)) sh+=.25; }
+            if(in0) gl_FragColor=vec4(vc.rgb*(1.+hi*.75-lo*.38)+vec3(.03)*hi,vc.a); else if(vd.a>0.&&(inside(p+vec2(.1,0.))||inside(p-vec2(.1,0.))||inside(p+vec2(0.,.1))||inside(p-vec2(0.,.1)))) gl_FragColor=vd; else if(sh>0.) gl_FragColor=vec4(.0,.03,.08,sh*.34*vc.a); else discard; return; }
+          vec2 q=px>0.?(floor(p*px)+.5)/px:p; float e=px>0.?1./px:.09;
           if(inside(q)) gl_FragColor=vc;
           else if(vd.a>0.&&(inside(q+vec2(e,0.))||inside(q-vec2(e,0.))||inside(q+vec2(0.,e))||inside(q-vec2(0.,e)))) gl_FragColor=vd;
           else discard; }`,
@@ -101,8 +113,8 @@ const M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), P = new T.
 export class Chips {
   mesh: T.InstancedMesh;
   private n = 0;
-  constructor(private max: number, g: T.BufferGeometry) {
-    this.mesh = new T.InstancedMesh(g, new T.MeshBasicMaterial(), max);
+  constructor(private max: number, g: T.BufferGeometry, m: T.Material = new T.MeshBasicMaterial()) {
+    this.mesh = new T.InstancedMesh(g, m, max);
     this.mesh.setColorAt(0, K.set(1, 1, 1));
     this.mesh.frustumCulled = false;
   }

@@ -4,7 +4,7 @@ import * as T from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hash } from '../r2d/pix';
 
-type Tint = string | ((x: number, y: number, z: number, face: number) => string);
+export type Tint = string | ((x: number, y: number, z: number, face: number) => string);
 export type V3 = [number, number, number];
 const tmp = new T.Color(), M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), P = new T.Vector3(), S = new T.Vector3();
 
@@ -17,9 +17,9 @@ export function rough(g: T.BufferGeometry, a: number, seed = 0): T.BufferGeometr
 }
 
 export class Kit {
-  private pos: number[] = []; private rgb: number[] = [];
+  protected pos: number[] = []; protected rgb: number[] = [];
   /** Where the next shapes go: set with at(), in the parent's space. */
-  private base = new T.Matrix4();
+  protected base = new T.Matrix4();
   at(x = 0, y = 0, z = 0, ry = 0, s = 1) { this.base.compose(P.set(x, y, z), Q.setFromEuler(E.set(0, ry, 0)), S.setScalar(s)); return this; }
 
   add(g0: T.BufferGeometry, c: Tint, p: V3 = [0, 0, 0], r: V3 = [0, 0, 0], s: V3 | number = 1) {
@@ -35,6 +35,8 @@ export class Kit {
   }
   tri(a: V3, b: V3, c: V3, col: string, bright = 1) { for (const q of [a, b, c]) { P.set(...q).applyMatrix4(this.base); this.pos.push(P.x, P.y, P.z); } tmp.set(col).multiplyScalar(bright); for (let k = 0; k < 3; k++) this.rgb.push(tmp.r, tmp.g, tmp.b); return this; }
   quad(a: V3, b: V3, c: V3, d: V3, col: string, bright = 1) { return this.tri(a, b, c, col, bright).tri(a, c, d, col, bright); }
+  /** A four-sided patch whose corners have their own colours. */
+  quad4(p: V3[], c: string[]) { for (const i of [0, 1, 2, 0, 2, 3]) { P.set(...p[i]).applyMatrix4(this.base); this.pos.push(P.x, P.y, P.z); tmp.set(c[i]); this.rgb.push(tmp.r, tmp.g, tmp.b); } return this; }
   box(w: number, h: number, d: number, c: Tint, p: V3 = [0, 0, 0], r: V3 = [0, 0, 0]) { return this.add(new T.BoxGeometry(w, h, d), c, p, r); }
   /** Tapered round bar standing on y: top radius, bottom radius, height. */
   cyl(r1: number, r0: number, h: number, c: Tint, p: V3 = [0, 0, 0], r: V3 = [0, 0, 0], n = 7) { return this.add(new T.CylinderGeometry(r1, r0, h, n), c, p, r); }

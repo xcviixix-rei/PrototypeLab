@@ -4,7 +4,7 @@
 import { View } from '../r2d/view';
 import { SideView } from '../r2d/side';
 import { setPalette } from '../r2d/limited';
-import type { ArtStyle } from '../data/palettes';
+import type { ArtStyle, World3DStyle } from '../data/palettes';
 import type { ZoneId } from '../data/species';
 import type { CatchResult, Game } from '../sim/game';
 
@@ -37,7 +37,7 @@ export interface Renderer {
   info(): string;
 }
 
-const IS_3D = (s: ArtStyle) => s === 'diorama' || s === 'lowpoly';
+const IS_3D = (s: ArtStyle): s is World3DStyle => s === 'diorama' || s === 'lowpoly' || s === 'clay';
 
 export class Stage {
   shakeScale = 1; rise = 0; rain = 0; glow = 0;
@@ -72,7 +72,7 @@ export class Stage {
       // A canvas keeps its first context for life, so each 3D world brings its own.
       const c = document.createElement('canvas');
       c.className = 'stage3d';
-      const w = makeWorld(s as 'diorama' | 'lowpoly', c);
+      const w = makeWorld(s, c);
       this.canvas2d.after(c);
       c.addEventListener('pointerdown', this.onDown);
       this.use(w);

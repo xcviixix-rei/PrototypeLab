@@ -49,4 +49,4 @@ Source: https://pixel-boy.itch.io/ninja-adventure-asset-pack. Authors: Pixel-boy
 
 | Library | Used for | Author | Licence |
 |---|---|---|---|
-| [three.js](https://github.com/mrdoob/three.js) 0.187 | The Pixel diorama and Low-poly 3D art styles (`assets/world3d.js`) | three.js authors | MIT |
+| [three.js](https://github.com/mrdoob/three.js) 0.187 | The Pixel diorama, Low-poly 3D and Claymation art styles (`assets/world3d.js`) | three.js authors | MIT |
