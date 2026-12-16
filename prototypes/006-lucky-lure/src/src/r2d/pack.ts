@@ -4,7 +4,7 @@
 import { canvas, ctx2d, type Ctx } from './pix';
 
 const FILES = {
-  water: 'water.png', nature: 'nature.png', floor: 'floor.png', boat: 'boat.png',
+  water: 'water.png', nature: 'nature.png', floor: 'floor.png', boat: 'boat.png', temple: 'temple.png', camp: 'camp.png', desert: 'desert.png',
   ripples: 'ripples.png', ripplesPurple: 'ripples_purple.png', plant: 'plant.png', flower: 'flower.png',
   shadow: 'shadow.png',
   char_OldMan3: 'char_OldMan3.png', char_Boy: 'char_Boy.png', char_Hunter: 'char_Hunter.png', char_Eskimo: 'char_Eskimo.png',
@@ -84,6 +84,11 @@ export const NATURE = {
   // Small rocks on rows 12–13.
   stoneDark: [112, 192, 16, 16], stoneRound: [128, 192, 16, 16], pebbles: [176, 192, 16, 16],
   rockBrown: [64, 208, 16, 16], rockOrange: [80, 208, 16, 16], rockSplit: [96, 208, 16, 16], rockGrey: [176, 208, 16, 16],
+  // The lagoon, the ice and the temple: snowy trees and rocks, cliffs, crystals.
+  snowPine: [160, 0, 32, 32], snowPineGreen: [128, 0, 32, 32], bigSnowPine: [128, 80, 64, 48], bigSnowGreen: [64, 80, 64, 48],
+  snowBoulder: [32, 192, 32, 32], snowRock: [64, 192, 16, 16], snowBall: [80, 192, 16, 16], iceRock: [144, 192, 16, 16], snowPile: [160, 192, 16, 16],
+  cliffTan: [272, 160, 64, 48], cliffTall: [336, 160, 32, 48], rockTan: [240, 160, 32, 32], cliffGrey: [272, 224, 64, 48], cliffGreyTall: [336, 224, 32, 48], rockGreyBig: [240, 224, 32, 32],
+  gemBlue: [16, 224, 16, 16], gemPink: [32, 224, 16, 16], oreBlue: [144, 224, 32, 32], orePink: [112, 256, 32, 32], orePinkSmall: [64, 256, 16, 16],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 export type NatureId = keyof typeof NATURE;
 

@@ -7,7 +7,7 @@ import { canvas, ctx2d, grid, outline, shade, mix, INK, type Ctx } from './pix';
 
 type Tail = 'fork' | 'round' | 'fan' | 'point' | 'none' | 'moon';
 type Pattern = 'none' | 'stripes' | 'spots' | 'band' | 'rainbow' | 'blotch' | 'line' | 'koi' | 'glow';
-interface FishDef {
+export interface FishDef {
   /** Length in pixels (nose to tail tip) and the deepest body height. */
   len: number; h: number;
   back: string; side: string; belly: string; fin?: string; accent?: string;
@@ -25,7 +25,7 @@ interface FishDef {
 const D = (o: FishDef) => o;
 
 // The roster. Colours lean saturated and warm like the rest of the board.
-const FISH: Record<string, FishDef> = {
+export const FISH: Record<string, FishDef> = {
   // Pond
   mudminnow: D({ len: 14, h: 5, back: '#6e5a3a', side: '#a8946a', belly: '#e0d2a8', pattern: 'line', tail: 'round' }),
   bluegill: D({ len: 14, h: 8, back: '#2f5fa8', side: '#6f9fe8', belly: '#ffd27a', pattern: 'stripes', tail: 'fan', peak: 0.55, accent: '#24407a' }),
@@ -309,7 +309,7 @@ const SPECIAL: Record<string, (phase: number) => HTMLCanvasElement> = {
     '.oooooooooo.',
   ], { o: '#4a2a10', B: '#a0602a', Y: '#ffd040', k: INK }), INK),
 };
-const SPECIAL_OF: Record<string, string> = {
+export const SPECIAL_OF: Record<string, string> = {
   octopus: 'octopus', giantsquid: 'squid', glasssquid: 'squid', abyssjelly: 'jelly', turtle: 'turtle', voidray: 'manta',
   boot: 'boot', can: 'can', duck: 'duck', bottle: 'bottle', chest: 'chest',
 };

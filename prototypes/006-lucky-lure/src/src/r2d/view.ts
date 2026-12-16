@@ -3,8 +3,10 @@
 // (ripples, splashes, particles, leaping fish, shake, sonar, net) and maps between world metres and the
 // screen for input and the HUD.
 import { ctx2d, blit, ring, disc, line, curve, hash, shade, mix, silhouette, type Ctx } from './pix';
-import { Layout, buildZone, waterEdge, ROD_SPOTS, BOAT_BOX, type ZoneArt } from './board';
-import { SPR, crewLook, type Pose } from './sprites';
+import { Layout, buildZone, waterEdge, ROD_SPOTS, type ZoneArt } from './board';
+import { SPR, crewLook } from './sprites';
+import { figurePose, moodFor, type Mood } from './pose';
+import type { Renderer } from '../render/stage';
 import { drawFishAt, fishFrames } from './fishart';
 import { palette, rippleRings, setPalette, snap } from './limited';
 import type { ArtStyle } from '../data/palettes';
@@ -16,13 +18,11 @@ import { SPECIES, type ZoneId } from '../data/species';
 
 const W = TUNING.world;
 /** Leaping catches are redrawn this much larger than their Fish Log portrait (GDD §11.2). */
-const LEAP_SIZE = 1.3;
-const SHADOW_SCALE = 1.45;
-/** Angler animation timing in seconds (GDD §11.2): the cast wind-up and the idle fidget loops. */
-const ANGLER_ANIM = { windUp: 0.09, fidgetLoop: 7, lookLoop: 9 };
+export const LEAP_SIZE = 1.3;
+export const SHADOW_SCALE = 1.45;
 /** Catch juice (GDD §11.2): the hit-stop at the top of the leap for Rare and up, in seconds. */
-const CATCH_FX = { holdBase: 0.04, holdPerRarity: 0.05 };
-const ROD_COLORS = ['#ffd84a', '#7ae0ff', '#ff8ac0', '#a6ff7a'];
+export const CATCH_FX = { holdBase: 0.04, holdPerRarity: 0.05 };
+export const ROD_COLORS = ['#ffd84a', '#7ae0ff', '#ff8ac0', '#a6ff7a'];
 
 interface Ripple { x: number; z: number; t: number; s: number }
 interface Part { x: number; z: number; h: number; vx: number; vz: number; vh: number; life: number; max: number; col: string; size: number; grav: number }
@@ -31,7 +31,7 @@ interface Leap { r: CatchResult; x0: number; z0: number; x1: number; z1: number;
 interface Burst { x: number; y: number; t: number; dur: number; col: string; kind: 'column' | 'impact' | 'rays'; size: number }
 interface Drop { x: number; y: number; v: number }
 
-export class View {
+export class View implements Renderer {
   L = new Layout();
   x: Ctx;
   art: ZoneArt | null = null;
@@ -43,36 +43,40 @@ export class View {
   /** Net drag preview (world metres). */
   netPreview: { x: number; z: number; r: number } | null = null;
   rain = 0;
-  private shake = 0;
-  private ripples: Ripple[] = [];
-  private parts: Part[] = [];
-  private leaps: Leap[] = [];
-  private bursts: Burst[] = [];
-  private whites = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
-  private flash = [0, 0, 0, 0];
-  private pose: { name: Pose; until: number; hop: number } = { name: 'idle', until: 0, hop: 0 };
-  private sonarT = 99;
-  private nets: { x: number; z: number; r: number; t: number }[] = [];
-  private drops: Drop[] = [];
+  protected shake = 0;
+  protected ripples: Ripple[] = [];
+  protected parts: Part[] = [];
+  protected leaps: Leap[] = [];
+  protected bursts: Burst[] = [];
+  protected whites = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+  protected flash = [0, 0, 0, 0];
+  protected pose: Mood = { name: 'idle', until: 0, hop: 0 };
+  protected sonarT = 99;
+  protected nets: { x: number; z: number; r: number; t: number }[] = [];
+  protected drops: Drop[] = [];
   /** Ambient life (GDD §11.4b): dragonflies (Pond), drifting leaves (River), fish jumping (open water). */
-  private flies: { hx: number; hz: number; x: number; z: number; tx: number; tz: number; wait: number }[] = [];
-  private leaves: { x: number; z: number; col: string; spin: number }[] = [];
-  private jumps: { id: string; x: number; z: number; t: number; dir: number }[] = [];
-  private nextJump = 4;
-  private lights: { radius: number; extra: { x: number; z: number; r: number; s: number }[]; lift: number } = { radius: 6, extra: [], lift: 0 };
-  private waterMask: Uint8Array = new Uint8Array(0);
-  private dark: HTMLCanvasElement;
-  private style: ArtStyle = 'pixel';
+  protected flies: { hx: number; hz: number; x: number; z: number; tx: number; tz: number; wait: number }[] = [];
+  protected leaves: { x: number; z: number; col: string; spin: number }[] = [];
+  protected jumps: { id: string; x: number; z: number; t: number; dir: number }[] = [];
+  protected nextJump = 4;
+  protected lights: { radius: number; extra: { x: number; z: number; r: number; s: number }[]; lift: number } = { radius: 6, extra: [], lift: 0 };
+  protected waterMask: Uint8Array = new Uint8Array(0);
+  protected dark: HTMLCanvasElement;
+  protected style: ArtStyle = 'pixel';
   /** Limited palette only: the frame is drawn here in full colour, then snapped to the palette onto the screen. */
-  private buf: Ctx | null = null;
-  private shadowPhase = new Map<number, number>();
+  protected buf: Ctx | null = null;
+  protected shadowPhase = new Map<number, number>();
   glow = 0;
+
+  /** How flat circles on the water look: 0.75 seen from above at an angle, 1 in the side view. */
+  protected tilt = 0.75;
+  /** Metres of water a ring is sized by, in art pixels (GDD §4.4: rings stay the same size on screen). */
+  protected get ru() { return this.L.u; }
 
   constructor(public canvas: HTMLCanvasElement) {
     this.x = ctx2d(canvas);
     this.dark = document.createElement('canvas');
     this.resize();
-    window.addEventListener('resize', () => { this.resize(); this.setZone(this.zone); });
   }
 
   resize() {
@@ -104,15 +108,20 @@ export class View {
   setZone(id: ZoneId) {
     this.zone = id;
     setPalette(this.style === 'limited' ? id : null);
-    this.art = buildZone(this.L, id);
+    this.art = this.build(id);
     const { vw, vh } = this.L;
     this.waterMask = new Uint8Array(vw * vh);
-    for (let Y = 0; Y < vh; Y++) for (let X = 0; X < vw; X++) this.waterMask[Y * vw + X] = waterEdge(id, this.L.wx(X), this.L.wz(Y)) < 0.95 ? 1 : 0;
+    for (let Y = 0; Y < vh; Y++) for (let X = 0; X < vw; X++) this.waterMask[Y * vw + X] = this.isWater(id, X, Y) ? 1 : 0;
     this.ripples = []; this.parts = []; this.leaps = []; this.bursts = [];
     this.flies = id === 'pond' ? [[-11, -15], [9, -17], [-12, -5], [12, -6]].map(([hx, hz]) => ({ hx, hz, x: hx, z: hz, tx: hx, tz: hz, wait: Math.random() * 2 })) : id === 'river' ? [{ hx: -9, hz: -2.5, x: -9, z: -2.5, tx: -9, tz: -2.5, wait: 1 }] : [];
     this.leaves = id === 'river' ? Array.from({ length: 16 }, () => ({ x: (Math.random() - 0.5) * 36, z: -17 + Math.random() * 15, col: ['#e0902a', '#c8c040', '#d0602a', '#80b040'][Math.floor(Math.random() * 4)], spin: Math.random() * 6 })) : [];
     this.jumps = []; this.nextJump = 3 + Math.random() * 5;
   }
+
+  protected build(id: ZoneId) { return buildZone(this.L, id); }
+  protected isWater(id: ZoneId, X: number, Y: number) { return waterEdge(id, this.L.wx(X), this.L.wz(Y)) < 0.95; }
+  dispose() { this.ripples = []; this.parts = []; this.leaps = []; }
+  info() { return `art ${this.L.vw}x${this.L.vh} @${this.L.scale}x  u ${this.L.u.toFixed(1)}`; }
 
   // ------------------------------------------------------------------ mapping
 
@@ -145,13 +154,7 @@ export class View {
   sonar() { this.sonarT = 0; }
   netThrow(x: number, z: number, r: number) { this.nets.push({ x, z, r, t: 0 }); this.splash(x, z, 1.4); }
   perfectFlash(i: number) { this.flash[i] = 0.45; }
-  oneShot(name: string) {
-    const t = this.time;
-    if (name === 'hook') this.pose = { name: 'up', until: t + 0.18, hop: 0 };
-    else if (name === 'miss') this.pose = { name: 'slump', until: t + 0.9, hop: 0 };
-    else if (name === 'celebrate_small') this.pose = { name: 'up', until: t + 0.7, hop: 1 };
-    else if (name === 'celebrate_big') this.pose = { name: 'up', until: t + 1.6, hop: 2 };
-  }
+  oneShot(name: string) { this.pose = moodFor(name, this.time) ?? this.pose; }
   punchIn(_x: number, _z: number, a: number) { this.addShake(a * 0.4); }
   setLights(radius: number, extra: { x: number; z: number; r: number; s: number }[], lift: number) { this.lights = { radius, extra, lift }; }
   /** A catch leaps from the water in an arc to the angler's bucket. */
@@ -195,8 +198,9 @@ export class View {
     x.save(); x.translate(0, bob);
     x.drawImage(art.over, 0, 0);
     this.drawAquarium(g);
-    if (art.dark) blit(x, SPR.lantern, L.X(0), L.Y(BOAT_BOX.z0 + 0.6));
+    if (art.dark) this.drawLantern();
     this.drawRigs(g);
+    this.drawFront();
     x.restore();
     this.drawBoss(g); // over the darkness and the boat: these are what the player taps
     this.drawNet(dt);
@@ -217,9 +221,14 @@ export class View {
     }
   }
 
+  /** The lamp post is part of the top-down board; the side view hangs its own. */
+  protected drawLantern() {}
+  /** Anything that stands in front of the people (the side view's hull). */
+  protected drawFront() {}
+
   // ------------------------------------------------------------------ water
 
-  private drawWater(g: Game, dt: number) {
+  protected drawWater(g: Game, dt: number) {
     const x = this.x, art = this.art!, L = this.L;
     const flow = this.zone === 'river' ? TUNING.river.drift * L.u : 0;
     const bright = 0.6 - this.glow * 0.25;
@@ -263,6 +272,7 @@ export class View {
         if (v < 0.2) continue;
         x.globalAlpha = Math.min(1, (v - 0.2) * 1.6) * (art.dark ? 0.35 : 0.85);
         const X = Math.round((c.x + this.time * 3) % (L.vw + 10)) - 5, Y = c.y;
+        if (!this.waterMask[Y * L.vw + Math.max(0, Math.min(L.vw - 1, X))] || !this.waterMask[Y * L.vw + Math.min(L.vw - 1, X + c.w + 2)]) continue;
         x.fillRect(X, Y, c.w, 1);
         x.fillRect(X + 1, Y - 1, c.w - 2, 1);
       }
@@ -274,7 +284,7 @@ export class View {
     void g;
   }
 
-  private drawRipples(dt: number) {
+  protected drawRipples(dt: number) {
     const x = this.x, L = this.L, col = this.art!.col.foam;
     x.globalAlpha = 1;
     for (const r of this.ripples) r.t += dt;
@@ -283,8 +293,8 @@ export class View {
       const k = r.t / 0.9;
       x.globalAlpha = (1 - k) * 0.85;
       const rad = (0.25 + k * 1.1 * r.s) * L.u;
-      ring(x, L.X(r.x), L.Y(r.z), rad, col, rad * 0.62);
-      if (r.s > 1 && k < 0.6) ring(x, L.X(r.x), L.Y(r.z), rad * 0.55, col, rad * 0.34);
+      ring(x, L.X(r.x), L.Y(r.z), rad, col, rad * this.tilt * 0.83);
+      if (r.s > 1 && k < 0.6) ring(x, L.X(r.x), L.Y(r.z), rad * 0.55, col, rad * this.tilt * 0.45);
     }
     x.globalAlpha = 1;
   }
@@ -292,9 +302,9 @@ export class View {
   // ------------------------------------------------------------------ fish shadows
 
   /** Drawn shadow length in metres: fish read 1.45× their sim size so they stay legible at ~8 px a metre. */
-  private shadowLen(s: Shadow) { return s.kind === 'whale' ? 11 : s.kind === 'deepmaw' ? 13 : { S: 1.15, M: 1.6, L: 2.3, XL: 3.6 }[s.size] * SHADOW_SCALE; }
+  protected shadowLen(s: Shadow) { return s.kind === 'whale' ? 11 : s.kind === 'deepmaw' ? 13 : { S: 1.15, M: 1.6, L: 2.3, XL: 3.6 }[s.size] * SHADOW_SCALE; }
 
-  private drawShadows(g: Game, glowPass: boolean) {
+  protected drawShadows(g: Game, glowPass: boolean) {
     const x = this.x, L = this.L, art = this.art!;
     const alive = new Set<number>();
     for (const s of g.shadows) {
@@ -335,7 +345,7 @@ export class View {
   }
 
   /** A top-down fish silhouette rasterized pixel by pixel at any heading. */
-  private fishShape(X: number, Y: number, heading: number, len: number, wid: number, col: string, wig: number, rim: string | null) {
+  protected fishShape(X: number, Y: number, heading: number, len: number, wid: number, col: string, wig: number, rim: string | null) {
     const x = this.x;
     const c = Math.cos(heading), s = Math.sin(heading);
     const R = Math.ceil(len * 0.6) + 2;
@@ -376,10 +386,10 @@ export class View {
 
   // ------------------------------------------------------------------ rods, bobbers, rings
 
-  private spot(i: number) { return ROD_SPOTS[i] ?? ROD_SPOTS[0]; }
+  protected spot(i: number) { return ROD_SPOTS[i] ?? ROD_SPOTS[0]; }
 
   /** Rod tip in world metres plus height. */
-  private tip(g: Game, r: Rod): { x: number; z: number; h: number } {
+  protected tip(g: Game, r: Rod): { x: number; z: number; h: number } {
     const sp = this.spot(r.index);
     let dx = 0, dz = -1;
     if (r.state !== 'ready') { const ax = r.x - sp.x, az = r.z - sp.z, d = Math.hypot(ax, az) || 1; dx = ax / d; dz = az / d; }
@@ -396,7 +406,7 @@ export class View {
   }
 
   /** Where the bobber is drawn (world + height), or null when it is not out. */
-  private bobber(g: Game, r: Rod): { x: number; z: number; h: number } | null {
+  protected bobber(g: Game, r: Rod): { x: number; z: number; h: number } | null {
     const t = this.tip(g, r);
     switch (r.state) {
       case 'ready': case 'reveal': case 'recover': return { x: t.x, z: t.z, h: t.h - 1.2 };
@@ -409,7 +419,7 @@ export class View {
   }
 
   /** The water-level parts of a rod: lure and countdown rings, bite rings, reel glow, the bobber. */
-  private drawRodWater(g: Game, r: Rod, glowPass = false) {
+  protected drawRodWater(g: Game, r: Rod, glowPass = false) {
     const x = this.x, L = this.L, art = this.art!;
     const st = r.state;
     if (!['waiting', 'bitehold', 'bite', 'landing', 'reel'].includes(st)) return;
@@ -417,14 +427,14 @@ export class View {
     const X = L.X(r.x), Y = L.Y(r.z);
     const crew = !!r.crew;
     const col = ROD_COLORS[r.index] ?? '#ffffff';
-    const base = 0.42 * L.u;
+    const base = 0.42 * this.ru;
     if ((st === 'waiting' || st === 'landing') && !crew) {
       // Tap radius as a dotted circle, countdown arc around the bobber.
       const lr = g.lureRadius() * L.u;
       x.fillStyle = mix(col, '#ffffff', 0.3);
       x.globalAlpha = 0.45;
       const n = Math.max(16, Math.round(lr * 1.6));
-      for (let i = 0; i < n; i += 2) { const a = (i / n) * Math.PI * 2; x.fillRect(Math.round(X + Math.cos(a) * lr), Math.round(Y + Math.sin(a) * lr * 0.7), 1, 1); }
+      for (let i = 0; i < n; i += 2) { const a = (i / n) * Math.PI * 2; x.fillRect(Math.round(X + Math.cos(a) * lr), Math.round(Y + Math.sin(a) * lr * this.tilt * 0.93), 1, 1); }
       x.globalAlpha = 1;
     }
     if (st === 'waiting' && !crew) {
@@ -434,7 +444,7 @@ export class View {
       x.fillStyle = frac < 0.25 ? '#ffe36a' : col;
       for (let i = 0; i < steps * frac; i++) {
         const a = -Math.PI / 2 + (i / steps) * Math.PI * 2;
-        x.fillRect(Math.round(X + Math.cos(a) * cr), Math.round(Y + Math.sin(a) * cr * 0.75), 1, 2);
+        x.fillRect(Math.round(X + Math.cos(a) * cr), Math.round(Y + Math.sin(a) * cr * this.tilt), 1, 2);
       }
     }
     if (st === 'bite' && !crew) {
@@ -444,11 +454,11 @@ export class View {
       const gold = g.offBeat(t) <= g.perfectHalf();
       const c = gold ? '#ffe36a' : left <= 1 ? '#ff5a4a' : '#ffffff';
       x.globalAlpha = 0.5;
-      ring(x, X, Y, tight, gold ? '#ffe36a' : '#dff4ff', tight * 0.75, 1);
+      ring(x, X, Y, tight, gold ? '#ffe36a' : '#dff4ff', tight * this.tilt, 1);
       x.globalAlpha = 1;
-      ring(x, X, Y, rr, c, rr * 0.75, gold ? 3 : 2);
+      ring(x, X, Y, rr, c, rr * this.tilt, gold ? 3 : 2);
       // One pip per breath left.
-      const n = TUNING.hook.pulses, x0 = Math.round(X - (n * 4 - 1) / 2), y0 = Math.round(Y + tight * 0.75 + 5);
+      const n = TUNING.hook.pulses, x0 = Math.round(X - (n * 4 - 1) / 2), y0 = Math.round(Y + tight * this.tilt + 5);
       x.fillStyle = '#10202a';
       x.fillRect(x0 - 1, y0 - 1, n * 4 + 1, 5);
       for (let i = 0; i < n; i++) { x.fillStyle = i >= left ? '#3a5866' : left <= 1 ? '#ff5a4a' : '#ffffff'; x.fillRect(x0 + i * 4, y0, 3, 3); }
@@ -460,12 +470,12 @@ export class View {
       // The rarity glow builds under the ring as the fish comes in.
       const gr = base * (1.6 + k * (1.2 + rar * 0.5)) * (1 + Math.sin(this.time * (8 + rar * 3)) * 0.1 * (1 + rar));
       x.globalAlpha = 0.12 + 0.35 * k;
-      disc(x, X, Y, gr, rc, gr * 0.75);
+      disc(x, X, Y, gr, rc, gr * this.tilt);
       x.globalAlpha = 1;
       if (!crew) this.pullRing(g, r, X, Y, base, rc);
       // One pip per tap still needed, under the bobber; they go out as the fish comes in.
       if (!crew) {
-        const w = r.reelTotal * 4 - 1, x0 = Math.round(X - w / 2), y0 = Math.round(Y + base * 2.9 * 0.75 + 5);
+        const w = r.reelTotal * 4 - 1, x0 = Math.round(X - w / 2), y0 = Math.round(Y + base * 2.9 * this.tilt + 5);
         x.fillStyle = '#10202a';
         x.fillRect(x0 - 1, y0 - 1, w + 2, 5);
         for (let i = 0; i < r.reelTotal; i++) { x.fillStyle = i < r.reelTotal - r.reelLeft ? '#3a5866' : '#ffe36a'; x.fillRect(x0 + i * 4, y0, 3, 3); }
@@ -475,23 +485,28 @@ export class View {
     if (this.flash[r.index] > 0) {
       const k = 1 - this.flash[r.index] / 0.45;
       x.globalAlpha = 1 - k;
-      ring(x, X, Y, base * (1.3 + k * 3), '#fff6c0', base * (1.3 + k * 3) * 0.75, 2);
+      ring(x, X, Y, base * (1.3 + k * 3), '#fff6c0', base * (1.3 + k * 3) * this.tilt, 2);
       x.globalAlpha = 1;
     }
     // The bobber itself.
     const dip = st === 'bite' || st === 'landing' || st === 'reel';
     const by = Y + (st === 'waiting' || st === 'bitehold' ? Math.round(Math.sin(this.time * 2.6 + r.index)) : 0);
     const jx = st === 'reel' ? Math.round(Math.sin(this.time * 31) * 1.5) : st === 'landing' ? Math.round(Math.sin(this.time * 22)) : 0;
-    blit(x, dip ? SPR.bobberDip : SPR.bobber, X + jx, by - (dip ? 0 : 1));
+    this.drawFloat(X + jx, by - (dip ? 0 : 1), dip);
   }
+  protected drawFloat(X: number, Y: number, dip: boolean) { blit(this.x, dip ? SPR.bobberDip : SPR.bobber, X, Y); }
 
   // ------------------------------------------------------------------ the angler, crew, rods, lines
 
-  private drawRigs(g: Game) {
+  protected restFace(_r: Rod): number { return FACE.up; }
+  /** The planks under a figure standing at z. */
+  protected footY(z: number) { return this.L.Y(z); }
+
+  protected drawRigs(g: Game) {
     const x = this.x, L = this.L;
     for (const r of g.rods) {
       const sp = this.spot(r.index);
-      const SX = L.X(sp.x), SY = L.Y(sp.z);
+      const SX = L.X(sp.x), SY = this.footY(sp.z);
       // A soft shadow on the planks under each figure or rod holder.
       x.globalAlpha = 0.28;
       disc(x, Math.round(SX + 1), Math.round(SY + 3), 4.5, '#1a0e06', 1.6);
@@ -501,52 +516,14 @@ export class View {
       const TX = L.X(tip.x), TY = L.Y(tip.z, tip.h);
       let handX = SX, handY = SY - 10;
       if (look) {
-        // Each figure runs on its own clock so the crew never move in step.
-        const ph = this.time + r.index * 1.37;
-        let pose: Pose = 'hold', dip = Math.sin(ph * 2.6) > 0.35 ? 1 : 0, head = 0, jx = 0, hop = 0;
-        let wind = false;
-        if (r.state === 'ready' || r.state === 'reveal' || r.state === 'recover') {
-          pose = 'idle';
-          // Idle fidgets on a 7-second loop: scratch under the hat, look left, look right.
-          const f = ph % ANGLER_ANIM.fidgetLoop;
-          if (f < 0.9) pose = 'scratch';
-          else if (f > 3 && f < 3.9) head = -1;
-          else if (f > 3.9 && f < 4.8) head = 1;
-        }
-        if (r.state === 'waiting') { const f = ph % ANGLER_ANIM.lookLoop; if (f > 5 && f < 6) head = Math.sign(Math.sin(r.index + 1.3)) || 1; }
-        // A bite: the rod hand trembles.
-        if (r.state === 'bite' || r.state === 'bitehold') { jx = Math.floor(this.time * 24) % 2; dip = 0; }
-        if (r.state === 'casting') {
-          if (r.stateT < ANGLER_ANIM.windUp) { pose = 'wind'; wind = true; }
-          else if (r.stateT < TUNING.cast.flightTime * 0.4) pose = 'up';
-          dip = 0;
-        }
-        if (r.state === 'landing' || r.state === 'reel') { pose = Math.floor(this.time * 9) % 2 ? 'hold' : 'hold2'; dip = Math.floor(this.time * 9) % 2; }
-        if (r.index === 0 && this.time < this.pose.until) {
-          pose = this.pose.name; dip = 0;
-          if (this.pose.hop) {
-            hop = Math.round(Math.abs(Math.sin(this.time * 14)) * 2 * this.pose.hop);
-            // Cheering pumps the fists.
-            if (pose === 'up') pose = Math.floor(this.time * 7) % 2 ? 'up' : 'up2';
-          }
-          // A miss shakes the head for the first half second.
-          if (pose === 'slump' && this.pose.until - this.time > 0.4) head = Math.floor(this.time * 12) % 2 ? 1 : -1;
-        }
-        // The pack figure: back view while fishing, side views to glance around, facing the camera to
-        // show off a catch. Reeling walks on the spot; casting uses the attack frame.
-        let col: number = FACE.up, row = 0;
-        if (head) col = head < 0 ? FACE.left : FACE.right;
-        if (pose === 'scratch') col = FACE.left;
-        if (pose === 'hold' || pose === 'hold2') row = Math.floor(this.time * 8 + r.index) % 4;
-        if (pose === 'wind' || pose === 'up') { row = 4; if (this.pose.hop && r.index === 0 && this.time < this.pose.until) { col = FACE.down; row = Math.floor(this.time * 7) % 2 ? 6 : 5; } }
-        if (pose === 'up2') { col = FACE.down; row = 5; }
-        if (pose === 'slump') { col = head < 0 ? FACE.left : head > 0 ? FACE.right : FACE.down; row = 0; }
+        const { col, row, hop, jx, dip, wind } = figurePose(r, this.time, this.pose, this.restFace(r));
+        const side = col === FACE.left ? -1 : 1;
         const spr = charFrame(look, col, row);
         const top = Math.round(SY - 14 - hop), left = Math.round(SX - 8) + jx;
         x.drawImage(sheet('shadow'), Math.round(SX - 6), Math.round(SY - 2));
         // Rod and line first, so the body covers the butt of the rod.
-        handX = SX + 3 + jx; handY = top + 9;
-        if (wind) this.drawRod(g, r, handX, handY, handX + 8, handY + 12);
+        handX = SX + 3 * side + jx; handY = top + 9;
+        if (wind) this.drawRod(g, r, handX, handY, handX + 8 * side, handY + 12);
         else this.drawRod(g, r, handX, handY, TX + jx, TY);
         if (dip && row === 0) {
           // Breathing: the upper body settles a pixel on the out-breath.
@@ -561,7 +538,7 @@ export class View {
     }
   }
 
-  private drawRod(g: Game, r: Rod, hx: number, hy: number, tx: number, ty: number) {
+  protected drawRod(g: Game, r: Rod, hx: number, hy: number, tx: number, ty: number) {
     const x = this.x, L = this.L;
     const tier = g.run.rodTier;
     const rodCol = ['#a0703a', '#e0e0e8', '#ffd040', '#5ab0ff', '#ff6ad0', '#c0f0ff'][tier] ?? '#a0703a';
@@ -583,10 +560,10 @@ export class View {
 
   // ------------------------------------------------------------------ aquarium (GDD §7.8)
 
-  private drawAquarium(g: Game) {
+  protected drawAquarium(g: Game) {
     if (!g.has('aquarium')) return;
     const x = this.x, L = this.L;
-    const X = L.X(-3.0), Y = L.Y(1.2);
+    const X = L.X(-3.0), Y = this.footY(1.2);
     blit(x, SPR.tank, X, Y);
     g.run.aquarium.forEach((f, i) => {
       const fx = X - 4 + ((Math.sin(this.time * (0.6 + i * 0.17) + i * 2) + 1) / 2) * 8;
@@ -597,7 +574,9 @@ export class View {
 
   // ------------------------------------------------------------------ deep-sea extras
 
-  private drawDarkness(g: Game) {
+  /** Where a style wants the dark thinner: draws how much of it to take away. */
+  protected thinDarkness(_c: Ctx) {}
+  protected drawDarkness(g: Game) {
     const d = this.dark, c = ctx2d(d), L = this.L;
     c.globalCompositeOperation = 'source-over';
     c.clearRect(0, 0, d.width, d.height);
@@ -605,11 +584,12 @@ export class View {
     c.fillStyle = this.zone === 'abyss' ? `rgba(6,2,16,${0.84 - lift * 0.5})` : `rgba(3,8,22,${0.74 - lift * 0.5})`;
     c.fillRect(0, 0, d.width, d.height);
     c.globalCompositeOperation = 'destination-out';
+    this.thinDarkness(c);
     const pool = (wx: number, wz: number, rad: number, s: number) => {
       // Three stepped bands of light: pixel art has no soft gradients.
       for (const [k, a] of [[1, 0.45], [0.82, 0.55], [0.64, 1]] as const) {
         c.fillStyle = `rgba(0,0,0,${a * s})`;
-        disc(c, L.X(wx), L.Y(wz), rad * k * L.u, `rgba(0,0,0,${a * s})`, rad * k * L.u * 0.78);
+        disc(c, L.X(wx), L.Y(wz), rad * k * L.u, `rgba(0,0,0,${a * s})`, rad * k * L.u * this.tilt * 1.04);
       }
     };
     pool(W.castOrigin.x, W.castOrigin.z, this.zone === 'deep' ? g.lanternRadius() : this.lights.radius, 1);
@@ -622,10 +602,23 @@ export class View {
     x.globalCompositeOperation = 'lighter';
     for (const [k, a] of [[1, 0.07], [0.78, 0.08], [0.55, 0.1]] as const) {
       x.globalAlpha = a;
-      disc(x, L.X(W.castOrigin.x), L.Y(W.castOrigin.z), lr * k * L.u, warm, lr * k * L.u * 0.78);
+      disc(x, L.X(W.castOrigin.x), L.Y(W.castOrigin.z), lr * k * L.u, warm, lr * k * L.u * this.tilt * 1.04);
     }
     x.globalAlpha = 1;
     x.globalCompositeOperation = 'source-over';
+    // The aurora over the fjord, mirrored in the black water.
+    if (this.zone === 'deep' && this.tilt < 1) {
+      x.globalCompositeOperation = 'lighter';
+      for (const [i, c] of (['#3affb0', '#38c8e8', '#9a6aff'] as const).entries()) {
+        x.fillStyle = c; x.globalAlpha = 0.12;
+        for (let X = 0; X < L.vw; X += 2) {
+          const y = L.Y(-17 + i * 3.4) + Math.sin(X * 0.028 + this.time * 0.25 + i * 2) * 9 + Math.sin(X * 0.09 - this.time * 0.4) * 3, h = 7 + 5 * Math.sin(X * 0.05 + this.time * 0.6 + i);
+          if (!this.waterMask[Math.max(0, Math.min(L.vh - 1, Math.round(y))) * L.vw + X]) continue;
+          x.fillRect(X, Math.round(y - h), 2, Math.round(h * 2)); x.fillRect(X, Math.round(y - h / 2), 2, Math.round(h));
+        }
+      }
+      x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+    }
     // Marine snow: dim specks sinking slowly through the dark, a few of them faintly glowing.
     const art = this.art!;
     for (const sp of art.sparkles) {
@@ -640,29 +633,29 @@ export class View {
   }
 
   /** The reel ring: closes after every click, gold while a click is a big pull. */
-  private pullRing(g: Game, r: Rod, X: number, Y: number, base: number, col: string) {
+  protected pullRing(g: Game, r: Rod, X: number, Y: number, base: number, col: string) {
     const x = this.x, gold = g.pullGold(r);
     const tight = base * 2.9, rr = tight * (1 + g.ringOpen(g.now - r.ringT, g.pullTime()) * 1.1);
     x.globalAlpha = 0.5;
-    ring(x, X, Y, tight, gold ? '#ffe36a' : col, tight * 0.75, 1);
+    ring(x, X, Y, tight, gold ? '#ffe36a' : col, tight * this.tilt, 1);
     x.globalAlpha = 1;
-    ring(x, X, Y, rr, gold ? '#ffe36a' : '#ffffff', rr * 0.75, gold ? 3 : 2);
+    ring(x, X, Y, rr, gold ? '#ffe36a' : '#ffffff', rr * this.tilt, gold ? 3 : 2);
   }
 
   /** Anglerfish lights breathe like a bite, but green, with no line and no pips. */
-  private drawDecoys(g: Game) {
+  protected drawDecoys(g: Game) {
     const x = this.x, L = this.L;
     for (const d of g.decoys) {
       const X = L.X(d.x), Y = L.Y(d.z);
-      const tight = 0.42 * L.u * 2.9, rr = tight * (1 + g.ringOpen(g.now - d.t0) * 1.3);
-      ring(x, X, Y, rr, '#b0ff8a', rr * 0.75, 2);
-      ring(x, X, Y, tight, '#dff4ff', tight * 0.75, 1);
+      const tight = 0.42 * this.ru * 2.9, rr = tight * (1 + g.ringOpen(g.now - d.t0) * 1.3);
+      ring(x, X, Y, rr, '#b0ff8a', rr * this.tilt, 2);
+      ring(x, X, Y, tight, '#dff4ff', tight * this.tilt, 1);
       disc(x, X, Y - 1 - Math.abs(Math.sin(this.time * 6)) * 2, 1.5, '#d0ff9a');
     }
   }
 
   /** Floating crates (GDD §6.1b): bobbing, a wake behind, and a glint that blinks to draw the eye. */
-  private drawFlotsam(g: Game) {
+  protected drawFlotsam(g: Game) {
     const x = this.x, L = this.L, art = this.art!;
     for (const f of g.flotsam) {
       const X = Math.round(L.X(f.x)), Y = Math.round(L.Y(f.z) + Math.sin(this.time * 2.4 + f.id) * 0.8);
@@ -690,13 +683,13 @@ export class View {
     }
   }
 
-  private drawBoss(g: Game) {
+  protected drawBoss(g: Game) {
     const ringB = g.bossRing();
     if (!ringB || !g.boss) return;
     const x = this.x, L = this.L;
     const t = g.now - ringB.t0;
     const big = g.boss.phase === 3 ? 2.2 : 1;
-    const base = 0.42 * L.u * 1.7 * big;
+    const base = 0.42 * this.ru * 1.7 * big;
     const X = L.X(ringB.x), Y = L.Y(ringB.z);
     // The outer ring is the time left; the inner one swells with every tap.
     const left = Math.max(0, Math.min(1, 1 - t / ringB.time));
@@ -705,25 +698,25 @@ export class View {
     x.fillStyle = left < 0.3 ? '#ff5050' : '#ff9a3a';
     for (let i = 0; i < steps * left; i++) {
       const a = -Math.PI / 2 + (i / steps) * Math.PI * 2;
-      x.fillRect(Math.round(X + Math.cos(a) * cr), Math.round(Y + Math.sin(a) * cr * 0.75), 2, 2);
+      x.fillRect(Math.round(X + Math.cos(a) * cr), Math.round(Y + Math.sin(a) * cr * this.tilt), 2, 2);
     }
     const k = 1 - Math.max(0, ringB.left) / ringB.taps;
     const rr = base * (0.8 + k * 1.2) * (1 + Math.sin(this.time * 14) * 0.08);
-    ring(x, X, Y, rr, '#ffe36a', rr * 0.75, 2);
+    ring(x, X, Y, rr, '#ffe36a', rr * this.tilt, 2);
     x.globalAlpha = 1;
   }
 
   // ------------------------------------------------------------------ leaps, particles, gulls, net, rain
 
   /** The fish's frame as a flat white shape, for the one-frame hit flash. */
-  private white(f: HTMLCanvasElement) {
+  protected white(f: HTMLCanvasElement) {
     let w = this.whites.get(f);
     if (!w) { w = silhouette(f, '#ffffff'); this.whites.set(f, w); }
     return w;
   }
 
-  private tints = new Map<string, WeakMap<HTMLCanvasElement, HTMLCanvasElement>>();
-  private tinted(f: HTMLCanvasElement, col: string) {
+  protected tints = new Map<string, WeakMap<HTMLCanvasElement, HTMLCanvasElement>>();
+  protected tinted(f: HTMLCanvasElement, col: string) {
     let m = this.tints.get(col);
     if (!m) { m = new WeakMap(); this.tints.set(col, m); }
     let t = m.get(f);
@@ -731,7 +724,7 @@ export class View {
     return t;
   }
 
-  private drawLeaps(dt: number) {
+  protected drawLeaps(dt: number) {
     const x = this.x, L = this.L;
     for (const lp of this.leaps) {
       // Freeze at the apex for the hit-stop, then carry on.
@@ -795,7 +788,7 @@ export class View {
   }
 
   /** Rays behind the leap (under the fish), the water column and the landing thump (on top). */
-  private drawBursts(dt: number, under: boolean) {
+  protected drawBursts(dt: number, under: boolean) {
     const x = this.x;
     if (!under) { for (const b of this.bursts) b.t += dt; this.bursts = this.bursts.filter(b => b.t < b.dur); }
     for (const b of this.bursts) {
@@ -841,7 +834,7 @@ export class View {
     }
   }
 
-  private drawParts(dt: number) {
+  protected drawParts(dt: number) {
     const x = this.x, L = this.L;
     for (const p of this.parts) {
       p.life -= dt;
@@ -857,7 +850,7 @@ export class View {
     x.globalAlpha = 1;
   }
 
-  private drawAmbient(dt: number) {
+  protected drawAmbient(dt: number) {
     const x = this.x, L = this.L, art = this.art!;
     // Leaves ride the current (drawn under the line and the angler would be nicer, but they stay out of the lanes).
     for (const lf of this.leaves) {
@@ -902,7 +895,7 @@ export class View {
     this.jumps = this.jumps.filter(j => j.t < 0.7);
   }
 
-  private drawGulls(g: Game) {
+  protected drawGulls(g: Game) {
     const x = this.x, L = this.L;
     for (const gl of g.gulls) {
       x.globalAlpha = 0.25;
@@ -913,19 +906,19 @@ export class View {
     }
   }
 
-  private drawNet(dt: number) {
+  protected drawNet(dt: number) {
     const x = this.x, L = this.L;
     for (const n of this.nets) n.t += dt;
     this.nets = this.nets.filter(n => n.t < 1.1);
     const netAt = (wx: number, wz: number, r: number, a: number, col: string) => {
       const X = L.X(wx), Y = L.Y(wz), R = r * L.u;
       x.globalAlpha = a;
-      ring(x, X, Y, R, col, R * 0.75, 1);
+      ring(x, X, Y, R, col, R * this.tilt, 1);
       for (let k = -2; k <= 2; k++) {
         const o = (k / 3) * R;
         const w = Math.sqrt(Math.max(0, R * R - o * o));
-        line(x, X - w, Y + o * 0.75, X + w, Y + o * 0.75, col);
-        line(x, X + o, Y - w * 0.75, X + o, Y + w * 0.75, col);
+        line(x, X - w, Y + o * this.tilt, X + w, Y + o * this.tilt, col);
+        line(x, X + o, Y - w * this.tilt, X + o, Y + w * this.tilt, col);
       }
       x.globalAlpha = 1;
     };
@@ -933,7 +926,7 @@ export class View {
     if (this.netPreview) netAt(this.netPreview.x, this.netPreview.z, this.netPreview.r, 0.85, '#fff2b0');
   }
 
-  private drawRain(dt: number) {
+  protected drawRain(dt: number) {
     const x = this.x, L = this.L;
     const want = Math.round(this.rain * 260);
     while (this.drops.length < want) this.drops.push({ x: Math.random() * L.vw, y: Math.random() * L.vh, v: 140 + Math.random() * 80 });
@@ -950,7 +943,7 @@ export class View {
     }
   }
 
-  private drawSky() {
+  protected drawSky() {
     const x = this.x, L = this.L;
     const h = Math.round(this.rise * L.vh * 0.9);
     const cols = ['#ffe0b0', '#ffc8a0', '#b0d8ff', '#8ac0ff', '#6aa0f0'];

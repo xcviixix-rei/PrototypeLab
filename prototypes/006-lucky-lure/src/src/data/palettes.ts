@@ -1,13 +1,16 @@
-// The "Limited palette" art style (GDD §11.6): six colours per zone, dark to light, plus red and gold
+// The art styles in Settings, and the colours of the "Limited palette" one (GDD §11.6): six colours per zone, dark to light, plus red and gold
 // kept for the things the player must see (the ring, the bobber, coins).
 import type { ZoneId } from './species';
 
-export type ArtStyle = 'pixel' | 'limited';
+export type ArtStyle = 'pixel' | 'limited' | 'diorama' | 'side' | 'lowpoly';
 
 /** Settings → Art style, in menu order. */
 export const ART_STYLES: { id: ArtStyle; name: string }[] = [
   { id: 'pixel', name: 'Full colour' },
   { id: 'limited', name: 'Limited palette' },
+  { id: 'diorama', name: 'Pixel diorama (2.5D)' },
+  { id: 'side', name: 'Side view' },
+  { id: 'lowpoly', name: 'Low-poly 3D' },
 ];
 
 export interface Palette {

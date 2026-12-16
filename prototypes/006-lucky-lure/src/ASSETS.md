@@ -20,6 +20,9 @@ Source: https://pixel-boy.itch.io/ninja-adventure-asset-pack. Authors: Pixel-boy
 | public/art/na/nature.png | Backgrounds/Tilesets/TilesetNature.png (trees, bushes, flowers, reeds, rocks) |
 | public/art/na/floor.png | Backgrounds/Tilesets/TilesetFloor.png (grass) |
 | public/art/na/boat.png | Backgrounds/Vehicles/Boat.png |
+| public/art/na/desert.png | Backgrounds/Tilesets/TilesetDesert.png (palms, beach stall, chest for the Sea) |
+| public/art/na/camp.png | Backgrounds/Tilesets/tileset_camp.png (tent, barrel, lamp post for the Deep Sea) |
+| public/art/na/temple.png | Backgrounds/Tilesets/TilesetTemple.png (columns, statues, pavers for the Abyss) |
 | public/art/na/ripples.png, ripples_purple.png | Backgrounds/Animated/Water Ripples/SpriteSheet16x16.png, SpriteSheetPurple.png |
 | public/art/na/plant.png, flower.png | Backgrounds/Animated/Plant/SpriteSheet16x16.png, Flower/SpriteSheet16x16.png |
 | public/art/na/shadow.png | Actor/Character/Shadow.png |
@@ -38,3 +41,9 @@ Source: https://pixel-boy.itch.io/ninja-adventure-asset-pack. Authors: Pixel-boy
 | src/r2d/fishart.ts | Code (own work) | Every fish, octopus, squid, jelly, turtle, manta and junk sprite, hand-pixelled from per-species descriptions; 4-frame (fish) or 2-frame animations |
 | src/r2d/sprites.ts | Code (own work) | Bobber, gull, holder, bucket, crate, tank, lantern, buoys and other small props |
 | src/r2d/board.ts | Code (own work) | Lays the zone boards from the pack's tiles (shore tiles chosen by marching squares), scatters its scenery, outlines the pier and tints the water per zone |
+
+## Code libraries
+
+| Library | Used for | Author | Licence |
+|---|---|---|---|
+| [three.js](https://github.com/mrdoob/three.js) 0.187 | The Pixel diorama and Low-poly 3D art styles (`assets/world3d.js`) | three.js authors | MIT |

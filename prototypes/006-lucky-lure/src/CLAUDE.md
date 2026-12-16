@@ -38,14 +38,18 @@ fish, hook them and pull them in on a breathing ring, roll for rarity, and dive 
 - Art since GDD v1.1: a **top-down pixel board built from the Ninja Adventure pack**, rendered in `src/r2d/`
   (`pix.ts` helpers, `fishart.ts` fish sprites, `sprites.ts` small props, `pack.ts` the **Ninja Adventure
   pack** (CC0, sheets in `public/art/na/`, loaded before boot): tiles, scenery and the people, `board.ts`
-  lays zone boards from pack tiles (shore tiles by marching squares on a 16 px grid),
+  lays zone boards from pack tiles (shore tiles by marching squares on a 16 px grid), `places.ts` holds the Sea / Deep / Abyss
+  outlines and props that **every** art style shares (lagoon, ice fjord, temple; GDD §11.2),
   `view.ts` the renderer and effects; `main.ts` drives `View`). Check new sprites together on
   http://localhost:5176/artsheet.html. UI theme `body.pixel-ui` in `styles.css`: since v1.2 the pack's Wood UI (nine-patch `border-image` frames
   and plank buttons from `public/art/na/ui/`, whole-number scales) over walnut panels.
   The old Three.js renderer and the 3D models were removed in v1.0.
   Screenshots come down at 800 px wide: blow up a region of the art canvas to judge pixels.
-- Two art styles (GDD §11.6, Settings → Art style): full colour and **limited palette** (`src/data/palettes.ts`,
-  `src/r2d/limited.ts`, `src/ui/skin.ts`, `body.limited` in `styles.css`). Check new art, effects and HUD colours in both.
+- Five art styles (GDD §11.6, Settings → Art style; list in `src/data/palettes.ts`). `src/render/stage.ts` defines the
+  `Renderer` interface and swaps styles live: full colour (`r2d/view.ts`), **limited palette** (`r2d/limited.ts`,
+  `ui/skin.ts`, `body.limited`), **side view** (`r2d/side.ts`), and in `r3d/` the **pixel diorama** and **low-poly 3D** on a
+  shared base (`world.ts`: camera, water, rings, lines, leaps; `batch.ts`: instanced marks, particles, post). A new effect
+  or sim object must be drawn in `view.ts`, `side.ts` (if it overrides it) and `world.ts`. New fish need only `fishart.ts`.
 - Performance (GDD §11.5): a 2D frame costs well under 1 ms; keep per-pixel work out of the frame loop
   (paint static layers in `buildZone`).
 - Economy checks: `npx tsx tools/sim/run.ts` (one run, minute by minute) and
@@ -70,7 +74,8 @@ fish, hook them and pull them in on a breathing ring, roll for rarity, and dive 
 
 ## Stack
 
-- Vite + TypeScript, a 2D canvas renderer (`src/r2d/`), no UI framework (DOM overlay for HUD/panels).
+- Vite + TypeScript, a 2D canvas renderer (`src/r2d/`), no UI framework (DOM overlay for HUD/panels). three.js only in
+  `src/r3d/`, built to its own lazy file `assets/world3d.js`; never import it from the main bundle.
 - Dev server port **5176** (`npx vite --port 5176 --strictPort`); the built page runs from the lab server on port 8000.
   The two addresses keep separate saves.
 - Art is drawn in code (`src/r2d/`). The old 3D models' Blender scripts and `.blend` sources remain in
@@ -92,7 +97,9 @@ src/                     (prototypes/006-lucky-lure/src)
   src/
     main.ts              boot, loop
     sim/                 pure game logic, no rendering imports (testable headless)
-    r2d/                 2D pixel-art renderer: sprites, zone boards, effects
+    render/              the Renderer interface and the style switcher
+    r2d/                 2D pixel-art renderer: sprites, zone boards, effects, side view
+    r3d/                 the two 3D styles (three.js, lazy-loaded)
     ui/                  DOM HUD and panels
     data/                species, rarities, upgrades, zones, skill tree, feats
   tools/sim/             headless economy simulator (reads src/data)

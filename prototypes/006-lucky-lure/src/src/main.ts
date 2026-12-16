@@ -3,7 +3,7 @@ import { loadPack } from './r2d/pack';
 import './ui/styles.css';
 import { fishPortrait } from './r2d/fishart';
 import { palette } from './r2d/limited';
-import { View } from './r2d/view';
+import { Stage } from './render/stage';
 import { setIconPixel } from './ui/icons';
 import { installPixelSprites } from './ui/pixelart';
 import { Game, type GameEvent } from './sim/game';
@@ -44,7 +44,8 @@ async function boot() {
   const save = loadSave();
 
   let game = new Game(save);
-  const view = new View(document.getElementById('game') as HTMLCanvasElement);
+  const view = new Stage(document.getElementById('game') as HTMLCanvasElement, ev => onDown(ev));
+  view.onFail = () => { game.save.settings.art = 'pixel'; hud.toast('That art style needs WebGL, which is not available here. Back to full colour.'); };
   let shownZone: ZoneId = game.run.zone;
   view.setZone(shownZone);
   const audio = new Audio();
@@ -64,10 +65,11 @@ async function boot() {
     audio.vol = { master: s.master, sfx: s.sfx, music: s.music };
     audio.applyVolume();
     view.shakeScale = s.shake;
-    view.setStyle(s.art);
+    const styled = view.setStyle(s.art);
     void skinUi(palette());
     setIconPixel(true);
     document.body.classList.add('pixel-ui');
+    return styled;
   };
 
   let netDrag: { x: number; z: number; r: number } | null = null;
@@ -130,7 +132,7 @@ async function boot() {
     respec: () => { if (game.respec()) { audio.buy(); persist(); } },
   });
   const coach = new Coach(game, hud.root, screenOf, hud, persist);
-  applySettings();
+  await applySettings();
 
   // Offline progress: the crew kept fishing.
   {
@@ -432,8 +434,7 @@ async function boot() {
 
   // ---------------------------------------------------------------- input
 
-  const canvas = view.canvas;
-  canvas.addEventListener('pointerdown', ev => {
+  const onDown = (ev: PointerEvent) => {
     audio.start();
     if (hud.isModalOpen() || tree.isOpen() || endingOn || ev.button !== 0) return;
     // Gulls first: they fly above the water, so test them in screen space.
@@ -450,7 +451,7 @@ async function boot() {
       return;
     }
     game.pointerDown(hit.x, hit.z);
-  });
+  };
   window.addEventListener('pointermove', ev => {
     if (!netDrag) return;
     const hit = view.pick(ev.clientX, ev.clientY);
@@ -552,7 +553,7 @@ async function boot() {
 
   const devText = () => {
     const shop = game.shop().filter(e => e.affordable).length;
-    return `fps ${fps.toFixed(0)}  art ${view.L.vw}x${view.L.vh} @${view.L.scale}x  u ${view.L.u}
+    return `fps ${fps.toFixed(0)}  ${view.info()}
 run ${Math.floor(game.run.runTime)}s  zone ${game.run.zone}  coins ${fmt(game.run.coins)}  income ${fmt(game.incomePerSecond())}/s
 streak ${game.streak.toFixed(1)}  luck(S) ${game.luck('S').toFixed(2)}  shadows ${game.shadows.length}  gulls ${game.gulls.length}
 affordable ${shop}  rods ${game.rods.map(r => r.state + (r.crew ? '*' : '')).join(',')}  pearls ${game.meta.pearls}+${game.meta.pearlsBanked}`;

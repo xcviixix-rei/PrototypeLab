@@ -1,6 +1,6 @@
 # Lucky Lure — Game Design Document
 
-> Working title. Version 1.12 (a second art style), 2026-12-16.
+> Working title. Version 1.14 (the open-water zones become three places), 2026-12-16.
 > The numbers live in `src/data/`; this document says what they mean and what they aim at, and lists the current
 > values. They are tuned with the economy simulator (`tools/sim`) and by playtests. If the two disagree, the code is what
 > players get: fix one of them.
@@ -13,7 +13,7 @@
 |---|---|
 | **One-liner** | A fast, gambling-flavoured fishing incremental: tap the water to lure fish, hook them and pull them in on a breathing ring, roll for rarity, and dive from a backyard pond to the Abyss. |
 | **Genre** | Active incremental with prestige and a skill tree, light idle layer late |
-| **Platform** | Web (2D canvas) first, Steam later. PC, **mouse only**: every action works with the mouse alone; keys are optional shortcuts. Touch / mobile is not planned. |
+| **Platform** | Web (2D canvas, with two optional 3D looks) first, Steam later. PC, **mouse only**: every action works with the mouse alone; keys are optional shortcuts. Touch / mobile is not planned. |
 | **Length** | 3–5 hours to the ending, plus completion (full Fish Log, all feats) |
 | **Price target** | $3–5 |
 | **Presentation** | 2D pixel art: a top-down board that fits the window, like a framed table game (§11) |
@@ -395,9 +395,9 @@ that changes how the core loop plays. Travelling is a coin purchase (the boat) d
 |---|---|---|---|
 | Pond | Start | None (teaches the loop) | Sunny backyard, lily pads, reeds, frogs |
 | River | 5,000 | **Current** | Forest river, rocks, morning light |
-| Sea | 1.5M | **Waves and gulls** | Open sea from a small boat, midday |
-| Deep Sea | 50M + tree node *Diving Bell* | **Darkness** | Night, lantern light only |
-| Abyss | 800M + tree node *Pressure Hull* | **Pressure and the boss** | Bioluminescent black |
+| Sea | 1.5M | **Waves and gulls** | A palm lagoon from a small boat, midday |
+| Deep Sea | 50M + tree node *Diving Bell* | **Darkness** | A frozen fjord at night: the crew fish off the ice by lantern light, under an aurora |
+| Abyss | 800M + tree node *Pressure Hull* | **Pressure and the boss** | A drowned temple: a stone terrace among columns and glowing crystals |
 
 Previous zones stay available (a zone selector appears after the first travel) for Fish Log hunting.
 
@@ -432,7 +432,7 @@ of the Sea's gulls: one more thing worth a click, never something to wait for.
 
 ### 6.4 Deep Sea — Darkness
 
-- Fish shadows are invisible outside the **lantern cone** (a circle around the dock that upgrades widen).
+- Fish shadows are invisible outside the **lantern cone** (a circle around the crew's lamp that upgrades widen).
 - **Sonar ping** (active ability, 20 s cooldown): reveals every shadow on screen for 3 s, including
   the glow of lucky ones if the tree's *Sharp Eye* is owned.
 - Anglerfish show fake bobber lights; touching one halves the streak.
@@ -564,7 +564,7 @@ A random event every 4–6 minutes (up to 45% sooner with *Storm Chaser*), lasti
 | Squall | Sea | Rain and whitecaps; catches ×1.5, every fish takes one more pull |
 | Bait Ball | Sea | Sardines swarm: shadows ×4, bites −40%, luck +0.2 |
 | Moonrise | Deep | The lantern reaches twice as far; luck +0.3 |
-| Trench Quake | Abyss | Tremors shake the boat; luck +0.5, catches ×1.5 |
+| Trench Quake | Abyss | Tremors shake the temple; luck +0.5, catches ×1.5 |
 
 Rainstorm and Squall show falling rain, raindrop rings on the water and dimmed light.
 
@@ -990,8 +990,14 @@ Saves from before v1.3 mark what the player has already seen, so returning playe
   corners (marching squares: outer corners, edges, inner corners, open water). The Pond and River get
   grass tiles, lily pads, reeds on the bank, and scenery scattered with spacing (big trees in the far
   woods, smaller trees, bushes, flowers and rocks). Open water darkens in two soft steps away from the
-  shore, and each zone tints its water (the Sea deeper blue, the Deep and Abyss near black). The pier
-  is the pack's plank tile with a dark outline and posts; the Sea, Deep and Abyss use the pack's boat.
+  shore, and each zone tints its water (the Deep and Abyss near black). The pier
+  is the pack's plank tile with a dark outline and posts.
+- **The three open-water zones are three places**, told apart by shape and footing, not only colour (v1.14, `src/r2d/places.ts`).
+  *Sea:* sandy islands with palms and a beach stall, coral in turquoise shallows that drop off in steps; the crew sit in
+  the pack's boat. *Deep:* snowy shores, pines, floes and a tent; the crew stand on an ice ledge and the aurora is mirrored
+  in the water. *Abyss:* paved terraces, colonnades, statues and crystals; the crew stand on a stone terrace. The outline is one
+  function shared by every art style. In the dark zones the land is painted in night colours above the darkness, so only
+  the water is dark. Nothing may stand over water the player can fish (x ±13, z −19 to −1.5 m).
 - **Every frame** (`src/r2d/view.ts`, a 2D canvas): the pack's animated ripples popping up across the
   water, fish shadows rasterized pixel by
   pixel at any heading with a tail wiggle (glow rim for lucky fish), ripples as pixel rings, bobbers,
@@ -1046,12 +1052,13 @@ during a Rainstorm or a Squall. All decorative and kept away from the casting la
 
 Measured (v1.1, 1280×720, 320×180 art pixels): a frame costs 0.12 ms (Sea) to 0.24 ms (Deep);
 painting a zone's static layers takes 16–54 ms once, on travel. The limited palette style (§11.6) adds about 1.2 ms a
-frame at 1600×900, for snapping the finished frame to the palette.
+frame at 1600×900, for snapping the finished frame to the palette. v1.13, at 1600×900 on the development PC: side view
+1–3 ms, pixel diorama and low-poly 3D about 2–3 ms. Not measured on integrated graphics yet.
 
-### 11.6 Art styles: full colour and limited palette (v1.12)
+### 11.6 Art styles (v1.12, five since v1.13)
 
-**Settings → Art style** switches between *Full colour* (the default) and *Limited palette*, live and saved with the
-settings. It is a look only: rules, numbers, sounds and layout are the same.
+**Settings → Art style** switches between *Full colour* (the default), *Limited palette*, *Pixel diorama (2.5D)*,
+*Side view* and *Low-poly 3D*, live and saved with the settings. Every style covers the whole window in all five zones. It is a look only: rules, numbers, sounds and layout are the same.
 
 - **Limited palette:** each zone uses six colours from dark to light, plus red and gold (`src/data/palettes.ts`).
   Pond: teal and green. River: blue water, amber woods. Sea: blues. Deep: navy. Abyss: violet. The boat and pier
@@ -1064,6 +1071,17 @@ settings. It is a look only: rules, numbers, sounds and layout are the same.
   a solid colour, so an effect that must be seen is drawn solid in this style.
 - The HUD's wood sprites are repainted in the zone's palette (`src/ui/skin.ts`), and the Fish Log portraits and
   the Tide Tree map follow it too.
+- **Side view** (`src/r2d/side.ts`): the water cut open, the angler on the surface. Distance from the angler is drawn
+  as depth at the same scale, so every radius and click means the same as on the top-down board.
+- **Pixel diorama** (`src/r3d/diorama.ts`): the same pack art stood up in a lit 3D scene: stacked banks, standing
+  trees and people with real shadows and reflections, water in whole pixels, soft focus at the top and bottom.
+- **Low-poly 3D** (`src/r3d/lowpoly.ts`): a faceted world modelled in code that runs past every edge of the screen.
+  Every species has a model, built from the same description as its pixel sprite (`fish3d.ts`).
+- **3D camera:** it backs off until the whole fishing water fits between the HUD's edges at any window shape. Rings and
+  pips always draw on top of the scenery, so "click now" is never hidden.
+- **Loading:** the 3D styles are a separate file (`assets/world3d.js`, about 170 KB compressed), fetched only when one is
+  chosen. Without WebGL the game says so and goes back to full colour.
+- The HUD, Fish Log portraits and Tide Tree map keep the full-colour pixel look in the three newer styles.
 
 ---
 
@@ -1200,3 +1218,5 @@ capture mode (hides the UI, forces a Mythic).
 | 2026-12-16 | 1.10 | **Calmer tips** (§10.5; playtest: tips such as catching a fish were "constantly shown"). The lure tip needed 3 clicks in one showing and came back on every cast; the coins tip restarted whenever a bite interrupted it; the cast tip could appear after the first catch. Now doing a thing retires its tip whether or not it is up, a tip shows at most twice and for 7–8 s in all, quiet between tips is 5 s (was 0.8), the bite, pull and fight texts are one short line, and progress is saved at once |
 | 2026-12-16 | 1.11 | **Document pass, no game change.** Everything was checked against the code. Corrected: the fish roster (values, weights and notes now come from `species.ts`), shop, bait, rod gear and Sea travel prices (still the pre-v0.3 numbers), reveals (§4.6), the run 1 schedule (§7.10), run structure (§8.5) and pacing (§9, now with a measured column), the Cursed effect, layout and art notes left over from the 3D version, and the debug API. Tide Tree tables now show the real price (were half, with a note). Removed ideas that were never built (per-species ring speeds, the frog, skipping a reveal, the screenshot prompt). New open questions in §15: gold on every fish, real timing skill, two thin Tree visits |
 | 2026-12-16 | 1.12 | **A second art style** (§11.6): Settings → Art style switches between full colour (default) and a limited palette of six colours per zone plus red and gold, on the board, HUD, portraits and Tide Tree map. Game rules and numbers unchanged |
+| 2026-12-16 | 1.13 | **Three more art styles** (§11.6): Pixel diorama (2.5D), Side view and Low-poly 3D in Settings → Art style, playable in all five zones and filling the window. The 3D ones load three.js only when chosen. Game rules and numbers unchanged |
+| 2026-12-16 | 1.14 | **Sea, Deep Sea and Abyss redrawn as three places** (§6, §11.2; feedback: they looked "almost the same, only the color changes"): a palm lagoon, a frozen fjord under an aurora and a drowned temple, in all five art styles, from the same CC0 pack. Only the Sea keeps the boat. Game rules and numbers unchanged |
