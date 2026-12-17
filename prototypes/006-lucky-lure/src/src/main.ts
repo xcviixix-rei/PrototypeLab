@@ -287,7 +287,13 @@ async function boot() {
       }
       case 'streakTier':
         audio.streakTier();
-        hud.toast(`Streak <b>${e.streak}</b>! The music picks up…`);
+        if (e.first) hud.toast(`Streak <b>${e.streak}</b>! The music picks up…`);
+        break;
+      case 'slip':
+        // Short streaks end quietly: the meter shows it.
+        if (e.lost < TUNING.streak.tellLoss) break;
+        audio.slip(e.forgiven);
+        hud.slip(e);
         break;
       case 'reveal':
         hud.rebuildTabs();

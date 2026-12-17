@@ -59,6 +59,8 @@ export class Hud {
   private lastPanelSig = '';
   private panelT = 0;
   private lastStreak = 0;
+  private lastSpare = 0;
+  private slipUntil = -1;
   private netBtn!: HTMLElement;
   private buffsEl!: HTMLElement;
   private conch!: HTMLElement;
@@ -86,7 +88,7 @@ export class Hud {
       <div id="coins" class="pill"><div class="coin"></div><span class="n">0</span><span class="sub"></span></div>
       <div id="pearls" class="pill hit" title="Pearls banked from Fish Log marks — paid out when you Return to the Sea"><div class="pearl"></div><span></span></div>
       <button id="pause" class="pill hit" title="Settings (Esc)">⚙</button>
-      <div id="streak"><div class="mult">×1.00</div><div class="bar"><div class="fill"></div></div><div class="count">0</div></div>
+      <div id="streak"><div class="mult">×1.00</div><div class="bar"><div class="fill"></div></div><div class="count">0</div><div class="spare"></div></div>
       <div id="tabs"></div>
       <div id="panel"></div>
       <div id="banner"></div>
@@ -396,7 +398,9 @@ export class Hud {
     const s = Math.floor(g.streak);
     const cnt = $('.count', this.streakEl);
     if (s !== this.lastStreak) { cnt.textContent = `${s} streak`; if (s > this.lastStreak) { cnt.classList.remove('punch'); void cnt.offsetWidth; cnt.classList.add('punch'); } this.lastStreak = s; }
-    this.streakEl.className = 't' + g.streakTier();
+    const spare = g.slipsLeft();
+    if (spare !== this.lastSpare) { this.lastSpare = spare; $('.spare', this.streakEl).innerHTML = '<i></i>'.repeat(spare); }
+    this.streakEl.className = 't' + g.streakTier() + (g.now < this.slipUntil ? ' slip' : '');
 
     // Reel bar.
     const r = g.reel;
@@ -472,6 +476,13 @@ export class Hud {
 
   // ------------------------------------------------------------------ Orders board
 
+  /** The streak ended or was forgiven: said at the meter, not over the fish. */
+  slip(e: { forgiven: boolean; lost: number; kept: number; left: number }) {
+    this.slipUntil = this.g.now + 0.35;
+    const r = uiBox(this.streakEl);
+    this.pop(r.x + r.w * 2, r.y + r.h / 2, e.forgiven ? `Forgiven! ${e.left} left` : e.kept ? `Streak ${e.lost} → ${e.kept}` : `Streak ${e.lost} ended`, e.forgiven ? '' : 'miss');
+  }
+
   private updateOrder() {
     const g = this.g;
     const o = g.run.order;
@@ -479,7 +490,7 @@ export class Hud {
     this.orderEl.classList.toggle('show', show || this.orderEl.classList.contains('done'));
     this.ui.classList.toggle('has-order', show || this.orderEl.classList.contains('done'));
     if (!o || this.orderEl.classList.contains('done')) return;
-    const prog = o.kind === 'streak' ? Math.min(o.target, Math.max(o.progress, Math.floor(g.streak))) : o.progress;
+    const prog = o.progress;
     const skip = g.orderSkipLeft();
     const sig = `${o.kind}|${o.target}|${o.species}|${prog}|${o.reward}|${Math.ceil(skip)}`;
     if (sig === this.orderSig) return;

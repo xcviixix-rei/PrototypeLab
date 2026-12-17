@@ -121,6 +121,8 @@ export class Audio {
     if (perfect) [0, 4, 7, 12].forEach((s, i) => this.tone('sine', mtof(84 + s), mtof(84 + s), 0.35, 0.12, i * 0.035));
   }
   miss() { if (!this.ok()) return; this.tone('triangle', 520, 380, 0.12, 0.18); this.tone('triangle', 390, 260, 0.2, 0.16, 0.12); }
+  /** A hook off the gold: the streak ends on a soft step down, or is forgiven on a single note. */
+  slip(forgiven: boolean) { if (!this.ok()) return; this.tone('sine', 440, 440, 0.12, 0.1); if (!forgiven) this.tone('sine', 330, 294, 0.22, 0.1, 0.1); }
   splash(big: number) { if (!this.ok()) return; this.noise(0.25 + big * 0.2, 0.22 + big * 0.1, 'lowpass', 3500, 400); }
   coin(n = 1) {
     if (!this.ok()) return;

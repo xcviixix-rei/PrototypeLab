@@ -1,6 +1,6 @@
 # Lucky Lure — Game Design Document
 
-> Working title. Version 1.18 (four more art styles), 2026-12-16.
+> Working title. Version 1.19 (the streak counts Perfects), 2026-12-17.
 > The numbers live in `src/data/`; this document says what they mean and what they aim at, and lists the current
 > values. They are tuned with the economy simulator (`tools/sim`) and by playtests. If the two disagree, the code is what
 > players get: fix one of them.
@@ -131,8 +131,8 @@ tightest in the middle of each breath, with a soft tick, and turns **gold** for 
 
 | Player | Result |
 |---|---|
-| Clicks while the ring is gold (±0.09 s around the tight point) | **Perfect**: streak +2, **rarity rolled twice, best kept**, 2 less pull to reel in, a head start in fights |
-| Clicks at any other time | Hooked: streak +1. A mistimed click never loses the fish |
+| Clicks while the ring is gold (±0.09 s around the tight point) | **Perfect**: streak +1, **rarity rolled twice, best kept**, 2 less pull to reel in, a head start in fights |
+| Clicks at any other time | Hooked, but the streak ends (§4.7). A mistimed click never loses the fish |
 | Clicks in the first 0.25 s | Ignored: leftover lure taps |
 | Does nothing for **4 breaths** (4.4 s) | The fish **breaks free**. The fish is lost, the streak is not. The ring turns red on the last breath |
 
@@ -200,12 +200,15 @@ keep running through a reveal, except during the Legendary slow motion and the M
 
 ### 4.7 Streak
 
-- +1 per hook, +2 per Perfect. Shown as a vertical meter at the left edge with the multiplier.
-- **Streak multiplier** = 1 + 0.02 × streak, capped at **×1.5** at the start (cap raised by *Streak Cap*
-  upgrades and tree nodes).
-- **Decay:** if no hook happens for 5 s, the streak drains 2 points per second (*Momentum* adds up to 5 s).
-- Nothing but a pause or an anglerfish light (halves it) costs streak. *Second Wind* slows the drain by up to 70%.
-- **Tiers:** 10 / 25 / 50 / 100 change the meter's colour, add a music layer each, and at 25+ the water
+- **The streak is Perfect hooks in a row:** +1 per Perfect, +2 on a Salmon Run fish. Shown as a vertical meter at the left edge with the multiplier.
+- **A hook off the gold ends it** (the fish is still hooked). *Momentum* forgives 1 / 2 / 3 such hooks per streak, shown as pips under the
+  meter; *Second Wind* starts the next streak with 25 / 40 / 60% of the old one.
+- **Time never costs streak.** There is no decay; pausing, shopping, travelling and closing the game all keep it. A fish that breaks free
+  or wins a fight does not touch it either. An anglerfish light halves it.
+- **Streak multiplier** = 1 + 0.1 × streak, capped at **×1.5** at the start (cap raised by *Streak Cap* upgrades and tree nodes).
+- Every fish the player hooks is also worth ×1.35 (`TUNING.playerValue`). The old timed streak sat at its cap nearly all game in the
+  simulator (best streaks of 900–1,700), so it was a hidden flat bonus; this pays most of it directly and keeps casual pacing where it was.
+- **Tiers:** 3 / 8 / 15 / 30 change the meter's colour, add a music layer each, and from 8 the water
   gets a subtle glow. The game sounds and looks better the better you are playing.
 
 ### 4.8 Multiple rods
@@ -277,7 +280,7 @@ Luck sources: shadow size, bait, *Lucky Charm*, events, Tide Tree skills.
 ### 5.3 Value formula
 
 ```
-value = speciesBase × rarityMult × sizeFactor × mutationMult × streakMult × gearMult × globalMults
+value = speciesBase × rarityMult × sizeFactor × mutationMult × streakMult × playerValue × gearMult × globalMults
 sizeFactor = (weight / speciesAvgWeight) ^ 1.5      (a trophy is worth ~2.4×)
 ```
 
@@ -558,7 +561,7 @@ A random event every 4–6 minutes (up to 45% sooner with *Storm Chaser*), lasti
 | Dead Calm | Pond, River, Sea | The bite ring breathes 50% slower, luck +0.2: a window for Perfects |
 | Starfall | Deep, Abyss (after mutations) | Luck +0.4, Golden chance ×5 |
 | Great Migration | Sea, Deep, Abyss | Shadows ×2, bite times −25%, catch value ×1.25 |
-| Salmon Run | River | A school of L salmon swims upstream; each catch is +1 streak more |
+| Salmon Run | River | A school of L salmon swims upstream; each Perfect is +1 streak more |
 | Whale Pass | Sea | An XL whale shadow: hooking its "barnacle" spot gives a huge coin shower |
 | Bloom | Deep, Abyss | Darkness lifts for the event |
 | Squall | Sea | Rain and whitecaps; catches ×1.5, every fish takes one more pull |
@@ -602,10 +605,10 @@ not add to that.
 A fishmonger's request always sits in the top-right card once run 1 has 40 player catches (from the
 start in later runs), so there is always a short goal on top of the run's big one. Kinds: catch N
 fish here (12–20), catch N Rare+ (2–4) or one Epic+, catch a named species from the common half of
-the zone (1–3), hook N Perfects (5–9), reach a streak (current + 15–25). Only the player's own
+the zone (1–3), hook N Perfects (5–9), hook Perfects in a row (3–5). Only the player's own
 catches count. The reward is sized by effort: 25% of what the needed catches are typically worth
 (average of the last 30 player catches; Rare+ counts as 6 catches each, Epic+ as 25, a Perfect as 2,
-a streak point as 0.9). It does not count toward income/s, so rewards never compound. Every 5th
+each Perfect in a row as 3.5). It does not count toward income/s, so rewards never compound. Every 5th
 order in a run also banks 1 Pearl. Travelling replaces the order; the player can swap it for a new
 one every 30 s. Numbers in `src/data/orders.ts`.
 
@@ -652,11 +655,11 @@ counter shows "+N banked"). This makes a lucky Legendary mid-run feel like money
 
 | Feat | Pearls |
 |---|---|
-| Hit a 25 streak / 50 / 100 | 2 / 4 / 8 |
+| Hit a 5 streak / 15 / 30 | 2 / 4 / 8 |
 | 10 Perfects in a row / 25 | 4 / 8 |
 | Catch a Pond King | 3 |
 | Catch 3 Epic+ within 60 s | 5 |
-| Catch a Cursed fish and keep the streak through the curse | 5 |
+| Catch a Cursed fish and grow the streak during the curse | 5 |
 | Land a fish on all 4 rods within 2 s | 6 |
 | Net 10+ fish in one throw | 3 |
 | Fish up the Rubber Duck | 5 |
@@ -723,9 +726,9 @@ with its total and price, the next one highlighted. Frames are the wood theme (�
 | Double Hook | 3 | 20/36/60 | Perfects can land a second fish: 20% chance / 30% chance / 45% chance | Eagle Eye 2 |
 | **Chain Reaction** (keystone) | 1 | 60 | A Perfect cuts every other rod's bite timer by 50% | Double Hook |
 | Hot Streak | 3 | 8/16/32 | Higher streak multiplier cap: +0.5 / +1.0 / +1.5 | Steady Hands 2 |
-| Momentum | 3 | 8/16/28 | Streaks hold longer before they fade: +1.5 s / +3 s / +5 s | Hot Streak |
-| Second Wind | 3 | 12/24/40 | A fading streak drains more slowly: −30% / −50% / −70% | Hot Streak |
-| **Fever** (keystone) | 1 | 40 | At streak 25, enter an 8 s Fever: instant bites, every hook Perfect. 60 s cooldown | Hot Streak 2 |
+| Momentum | 3 | 8/16/28 | Hooks off the gold that a streak forgives: 1 / 2 / 3 | Hot Streak |
+| Second Wind | 3 | 12/24/40 | When a streak ends, the next one starts with part of it: 25% / 40% / 60% | Hot Streak |
+| **Fever** (keystone) | 1 | 40 | At streak 8 (or above, once the cooldown is over), enter an 8 s Fever: instant bites, every hook Perfect. 60 s cooldown | Hot Streak 2 |
 | Fever Pitch | 3 | 24/36/56 | Fever lasts longer: +2 s / +4 s / +7 s | Fever |
 
 **Merchant (gold) — economy**
@@ -950,7 +953,7 @@ their triggers in `src/ui/coach.ts`; which have been shown is saved in `meta.tip
 |---|---|
 | Start | Click the water → click near the bobber (3 taps) → click when the ring turns gold → click on gold to pull it in |
 | First catch | Coins sell by themselves (points at the coin counter) |
-| Streak 3 | What the Streak does |
+| Streak 2 | What the Streak does (shown once to old saves too, because the rule changed in v1.19) |
 | Each new tab (Shop, Bait, Gear, Fish Log, Travel, Tide Tree) | Points at the tab until it is opened |
 | Shop first opened | Points at an affordable upgrade: buy one |
 | Rod #2 bought | Click the water again for the second bobber |
@@ -1114,7 +1117,7 @@ frame at 1600×900, for snapping the finished frame to the palette. v1.13, at 16
 ## 12. Audio
 
 - **Music:** one loop per zone (upbeat lo-fi / surf-pop for the shallow zones, ambient synth for the
-  deep ones), built in **stems** so the streak tiers add layers (percussion at 10, bass at 25, lead at 50, a choir at 100).
+  deep ones), built in **stems** so the streak tiers add layers (percussion at 3, bass at 8, lead at 15, a choir at 30).
 - **SFX** (all required from Phase 1 in the Pond): cast whoosh, plop, ripple bloop (pitched set),
   ring tick, hook thwip, Perfect chime, reel zip, splash, coin trickle / cascade, one stinger per rarity
   (ascending), miss plip, UI click, unlock fanfare, event horn.
@@ -1154,7 +1157,7 @@ the history.
 ### Phase 1 — Core loop and the Pond
 - Pond scene (first in 3D, pixel art since v1.0): water, dock, **the visible angler character** with its animations, set dressing.
 - The full core loop: cast, lure ripples, breathing ring, ring pulls, reel fight
-  for Epic+, escalating reveal, streak with decay and tiers, multiple rods.
+  for Epic+, escalating reveal, streak with tiers, multiple rods.
 - The roll: Pond species + junk, all 6 rarities, sizes and trophies.
 - Pond shop, bait and gear; Rod #2; Fish Log; Feeding Frenzy; full juice (§10.2); Pond SFX and music.
 - Save/load, debug API, dev overlay; the economy simulator from day one.
@@ -1250,3 +1253,4 @@ capture mode (hides the UI, forces a Mythic).
 | 2026-12-16 | 1.16 | **Claymation art style** (§11.6): a sixth look in Settings → Art style, with clay menus. All five zones, the crew and the fish are modelled for it. Game rules and numbers unchanged |
 | 2026-12-16 | 1.17 | **The interface scales with the window** (§10.4; feedback: it was too small on big screens), with a UI size setting (Small, Normal, Large, Huge). Clearer pixel numbers: 2, 3, 5 and 8 no longer look alike, nor do B and 8. Game rules and numbers unchanged |
 | 2026-12-16 | 1.18 | **Four more art styles** (§11.6): Cartoon sea, Retro 3D, Felt and wool and Toy bricks in Settings → Art style, in all five zones with matching menus. Game rules and numbers unchanged |
+| 2026-12-17 | 1.19 | **The streak counts Perfects, not time** (§4.7): +1 per Perfect in a row, +10% value each; a hook off the gold ends it; no decay, and it is saved with the run. *Momentum* forgives slips and *Second Wind* keeps part of a lost streak. Tiers 3 / 8 / 15 / 30, Fever at 8, streak feats 5 / 15 / 30, the streak order is now 3–5 Perfects in a row. Player fish ×1.35 to hold the pacing (sim, 16 seeds: casual River 17:28, was 16:54; skilled 5:20, was 6:54) |

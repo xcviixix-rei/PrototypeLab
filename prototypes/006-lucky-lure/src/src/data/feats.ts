@@ -4,16 +4,16 @@
 export interface FeatDef { id: string; name: string; desc: string; pearls: number }
 
 export const FEATS: FeatDef[] = [
-  { id: 'streak25', name: 'On a Roll', desc: 'Hit a 25 streak', pearls: 2 },
-  { id: 'streak50', name: 'Unstoppable', desc: 'Hit a 50 streak', pearls: 4 },
-  { id: 'streak100', name: 'Tidal Wave', desc: 'Hit a 100 streak', pearls: 8 },
+  { id: 'streak25', name: 'On a Roll', desc: 'Hit a 5 streak', pearls: 2 },
+  { id: 'streak50', name: 'Unstoppable', desc: 'Hit a 15 streak', pearls: 4 },
+  { id: 'streak100', name: 'Tidal Wave', desc: 'Hit a 30 streak', pearls: 8 },
   { id: 'perfect10', name: 'Metronome', desc: '10 Perfects in a row', pearls: 4 },
   { id: 'perfect25', name: 'Clockwork', desc: '25 Perfects in a row', pearls: 8 },
   { id: 'pondking', name: 'Long Live the King', desc: 'Catch a Pond King', pearls: 3 },
   { id: 'epic3', name: 'Hat Trick', desc: 'Catch 3 Epic+ fish within 60 s', pearls: 5 },
   { id: 'legendary', name: 'The Stuff of Legends', desc: 'Catch a Legendary fish', pearls: 3 },
   { id: 'mythic', name: 'Myth Busted', desc: 'Catch a Mythic fish', pearls: 6 },
-  { id: 'cursed', name: 'Gambler', desc: 'Catch a Cursed fish and keep your streak through the curse', pearls: 5 },
+  { id: 'cursed', name: 'Gambler', desc: 'Catch a Cursed fish and grow your streak during the curse', pearls: 5 },
   { id: 'allrods', name: 'Four on the Floor', desc: 'Land a fish on all 4 rods within 2 s', pearls: 6 },
   { id: 'net10', name: 'Trawler', desc: 'Net 10+ fish in one throw', pearls: 3 },
   { id: 'duck', name: 'Quack', desc: 'Fish up the Rubber Duck', pearls: 5 },

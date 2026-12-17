@@ -63,9 +63,9 @@ ranked('showtime', 'Showtime', 'angler', [6, 12, 22], [0.15, 0.3, 0.5], 'Perfect
 ranked('doublehook', 'Double Hook', 'angler', [10, 18, 30], [0.2, 0.3, 0.45], 'Perfects can land a second fish', v => `${Math.round(v * 100)}% chance`, ['eagle:2'], -3.2, 3.95);
 one('chain', 'Chain Reaction', 'angler', 30, "A Perfect cuts every other rod's bite timer by 50%", ['doublehook'], -4.3, 4.5, { keystone: true });
 ranked('hotstreak', 'Hot Streak', 'angler', [4, 8, 16], [0.5, 1, 1.5], 'Higher streak multiplier cap', v => `+${v.toFixed(1)}`, ['steady:2'], -4.2, 0.95);
-ranked('momentum', 'Momentum', 'angler', [4, 8, 14], [1.5, 3, 5], 'Streaks hold longer before they fade', sec, ['hotstreak'], -5.5, 0.35);
-ranked('secondwind', 'Second Wind', 'angler', [6, 12, 20], [0.3, 0.5, 0.7], 'A fading streak drains more slowly', less, ['hotstreak'], -5.7, 1.45);
-one('fever', 'Fever', 'angler', 20, 'At streak 25, enter an 8 s Fever: instant bites, every hook Perfect. 60 s cooldown', ['hotstreak:2'], -5.5, 2.5, { keystone: true });
+ranked('momentum', 'Momentum', 'angler', [4, 8, 14], [1, 2, 3], 'Hooks off the gold that a streak forgives before it ends', v => `${v} forgiven`, ['hotstreak'], -5.5, 0.35);
+ranked('secondwind', 'Second Wind', 'angler', [6, 12, 20], [0.25, 0.4, 0.6], 'When a streak ends, the next one starts with part of it', v => `${Math.round(v * 100)}% kept`, ['hotstreak'], -5.7, 1.45);
+one('fever', 'Fever', 'angler', 20, 'At streak 8, enter an 8 s Fever: instant bites, every hook Perfect. 60 s cooldown', ['hotstreak:2'], -5.5, 2.5, { keystone: true });
 ranked('feverpitch', 'Fever Pitch', 'angler', [12, 18, 28], [2, 4, 7], 'Fever lasts longer', sec, ['fever'], -6.8, 3);
 
 // ---------------------------------------------------------------- Merchant (gold, upper left)

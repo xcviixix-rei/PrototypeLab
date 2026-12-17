@@ -38,7 +38,7 @@ export const TUTORIAL = {
   /** Taps near the bobber that finish the lure tip. */
   lureTaps: 3,
   /** Streak that brings up the streak tip. */
-  streakAt: 3,
+  streakAt: 2,
   /** Run time before the first prompt, so the board is seen first. */
   firstDelay: 0.8,
 };
@@ -51,7 +51,7 @@ export const TIPS: TipDef[] = [
   { id: 'pulse', kind: 'do', target: 'world:bobber', text: 'A bite! <b>Click when the ring turns gold</b>.', slow: 0.5 },
   { id: 'pull', kind: 'do', target: 'world:bobber', text: 'Hooked! <b>Click on gold</b> again to pull it in.', slow: 0.5 },
   { id: 'coins', kind: 'info', target: '#coins', text: 'Every catch sells by itself. Your <b>coins</b> pile up here.' },
-  { id: 'streak', kind: 'info', target: '#streak', text: 'Catch after catch builds your <b>Streak</b>. It multiplies what every fish is worth. Stop fishing and it fades.' },
+  { id: 'streak:perfect', kind: 'info', target: '#streak', text: '<b>Perfect</b> hooks in a row build your <b>Streak</b>. It multiplies what every fish is worth. It never fades, but a hook off the gold ends it.' },
 
   // The Tide Tree, the first time it opens (after the first Return to the Sea).
   { id: 'tree:intro', kind: 'info', screen: 'tree', target: '#tree .tree-pearls', text: 'The <b>Tide Tree</b>. Pearls grow its skills, and they stay with you through every run.' },

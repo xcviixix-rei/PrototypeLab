@@ -45,7 +45,7 @@ export class Coach {
     if (m.tipsInit) return;
     m.tipsInit = true;
     if (m.stats.catches === 0 && m.prestiges === 0) return;
-    const know = [...CORE.filter(id => id !== 'pull'), 'streak', 'buy', 'rod2', 'pearls', 'flotsam', 'fight', 'event', 'buff'];
+    const know = [...CORE.filter(id => id !== 'pull'), 'buy', 'rod2', 'pearls', 'flotsam', 'fight', 'event', 'buff'];
     for (const f of this.g.run.revealed) if (TIP_BY_ID[f]) know.push(f);
     if (this.g.run.revealed.includes('ability:net')) know.push('net');
     if (m.prestigeUnlocked) know.push('prestige', 'gull', 'keep', 'zone:river', 'zone:sea');
@@ -118,7 +118,7 @@ export class Coach {
       case 'pulse': return !!this.rodIn('bite');
       case 'pull': return !!this.rodIn('landing');
       case 'coins': return g.meta.stats.catches >= 1;
-      case 'streak': return g.streak >= TUTORIAL.streakAt;
+      case 'streak:perfect': return g.streak >= TUTORIAL.streakAt;
       case 'buy': return this.hud.tab === 'shop' && !!this.el(t.target);
       case 'rod2': return g.run.rodSlots >= 2 && this.playerRods().length >= 2 && this.playerRods().some(r => r.state === 'ready');
       case 'pearls': return g.meta.pearlsBanked > 0 && this.seen.includes('tab:log') && !!this.el('#pearls');

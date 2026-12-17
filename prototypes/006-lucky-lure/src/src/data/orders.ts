@@ -1,6 +1,6 @@
 // Orders board: a rotating fishmonger's request that always gives the player a short goal (GDD §7.11).
 
-export type OrderKind = 'count' | 'rarity' | 'species' | 'perfect' | 'streak';
+export type OrderKind = 'count' | 'rarity' | 'species' | 'perfect' | 'row';
 
 export interface OrderState {
   kind: OrderKind;
@@ -20,11 +20,11 @@ export const ORDERS = {
   /** Orders appear after this many player catches in run 1 (immediately in later runs). */
   revealCatches: 40,
   /** Kind weights. */
-  weights: { count: 3, rarity: 3, species: 2, perfect: 2, streak: 1.5 } as Record<OrderKind, number>,
+  weights: { count: 3, rarity: 3, species: 2, perfect: 2, row: 1.5 } as Record<OrderKind, number>,
   /** Reward = this share of what the catches the order needs are typically worth (recent player catch average). */
   rewardShare: 0.25,
-  /** Typical catches needed per unit of target: Rare+ ~1 in 6, Epic+ ~1 in 25, Perfects ~1 in 2, streak ~1 per point. */
-  effort: { rare: 6, epic: 25, perfect: 2, streak: 0.9 },
+  /** Typical catches needed per unit of target: Rare+ ~1 in 6, Epic+ ~1 in 25, Perfects ~1 in 2, N Perfects in a row ~3.5 each. */
+  effort: { rare: 6, epic: 25, perfect: 2, row: 3.5 },
   floorCatches: 4,
   /** Every Nth completed order in a run also banks 1 Pearl. */
   pearlEvery: 5,
@@ -34,8 +34,8 @@ export const ORDERS = {
   rarityRare: [2, 4],
   rarityEpic: [1, 1],
   perfect: [5, 9],
-  /** Streak to reach: current streak + this. */
-  streakAdd: [15, 25],
+  /** Perfects to hook in a row, counted from when the order is given. */
+  row: [3, 5],
 };
 
 /** The giver's line for an order (HUD). */
@@ -45,6 +45,6 @@ export function orderText(o: OrderState, speciesName: (id: string) => string, ra
     case 'rarity': return `Catch ${o.target} ${rarityName(o.rarity ?? 2)}+ fish`;
     case 'species': return o.target > 1 ? `Catch ${o.target}× ${speciesName(o.species!)}` : `Catch ${/^[aeiou]/i.test(speciesName(o.species!)) ? 'an' : 'a'} ${speciesName(o.species!)}`;
     case 'perfect': return `Hook ${o.target} Perfects`;
-    case 'streak': return `Reach a ${o.target} streak`;
+    case 'row': return `Hook ${o.target} Perfects in a row`;
   }
 }

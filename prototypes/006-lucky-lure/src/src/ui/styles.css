@@ -39,6 +39,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1a22; fon
 #streak.t2 .fill { background: linear-gradient(#9fe6ff, #2a8cff); }
 #streak.t3 .fill { background: linear-gradient(#f0b0ff, #a34dff); }
 #streak.t4 .fill { background: linear-gradient(#fff2a0, #ff6ad5, #6ac8ff); }
+#streak.slip .bar { animation: streakslip 0.3s; }
+@keyframes streakslip { 25% { transform: translateX(-5px); } 50% { transform: translateX(4px); } 75% { transform: translateX(-2px); } }
+/* Hooks off the gold that the streak still forgives (Momentum). */
+#streak .spare { display: flex; gap: 4px; }
+#streak .spare i { width: 10px; height: 10px; border: 2px solid var(--edge); background: #ffe36a; }
 #streak .count.punch { animation: bump 0.15s; }
 
 #tabs { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }

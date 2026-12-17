@@ -97,16 +97,23 @@ export const TUNING = {
     returnDelay: 0.4,
   },
 
+  /** Every fish the player hooks is worth this much more (crew and net catches are not): it stands in for the timed streak that once sat at its cap all game (GDD §4.7). */
+  playerValue: 1.35,
+
   streak: {
-    perHook: 1,
-    perPerfect: 2,
-    multPerPoint: 0.02,
+    /** Only Perfects build the streak. A hook off the gold ends it; time never does (GDD §4.7). */
+    perPerfect: 1,
+    /** A Perfect on a Salmon Run fish counts this much more. */
+    salmonBonus: 1,
+    multPerPoint: 0.1,
     baseCap: 1.5,
-    decayAfter: 5,
-    decayPerSecond: 2,
     /** Share of the streak left after touching an anglerfish light. */
     decoyKeeps: 0.5,
-    tiers: [10, 25, 50, 100],
+    tiers: [3, 8, 15, 30],
+    /** Streak each feat asks for (the ids keep their old numbers, because saves store them). */
+    feats: { streak25: 5, streak50: 15, streak100: 30 },
+    /** A lost streak of at least this many is announced. */
+    tellLoss: 3,
   },
 
   size: { sigma: 0.25, trophyAt: 1.8, valueExp: 1.5 },
@@ -139,7 +146,7 @@ export const TUNING = {
 
   aquarium: { slots: 3, perSecond: 0.01, offerSeconds: 3, setSize: 3, zoneSetBonus: 0.1, raritySetLuck: 0.05 },
 
-  fever: { atStreak: 25, seconds: 8, cooldown: 60 },
+  fever: { atStreak: 8, seconds: 8, cooldown: 60 },
 
   prestige: {
     coinFactor: 5.5, coinExp: 0.36, unlockZone: 2,

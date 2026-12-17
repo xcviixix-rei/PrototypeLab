@@ -35,6 +35,8 @@ fish, hook them and pull them in on a breathing ring, roll for rarity, and dive 
   Perfect hook + only gold = Flawless (+30% value). Boss phases 2–3 are plain taps. The bite is a **breathing ring** (v1.8, `TUNING.hook`, GDD §4.4): any
   click hooks, gold = Perfect, 4 breaths and the fish breaks free. A mistimed click must never lose the fish (the user
   found the old one-chance ring too hard, and no ring at all too empty). Skill id `noflinch` = Tandem Reel.
+- Streak since GDD v1.19 (§4.7): Perfect hooks in a row, ended by a hook off the gold, never by time (the user asked for this).
+  It lives in `run.counters.streak`; `TUNING.streak`, `TUNING.playerValue`.
 - Art since GDD v1.1: a **top-down pixel board built from the Ninja Adventure pack**, rendered in `src/r2d/`
   (`pix.ts` helpers, `fishart.ts` fish sprites, `sprites.ts` small props, `pack.ts` the **Ninja Adventure
   pack** (CC0, sheets in `public/art/na/`, loaded before boot): tiles, scenery and the people, `board.ts`

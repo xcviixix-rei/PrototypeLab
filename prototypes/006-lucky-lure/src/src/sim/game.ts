@@ -139,11 +139,14 @@ export type GameEvent =
   | { t: 'fightTap'; rod: number; x: number; z: number; strong: boolean; gold: boolean }
   | { t: 'surge'; rod: number }
   | { t: 'hook'; rod: number; perfect: boolean; result: CatchResult }
-  | { t: 'miss'; rod: number; streakLost: number }
+  | { t: 'miss'; rod: number }
   | { t: 'reelStart'; rod: number; result: CatchResult }
   | { t: 'reelEnd'; rod: number; landed: boolean; result: CatchResult }
   | { t: 'catch'; rod: number; result: CatchResult; x: number; z: number }
-  | { t: 'streakTier'; tier: number; streak: number }
+  /** A hook off the gold: the streak ended at `lost` and restarts at `kept`, or was forgiven with `left` more to go. */
+  | { t: 'slip'; rod: number; forgiven: boolean; lost: number; kept: number; left: number }
+  /** `first`: the run had not been this far before. */
+  | { t: 'streakTier'; tier: number; streak: number; first: boolean }
   | { t: 'reelTap'; rod: number; left: number; total: number; rarity: number; auto: boolean; gold: boolean }
   | { t: 'reveal'; feature: string }
   | { t: 'seen'; item: string }
@@ -197,8 +200,9 @@ export class Game {
   /** Last 30 player catch values, for sizing order rewards. */
   recentCatchValues: number[] = [];
   reel: Reel | null = null;
-  streak = 0;
-  lastHookT = -999;
+  /** Perfect hooks in a row (GDD §4.7). Part of the run's save, so closing the game never costs it. */
+  get streak() { return this.run.counters.streak ?? 0; }
+  set streak(v: number) { this.run.counters.streak = v; }
   now = 0;
   event: { def: EventDef; endsAt: number } | null = null;
   selectedRod = -1;
@@ -264,8 +268,7 @@ export class Game {
     this.recentCatchValues = [];
     this.reel = null;
     this.event = null;
-    this.streak = 0;
-    this.lastStreakTier = 0;
+    this.lastStreakTier = this.streakTier();
     this.keepOffer = null;
     this.feverUntil = -1;
     this.netReadyAt = 0;
@@ -427,7 +430,7 @@ export class Game {
     if (this.reel) this.updateReel(dt);
     this.updateDecoys();
     this.updateMaw();
-    this.updateStreak(dt);
+    this.updateFever();
     this.updateGulls(dt);
     this.updateFlotsam(dt);
     this.updateAquarium(dt);
@@ -437,7 +440,7 @@ export class Game {
     this.buffs = this.buffs.filter(b => b.until > this.now);
     if (this.keepOffer && this.now > this.keepOffer.until) this.keepOffer = null;
     if (this.curseWatch && this.now >= this.curseWatch.until) {
-      if (this.streak >= this.curseWatch.streak) this.feat('cursed');
+      if (this.streak > this.curseWatch.streak) this.feat('cursed');
       this.curseWatch = null;
     }
     if (this.pendingCast && this.now > this.pendingCast.until) this.pendingCast = null;
@@ -644,7 +647,7 @@ export class Game {
     }
     this.releaseShadow(rod, true);
     this.setState(rod, 'recover');
-    this.emit({ t: 'miss', rod: rod.index, streakLost: 0 });
+    this.emit({ t: 'miss', rod: rod.index });
   }
 
   /** The player's click on a biting bobber: always hooks; Perfect at the tight point. */
@@ -681,14 +684,13 @@ export class Game {
     const dec = this.decoys.find(d => Math.hypot(d.x - x, d.z - z) <= TUNING.deep.decoyHit);
     if (dec) {
       this.decoys = this.decoys.filter(d => d !== dec);
-      const kept = this.streak * TUNING.streak.decoyKeeps;
-      const lost = Math.floor(this.streak - kept + 0.5);
-      this.streak = kept;
+      this.streak = Math.floor(this.streak * TUNING.streak.decoyKeeps);
+      this.lastStreakTier = this.streakTier();
       this.meta.stats.misses++;
       this.run.counters.noMiss = 0;
       this.decoysDodged = 0;
       this.emit({ t: 'decoy', id: dec.id, x: dec.x, z: dec.z, hit: true });
-      this.emit({ t: 'miss', rod: -1, streakLost: lost });
+      this.emit({ t: 'miss', rod: -1 });
       return;
     }
 
@@ -764,8 +766,10 @@ export class Game {
       if (perfect) this.orderProgress('perfect', 1);
       if (c.perfectRow >= 10) this.feat('perfect10');
       if (c.perfectRow >= 25) this.feat('perfect25');
-      this.addStreak((perfect ? TUNING.streak.perPerfect : TUNING.streak.perHook) + (sh?.kind === 'salmon' ? 1 : 0));
-      this.lastHookT = this.now;
+      if (perfect) this.addStreak(TUNING.streak.perPerfect + (sh?.kind === 'salmon' ? TUNING.streak.salmonBonus : 0));
+      else this.slip(rod.index);
+      const o = this.run.order;
+      if (o?.kind === 'row') { if (perfect) this.orderProgress('row', 1); else o.progress = 0; }
       if (perfect && this.tree('chain')) {
         for (const r of this.rods) if (r !== rod && r.state === 'waiting') r.biteTimer *= 0.5;
       }
@@ -859,7 +863,7 @@ export class Game {
       const secs = TUNING.mutations.cursed.seconds;
       rod.curseUntil = this.now + secs;
       this.emit({ t: 'curse', rod: rod.index, seconds: secs });
-      if (!rod.crew) this.curseWatch = { until: this.now + secs, streak: Math.floor(this.streak) };
+      if (!rod.crew) this.curseWatch = { until: this.now + secs, streak: this.streak };
     } else if (result.mutation === 'cursed') this.feat('cursed');
     // Aquarium: offer to keep Rare+ catches.
     if (result.source === 'player' && this.has('aquarium') && result.rarity >= RARE && !SPECIES_BY_ID[result.speciesId].junk) {
@@ -993,7 +997,7 @@ export class Game {
     const trophy = !sp.junk && ratio >= TUNING.size.trophyAt;
 
     let value: number;
-    const streak = o.noStreak ? 1 : this.streakMult();
+    const streak = o.noStreak ? 1 : TUNING.playerValue * this.streakMult();
     if (sp.id === 'chest') value = Math.max(100, this.incomePerSecond() * 300);
     else if (sp.id === 'barnacle') value = Math.max(1000, this.incomePerSecond() * 60);
     else if (sp.junk) value = sp.base * this.valueMult() * this.fx('pawnshop', 1);
@@ -1095,25 +1099,36 @@ export class Game {
   // ------------------------------------------------------------------ streak and Fever
 
   private addStreak(n: number) {
-    const before = this.streak;
     this.streak += n;
-    this.meta.stats.bestStreak = Math.max(this.meta.stats.bestStreak, Math.floor(this.streak));
+    this.meta.stats.bestStreak = Math.max(this.meta.stats.bestStreak, this.streak);
     const tiers = TUNING.streak.tiers;
     let tier = 0;
     for (let i = 0; i < tiers.length; i++) if (this.streak >= tiers[i]) tier = i + 1;
-    if (tier > this.lastStreakTier) this.emit({ t: 'streakTier', tier, streak: Math.floor(this.streak) });
+    if (tier > this.lastStreakTier) {
+      const c = this.run.counters, first = tier > (c.streakTier ?? 0);
+      if (first) c.streakTier = tier;
+      this.emit({ t: 'streakTier', tier, streak: this.streak, first });
+    }
     this.lastStreakTier = tier;
-    if (this.run.order?.kind === 'streak' && this.streak >= this.run.order.target) this.orderProgress('streak', this.run.order.target);
-    if (this.streak >= 25) this.feat('streak25');
-    if (this.streak >= 50) this.feat('streak50');
-    if (this.streak >= 100) this.feat('streak100');
+    for (const [id, n] of Object.entries(TUNING.streak.feats)) if (this.streak >= n) this.feat(id);
     const F = TUNING.fever;
-    if (this.tree('fever') && before < F.atStreak && this.streak >= F.atStreak && this.now >= this.feverReadyAt) {
+    if (this.tree('fever') && this.streak >= F.atStreak && this.now >= this.feverReadyAt) {
       this.feverUntil = this.now + F.seconds + this.fx('feverpitch');
       this.feverReadyAt = this.feverUntil + F.cooldown;
       this.feat('fever');
       this.emit({ t: 'fever', on: true });
     }
+  }
+
+  /** Slips the current streak still forgives (Momentum). */
+  slipsLeft() { return Math.max(0, this.fx('momentum') - (this.run.counters.slips ?? 0)); }
+  /** A hook off the gold: Momentum forgives a few, then the streak ends and Second Wind keeps part of it. */
+  private slip(rod: number) {
+    if (this.streak <= 0) return;
+    const c = this.run.counters, lost = this.streak, forgiven = this.slipsLeft() > 0;
+    if (forgiven) c.slips = (c.slips ?? 0) + 1;
+    else { this.streak = Math.floor(lost * this.fx('secondwind')); c.slips = 0; this.lastStreakTier = this.streakTier(); }
+    this.emit({ t: 'slip', rod, forgiven, lost, kept: this.streak, left: this.slipsLeft() });
   }
 
   streakTier(): number {
@@ -1124,15 +1139,10 @@ export class Game {
   }
 
   private wasFever = false;
-  private updateStreak(dt: number) {
+  private updateFever() {
     const fever = this.feverOn();
     if (this.wasFever && !fever) this.emit({ t: 'fever', on: false });
     this.wasFever = fever;
-    if (this.reel || fever) { this.lastHookT = Math.max(this.lastHookT, this.now - 1); return; }
-    if (this.streak > 0 && this.now - this.lastHookT > TUNING.streak.decayAfter + this.fx('momentum')) {
-      this.streak = Math.max(0, this.streak - TUNING.streak.decayPerSecond * (1 - this.fx('secondwind')) * dt);
-    }
-    this.lastStreakTier = Math.min(this.lastStreakTier, this.streakTier());
   }
 
   // ------------------------------------------------------------------ shadows
@@ -1375,7 +1385,6 @@ export class Game {
     const b = this.boss!;
     b.attempts++;
     this.meta.stats.snaps++;
-    this.streak = this.streak / 2;
     this.emit({ t: 'boss', phase: 0, attempt: b.attempts });
     this.bossPhase(1);
   }
@@ -1419,7 +1428,7 @@ export class Game {
     const ring = b.rings[b.idx];
     ring.result = res;
     this.emit({ t: 'bossRing', index: b.idx, x: ring.x, z: ring.z, result: res });
-    if (res !== 'miss') this.addStreak(res === 'perfect' ? TUNING.streak.perPerfect : TUNING.streak.perHook);
+    if (res === 'perfect') this.addStreak(TUNING.streak.perPerfect);
     if (b.phase === 2) {
       if (res === 'miss') { this.bossFail(); return; }
     } else {
@@ -1796,7 +1805,6 @@ export class Game {
     else if (this.tree('skippond')) { r.zone = 'river'; r.maxZone = 1; }
     if (this.meta.keptFish.length) { r.aquarium = [...this.meta.keptFish]; if (!r.specials.includes('aquarium')) r.specials.push('aquarium'); }
     this.now = 0;
-    this.lastHookT = -999;
     this.nextGullAt = 10;
     this.nextFlotsamAt = TUNING.flotsam.firstAt;
     this.nextMawAt = 40;
@@ -1884,7 +1892,9 @@ export class Game {
       return;
     }
     if (this.boss) return;
-    if (!this.run.order || this.run.order.zone !== this.run.zone) this.newOrder();
+    const o = this.run.order;
+    // An order of a kind that no longer exists (an older save) is replaced too.
+    if (!o || o.zone !== this.run.zone || !(o.kind in ORDERS.weights)) this.newOrder();
   }
 
   private newOrder() {
@@ -1904,7 +1914,7 @@ export class Game {
       o.species = sp.id;
       o.target = sp === top[0] ? 3 : sp.weight >= top[top.length - 1].weight * 2 ? 2 : 1;
     } else if (kind === 'perfect') o.target = rng.int(ORDERS.perfect[0], ORDERS.perfect[1]);
-    else o.target = Math.floor(this.streak) + rng.int(ORDERS.streakAdd[0], ORDERS.streakAdd[1]);
+    else o.target = rng.int(ORDERS.row[0], ORDERS.row[1]);
     // Reward by effort: the catches the order needs × the recent average player catch × a share.
     const E = ORDERS.effort;
     const totalW = pool.reduce((a, p) => a + p.weight, 0) || 1;
@@ -1912,7 +1922,7 @@ export class Game {
       : kind === 'rarity' ? o.target * (o.rarity === EPIC ? E.epic : E.rare)
       : kind === 'species' ? o.target * totalW / SPECIES_BY_ID[o.species!].weight
       : kind === 'perfect' ? o.target * E.perfect
-      : (o.target - Math.floor(this.streak)) * E.streak;
+      : o.target * E.row;
     const median = pool.length ? pool[Math.floor(pool.length / 2)].base : 1;
     const avg = this.recentCatchValues.length >= 5 ? this.recentCatchValues.reduce((a, v) => a + v, 0) / this.recentCatchValues.length : median * this.valueMult();
     o.reward = Math.max(1, Math.round((1 + this.fx('regulars')) * Math.max(ORDERS.rewardShare * catches * avg, ORDERS.floorCatches * median * this.valueMult())));
@@ -1931,7 +1941,7 @@ export class Game {
   private orderProgress(kind: OrderKind, n: number) {
     const o = this.run.order;
     if (!o || o.kind !== kind) return;
-    o.progress = kind === 'streak' ? Math.max(o.progress, n) : o.progress + n;
+    o.progress += n;
     if (o.progress < o.target) return;
     this.addCoins(o.reward, false, true);
     this.run.ordersDone++;
