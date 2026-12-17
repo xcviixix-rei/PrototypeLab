@@ -3,7 +3,7 @@
 import type { ZoneId } from './species';
 
 /** The styles drawn by three.js, loaded on first use. */
-export type World3DStyle = 'diorama' | 'lowpoly' | 'clay';
+export type World3DStyle = 'diorama' | 'lowpoly' | 'clay' | 'toon' | 'retro' | 'felt' | 'brick';
 export type ArtStyle = 'pixel' | 'limited' | 'side' | World3DStyle;
 
 /** Settings → Art style, in menu order. */
@@ -14,6 +14,10 @@ export const ART_STYLES: { id: ArtStyle; name: string }[] = [
   { id: 'side', name: 'Side view' },
   { id: 'lowpoly', name: 'Low-poly 3D' },
   { id: 'clay', name: 'Claymation' },
+  { id: 'toon', name: 'Cartoon sea' },
+  { id: 'retro', name: 'Retro 3D' },
+  { id: 'felt', name: 'Felt and wool' },
+  { id: 'brick', name: 'Toy bricks' },
 ];
 
 export interface Palette {

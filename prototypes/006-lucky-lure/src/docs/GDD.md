@@ -1,6 +1,6 @@
 # Lucky Lure — Game Design Document
 
-> Working title. Version 1.17 (the interface scales with the window), 2026-12-16.
+> Working title. Version 1.18 (four more art styles), 2026-12-16.
 > The numbers live in `src/data/`; this document says what they mean and what they aim at, and lists the current
 > values. They are tuned with the economy simulator (`tools/sim`) and by playtests. If the two disagree, the code is what
 > players get: fix one of them.
@@ -1065,10 +1065,10 @@ painting a zone's static layers takes 16–54 ms once, on travel. The limited pa
 frame at 1600×900, for snapping the finished frame to the palette. v1.13, at 1600×900 on the development PC: side view
 1–3 ms, pixel diorama and low-poly 3D about 2–3 ms. Not measured on integrated graphics yet.
 
-### 11.6 Art styles (v1.12, six since v1.16)
+### 11.6 Art styles (v1.12, ten since v1.18)
 
 **Settings → Art style** switches between *Full colour* (the default), *Limited palette*, *Pixel diorama (2.5D)*,
-*Side view*, *Low-poly 3D* and *Claymation*, live and saved with the settings. Every style covers the whole window in all five zones. It is a look only: rules, numbers, sounds and layout are the same.
+*Side view*, *Low-poly 3D*, *Claymation*, *Cartoon sea*, *Retro 3D*, *Felt and wool* and *Toy bricks*, live and saved with the settings. Every style covers the whole window in all five zones. It is a look only: rules, numbers, sounds and layout are the same.
 
 - **Limited palette:** each zone uses six colours from dark to light, plus red and gold (`src/data/palettes.ts`).
   Pond: teal and green. River: blue water, amber woods. Sea: blues. Deep: navy. Abyss: violet. The boat and pier
@@ -1094,11 +1094,20 @@ frame at 1600×900, for snapping the finished frame to the palette. v1.13, at 16
   (`clayzones.ts`): the River has a fall of clay ropes, a red gate standing in the water and a mill; the Sea a boat of stacked
   coils, a lighthouse and a crab; the Deep Sea an igloo, a snowman, a camp fire and penguins on the floes; the Abyss lit stone
   heads, glowing mushrooms and tentacles at the edges of the fishing water. Menus become cream clay slabs (`skin.ts`, `body.clay`).
+- **Cartoon sea, Retro 3D, Felt and wool, Toy bricks (v1.18)** use Claymation's layouts with their own materials,
+  water, light, rings and fish shadows, and their own menus (one class each on `body.clay`; Retro uses the palette skin):
+  - **Cartoon sea** (`toon.ts`): three flat tones and an ink outline, a web of foam on the water, cream menus with navy outlines.
+  - **Retro 3D** (`retro.ts`): an early console. 270 lines of picture scaled up in whole blocks, few colours with dither, corners
+    that snap to a grid, coarse shapes, haze, 15 poses a second, navy message boxes.
+  - **Felt and wool** (`felt.ts`): fuzz on every surface (six thin shells), knitted water, stitched hems and stitched fish shadows,
+    oatmeal menus sewn with red thread. The heaviest style: about 3 million triangles.
+  - **Toy bricks** (`brick.ts`, `brickkit.ts`): shapes are rounded to a grid of studs and joined into real brick sizes. Studded
+    water, minifigure crew, fish built on a finer grid, rings made of round studs, red studded menus.
 - **3D camera:** it backs off until the whole fishing water fits between the HUD's edges at any window shape. Rings and
   pips always draw on top of the scenery, so "click now" is never hidden.
 - **Loading:** the 3D styles are a separate file (`assets/world3d.js`, about 200 KB compressed), fetched only when one is
   chosen. Without WebGL the game says so and goes back to full colour.
-- The HUD, Fish Log portraits and Tide Tree map keep the full-colour pixel look in the four newer styles; in Claymation the menus around them are clay.
+- The HUD, Fish Log portraits and Tide Tree map keep the full-colour pixel look in every style but the limited palette; from Claymation on, the menus around them match the style.
 
 ---
 
@@ -1240,3 +1249,4 @@ capture mode (hides the UI, forces a Mythic).
 | 2026-12-16 | 1.15 | **The River redrawn as an autumn gorge** (§6, §11.2; feedback: make it "more distinguishable from the pond"), in all five art styles: waterfall, crags, maples, mill, visible current, log raft. Game rules and numbers unchanged |
 | 2026-12-16 | 1.16 | **Claymation art style** (§11.6): a sixth look in Settings → Art style, with clay menus. All five zones, the crew and the fish are modelled for it. Game rules and numbers unchanged |
 | 2026-12-16 | 1.17 | **The interface scales with the window** (§10.4; feedback: it was too small on big screens), with a UI size setting (Small, Normal, Large, Huge). Clearer pixel numbers: 2, 3, 5 and 8 no longer look alike, nor do B and 8. Game rules and numbers unchanged |
+| 2026-12-16 | 1.18 | **Four more art styles** (§11.6): Cartoon sea, Retro 3D, Felt and wool and Toy bricks in Settings → Art style, in all five zones with matching menus. Game rules and numbers unchanged |

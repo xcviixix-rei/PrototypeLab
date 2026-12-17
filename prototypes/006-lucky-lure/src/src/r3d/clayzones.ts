@@ -23,7 +23,7 @@ const RISE: Partial<Record<ZoneId, [number, number][]>> = {
   deep: [[0.86, -1.5], [0.97, -0.35], [1, 0.3], [1.035, 0.54], [1.08, 0.6], [9, 0.62]],
 };
 /** Where the ground changes colour, and the colours. Vertices move onto these lines, so each reads as a sheet laid on the last. */
-const COATS: Partial<Record<ZoneId, [number, string][]>> = {
+export const COATS: Partial<Record<ZoneId, [number, string][]>> = {
   river: [[0, '#8f9a94'], [1.045, '#b9b6a4'], [1.1, '#dc8f36'], [1.42, '#c97a2c']],
   sea: [[0, '#d9b274'], [1.045, '#f4dba4'], [1.2, '#a3c750'], [1.32, '#8db941']],
   deep: [[0, '#6cacdc'], [1.03, '#eef4fc'], [1.2, '#dde9f8']],
@@ -39,9 +39,11 @@ export abstract class ClayZones extends LowPoly {
   /** White coils on the water, and things that sway where they stand. */
   protected waves: T.Object3D[] = [];
   protected sway: T.Object3D[] = [];
-  private fall: T.InstancedMesh | null = null;
+  protected fall: T.InstancedMesh | null = null;
 
-  protected override kit(): ClayKit { return new ClayKit(); }
+  /** Makes a modelling kit: how far the surface is pushed about, and the size of the bumps. Other materials swap it. */
+  protected mk(lump?: number, size?: number): ClayKit { return new ClayKit(lump, size); }
+  protected override kit(): ClayKit { return this.mk(); }
   protected override mood3d(id: ZoneId): Env { return { ...ENV[id], alpha: 1, shadowA: 0.92, ...CLAY_ENV[id] }; }
   protected override build(id: ZoneId) { this.waves = []; this.sway = []; this.fall = null; return super.build(id); }
 
@@ -67,13 +69,13 @@ export abstract class ClayZones extends LowPoly {
     k.add(g.rotateZ(tilt).rotateY(ry), c, p);
   }
   /** Stands a finished piece on the water, in the list that moves it. */
-  private place(k: ClayKit, x: number, z: number, to: T.Object3D[], m: T.Material = this.solid) { const o = k.mesh(m); o.position.set(x, 0, z); this.set.add(o); to.push(o); return o; }
+  protected place(k: ClayKit, x: number, z: number, to: T.Object3D[], m: T.Material = this.solid) { const o = k.mesh(m); o.position.set(x, 0, z); this.set.add(o); to.push(o); return o; }
 
   /** White coils rolled onto the water. */
   protected ripplets(id: ZoneId, c = '#dff3f4', n = 17) {
     for (let i = 0; i < n; i++) {
       const x = -11 + hash(i, 61) * 22, z = -17.6 + i * 15.8 / n, l = 0.6 + hash(i, 63) * 1.1; if (waterEdge(id, x, z) > 0.86 || (Math.abs(x) < (id === 'pond' ? 5 : 7) && z > -5)) continue;
-      const k = new ClayKit(0.05); k.coil([[-l, 0, 0.05], [-l * 0.4, 0, -0.1], [l * 0.3, 0, 0.1], [l, 0, -0.04]], 0.085, c, t => 0.35 + 1.1 * Math.sin(Math.PI * t));
+      const k = this.mk(0.05); k.coil([[-l, 0, 0.05], [-l * 0.4, 0, -0.1], [l * 0.3, 0, 0.1], [l, 0, -0.04]], 0.085, c, t => 0.35 + 1.1 * Math.sin(Math.PI * t));
       this.place(k, x, z, this.waves, this.small).position.y = 0.02;
     }
   }
@@ -96,8 +98,8 @@ export abstract class ClayZones extends LowPoly {
   }
 
   /** One smooth sheet over the whole zone, its vertices pulled onto the shore and colour lines. */
-  private sheet(id: ZoneId) {
-    const g = new ClayKit(0.22, 1.9), C = 0.72, nx = 140, nz = 78, X0 = -nx * C / 2, Z0 = -46, coats = COATS[id]!, lines = [0.975, ...coats.slice(1).map(q => q[0])], P: V3[][] = [];
+  protected sheet(id: ZoneId) {
+    const g = this.mk(0.22, 1.9), C = 0.72, nx = 140, nz = 78, X0 = -nx * C / 2, Z0 = -46, coats = COATS[id]!, lines = [0.975, ...coats.slice(1).map(q => q[0])], P: V3[][] = [];
     const E = (x: number, z: number) => waterEdge(id, x, z);
     for (let j = 0; j <= nz; j++) {
       P[j] = [];
@@ -129,7 +131,7 @@ export abstract class ClayZones extends LowPoly {
 
   // ------------------------------------------------------------------ the River
 
-  private autumn(k: ClayKit) {
+  protected autumn(k: ClayKit) {
     const put: [number, number, number][] = [[20, -18, 4.2]], free = (x: number, z: number, r: number) => { if (put.some(p => Math.hypot(p[0] - x, p[1] - z) < (p[2] + r) * 0.93)) return false; put.push([x, z, r]); return true; };
     for (let i = 0, n = 0; i < 2600 && n < 74; i++) {
       const x = (hash(i, 21) - 0.5) * 72, z = -36 + hash(21, i) * 45, e = waterEdge('river', x, z), near = z > -4, r = near ? 0.95 + hash(i, 5) * 0.5 : 1.4 + hash(i, 5) * 0.8;
@@ -168,9 +170,9 @@ export abstract class ClayZones extends LowPoly {
     // The fall: ropes of blue and white clay hung over the edge, with lumps of foam sliding down them.
     const w = FALLS.x1 - FALLS.x0, n = 17;
     for (let i = 0; i < n; i++) { const x = FALLS.x0 + (i + 0.5) * w / n; k.coil([[x, 3.5, -23.4], [x, 3.6, -21.9], [x, 2.9, -21], [x, 1.4, -20.5], [x, -0.3, -20.2]], 0.3 + hash(i, 3) * 0.06, ['#5fc0cc', '#e6f6f4', '#8ad8da', '#45a8bc', '#c4ecea'][(i * 3 + Math.floor(hash(i, 5) * 2)) % 5]); }
-    const b = new ClayKit(0.05, 0.4); b.ball(0.2, '#ffffff', [0, 0, 0], [0.85, 2.1, 0.8], 3);
+    const b = this.mk(0.05, 0.4); b.ball(0.2, '#ffffff', [0, 0, 0], [0.85, 2.1, 0.8], 3);
     this.fall = new T.InstancedMesh(b.geometry(), this.small, 34); this.fall.frustumCulled = false; this.fall.castShadow = true; this.set.add(this.fall);
-    for (let i = 0; i < 13; i++) { const f = new ClayKit(0.08, 0.6), s = 0.42 + hash(i, 6) * 0.32; f.ball(s, '#f8fdfb', [0, 0, 0], [1.2, 0.75, 0.95], 3).ball(s * 0.6, '#e2f4f2', [s * 0.8, 0, 0.35], 1, 3); this.place(f, FALLS.x0 + 0.2 + i * w / 13, -19.5 + hash(i, 7) * 0.7, this.buoys); }
+    for (let i = 0; i < 13; i++) { const f = this.mk(0.08, 0.6), s = 0.42 + hash(i, 6) * 0.32; f.ball(s, '#f8fdfb', [0, 0, 0], [1.2, 0.75, 0.95], 3).ball(s * 0.6, '#e2f4f2', [s * 0.8, 0, 0.35], 1, 3); this.place(f, FALLS.x0 + 0.2 + i * w / 13, -19.5 + hash(i, 7) * 0.7, this.buoys); }
     // The red gate stands in the shallows, clear of the fishing water.
     const red = '#d63c26', dark = '#3d363a'; k.at(-15.7, 0, -10.6, 0.3, 1.02);
     for (const x of [-1.25, 1.25]) k.coil([[x * 1.06, -0.6, 0], [x, 1.5, 0], [x * 0.97, 3.1, 0]], 0.2, red, t => 1.15 - t * 0.2).cyl(0.34, 0.38, 0.5, dark, [x * 1.04, 0.12, 0]);
@@ -183,7 +185,7 @@ export abstract class ClayZones extends LowPoly {
     for (const x of [-1.6, 1.65]) k.box(0.85, 0.75, 0.2, '#ffdf86', [x, 1.9, 1.92]);
     for (const s of [1, -1]) for (let i = 0; i < 7; i++) { const y = 4.95 - i * 0.3, z = s * (0.2 + i * 0.37); k.coil([[-2.95, y, z], [0, y - 0.02, z], [2.95, y, z]], 0.25, i % 2 ? '#a8482e' : '#8f3c28'); }
     k.at();
-    const h = new ClayKit(0.06), R = 2.3; h.cyl(0.26, 0.26, 2.4, '#5c3622', [0, 0, -0.4], [Math.PI / 2, 0, 0]);
+    const h = this.mk(0.06), R = 2.3; h.cyl(0.26, 0.26, 2.4, '#5c3622', [0, 0, -0.4], [Math.PI / 2, 0, 0]);
     for (const z of [-0.45, 0.45]) h.coil(Array.from({ length: 16 }, (_, i): V3 => [Math.cos(i / 16 * TAU) * R, Math.sin(i / 16 * TAU) * R, z]), 0.15, '#a5622f', () => 1, true);
     for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, c = Math.cos(a), s = Math.sin(a); for (const z of [-0.45, 0.45]) h.bar([0, 0, z], [c * R, s * R, z], 0.1, 0.1, '#c68242'); h.box(0.66, 0.16, 1.15, '#e0a25a', [c * (R + 0.12), s * (R + 0.12), 0], [0, 0, a]); }
     const o = h.mesh(this.solid); o.position.set(16.3, 1.3, -16.4); this.set.add(o); this.wheel = o;
@@ -245,11 +247,11 @@ export abstract class ClayZones extends LowPoly {
     }
     k.at();
     for (const [x, z, c] of [[-10.5, -20.5, '#e84a34'], [9.5, -21, '#ffc73a'], [-15.5, -12, '#ffc73a']] as const) {
-      const b = new ClayKit(0.06); b.cyl(0.62, 0.8, 0.5, c, [0, 0.1, 0]).cyl(0.48, 0.62, 0.46, '#fff4e2', [0, 0.52, 0]).cyl(0.34, 0.48, 0.46, c, [0, 0.94, 0]).cyl(0.22, 0.34, 0.4, '#fff4e2', [0, 1.32, 0]).ball(0.2, '#ffe27a', [0, 1.62, 0]).ring(0, 0, 0, 0.95, 0.95, 0.13, '#eefcfa');
+      const b = this.mk(0.06); b.cyl(0.62, 0.8, 0.5, c, [0, 0.1, 0]).cyl(0.48, 0.62, 0.46, '#fff4e2', [0, 0.52, 0]).cyl(0.34, 0.48, 0.46, c, [0, 0.94, 0]).cyl(0.22, 0.34, 0.4, '#fff4e2', [0, 1.32, 0]).ball(0.2, '#ffe27a', [0, 1.62, 0]).ring(0, 0, 0, 0.95, 0.95, 0.13, '#eefcfa');
       this.place(b, x, z, this.buoys);
     }
   }
-  private palm(k: ClayKit, x: number, y: number, z: number, i: number) {
+  protected palm(k: ClayKit, x: number, y: number, z: number, i: number) {
     const top: V3 = [0.75, 3.1, 0]; k.at(x, y, z, i * 2.2, 1 + hash(i, 4) * 0.35); k.coil([[0, -0.1, 0], [0.12, 1.2, 0], top], 0.2, '#a9743f', t => 1.25 - t * 0.4 + 0.09 * Math.sin(t * 44));
     for (let q = 0; q < 8; q++) this.leaf(k, 1.75, 0.56, 0.62, ['#3f8f3c', '#58a844', '#74bf50'][q % 3], top, q * TAU / 8 + hash(i, q) * 0.3, 0.42);
     for (const [dx, dz] of [[0.18, 0.14], [-0.14, 0.16], [0.02, -0.2]]) k.ball(0.17, '#7a4628', [top[0] + dx, 2.98, dz], 1, 3);
@@ -290,24 +292,24 @@ export abstract class ClayZones extends LowPoly {
     for (let r = 0; r < 5; r++) { const a = 0.14 + r * 0.29, R = 1.74 * Math.cos(a), n = Math.max(4, Math.round(R * 6.28 / 0.78)); for (let i = 0; i < n; i++) { const q = (i + (r % 2) / 2) / n * TAU; k.box(R * 5.45 / n, 0.41, 0.36, ['#cfe2f6', '#b9d3ee', '#dcebfa'][(i + r) % 3], [Math.cos(q) * R, 1.7 * Math.sin(a), Math.sin(q) * R], [0, Math.PI / 2 - q, 0]); } }
     for (let i = 0; i < 7; i++) { const a = i / 6 * Math.PI; k.box(0.42, 0.36, 1.1, i % 2 ? '#cfe2f6' : '#a9c8e8', [-0.3 + Math.cos(a) * 0.72, 0.12 + Math.sin(a) * 0.86, 1.9], [0, 0, a - Math.PI / 2]); } k.ball(0.62, '#2c3f66', [-0.3, 0.2, 1.75], [1, 1.1, 0.9], 3);
     // A snowman, and the camp: a fire in a ring of stones under a rack of drying fish.
-    k.at(8.2, d - 0.1, 2.4, -0.3, 0.95); k.ball(0.8, snow, [0, 0.55, 0], [1, 0.9, 1], 4).ball(0.58, snow, [0, 1.5, 0], 1, 4).ball(0.42, snow, [0, 2.22, 0], 1, 4).coil([[0, 2.2, 0.36], [0.04, 2.18, 0.86]], 0.09, '#f5852c', t => 1.2 - t * 0.9);
-    k.ring(0, 1.92, 0, 0.42, 0.42, 0.12, '#d63c32').coil([[0.28, 1.9, 0.34], [0.34, 1.6, 0.56], [0.3, 1.3, 0.58]], 0.11, '#d63c32').cyl(0.34, 0.36, 0.5, '#33405e', [0, 2.78, 0]).cyl(0.54, 0.54, 0.1, '#33405e', [0, 2.54, 0]);
-    for (const s of [-1, 1]) k.ball(0.06, '#1c1c28', [s * 0.15, 2.32, 0.37]).coil([[s * 0.5, 1.55, 0], [s * 1, 1.85, 0.1], [s * 1.25, 2.15, 0.1]], 0.06, '#7a5030'); for (const y of [1.35, 1.6]) k.ball(0.06, '#1c1c28', [0, y, 0.58]);
+    const m = this.mk(0.08); m.at(8.2, d - 0.1, 2.4, -0.3, 0.95); m.ball(0.8, snow, [0, 0.55, 0], [1, 0.9, 1], 4).ball(0.58, snow, [0, 1.5, 0], 1, 4).ball(0.42, snow, [0, 2.22, 0], 1, 4).coil([[0, 2.2, 0.36], [0.04, 2.18, 0.86]], 0.09, '#f5852c', t => 1.2 - t * 0.9);
+    m.ring(0, 1.92, 0, 0.42, 0.42, 0.12, '#d63c32').coil([[0.28, 1.9, 0.34], [0.34, 1.6, 0.56], [0.3, 1.3, 0.58]], 0.11, '#d63c32').cyl(0.34, 0.36, 0.5, '#33405e', [0, 2.78, 0]).cyl(0.54, 0.54, 0.1, '#33405e', [0, 2.54, 0]);
+    for (const s of [-1, 1]) m.ball(0.06, '#1c1c28', [s * 0.15, 2.32, 0.37]).coil([[s * 0.5, 1.55, 0], [s * 1, 1.85, 0.1], [s * 1.25, 2.15, 0.1]], 0.06, '#7a5030'); for (const y of [1.35, 1.6]) m.ball(0.06, '#1c1c28', [0, y, 0.58]); this.set.add(m.mesh(this.solid));
     k.at(-8.3, d, 2); for (let i = 0; i < 9; i++) k.ball(0.24, i % 2 ? '#7c92b6' : '#93a8c8', [Math.cos(i * 0.698) * 0.85, 0.06, Math.sin(i * 0.698) * 0.85], [1, 0.8, 1], 3);
     for (let i = 0; i < 4; i++) { const c = Math.cos(i * 0.785) * 0.65, s = Math.sin(i * 0.785) * 0.65; k.bar([c, 0.12, s], [-c, 0.22, -s], 0.12, 0.12, '#7a4a2c'); }
     for (const s of [-1, 1]) k.bar([s * 1.5, -0.1, -0.2], [s * 1.5, 1.7, -0.2], 0.1, 0.09, '#8a5a3c'); k.bar([-1.75, 1.62, -0.2], [1.75, 1.62, -0.2], 0.08, 0.08, '#8a5a3c');
     for (const x of [-0.8, 0, 0.8]) k.ball(0.2, '#9fc0dc', [x, 1.14, -0.2], [0.7, 1.7, 0.45], 3).ball(0.15, '#86a9c9', [x, 0.76, -0.2], [1, 0.5, 0.35]); k.at();
-    const f = new ClayKit(0.04, 0.4); f.coil([[0, 0, 0], [0.05, 0.5, 0], [0, 1.1, 0]], 0.22, '#ffd24a', t => 1.2 - t);
+    const f = this.mk(0.04, 0.4); f.coil([[0, 0, 0], [0.05, 0.5, 0], [0, 1.1, 0]], 0.22, '#ffd24a', t => 1.2 - t);
     for (let i = 0; i < 6; i++) { const c = Math.cos(i * 1.047), s = Math.sin(i * 1.047); f.coil([[c * 0.3, 0, s * 0.3], [c * 0.34, 0.35, s * 0.34], [c * 0.08, 0.7 + hash(i, 2) * 0.2, s * 0.08]], 0.17, i % 2 ? '#ff7a1e' : '#ff9c2e', t => 1.2 - t * 0.95); }
     this.place(f, -8.3, 2, this.sway, this.lit).position.y = d + 0.1;
     this.kitbag(k, 4.5, 1.5);
     for (const [x, z, s, birds] of [[-14.2, -16.2, 1, 0], [14.6, -13.6, 1.2, 2], [-14.4, -4.8, 1.15, 1], [14.6, -3.6, 0.9, 1], [3.4, -23, 1.2, 0], [-1.6, -26, 0.8, 0]]) {
-      const b = new ClayKit(0.12, 0.8); b.cyl(s * 1.1, s * 1.16, 0.4, '#8cc4ec', [0, 0, 0]).cyl(s * 1.04, s * 1.1, 0.26, snow, [0, 0.22, 0]); if (!birds) b.ball(s * 0.5, '#e6f0fc', [s * 0.2, 0.42, 0], [1.1, 0.7, 1], 3);
+      const b = this.mk(0.12, 0.8); b.cyl(s * 1.1, s * 1.16, 0.4, '#8cc4ec', [0, 0, 0]).cyl(s * 1.04, s * 1.1, 0.26, snow, [0, 0.22, 0]); if (!birds) b.ball(s * 0.5, '#e6f0fc', [s * 0.2, 0.42, 0], [1.1, 0.7, 1], 3);
       for (let q = 0; q < birds; q++) this.penguin(b, (q - (birds - 1) / 2) * 0.95, 0.32, q * 0.25, x > 0 ? -1.1 + q * 0.5 : 1.1, q ? 0.8 : 1);
       this.place(b, x, z, this.buoys);
     }
   }
-  private penguin(k: ClayKit, x: number, y: number, z: number, ry: number, s: number) {
+  protected penguin(k: ClayKit, x: number, y: number, z: number, ry: number, s: number) {
     k.at(x, y, z, ry, s * 1.15); k.ball(0.4, '#2a3550', [0, 0.46, 0], [0.95, 1.2, 0.9], 4).ball(0.34, '#f8f6ee', [0, 0.42, 0.14], [0.85, 1.12, 0.76], 4).ball(0.29, '#2a3550', [0, 1.02, 0], 1, 4).coil([[0, 0.98, 0.24], [0, 0.95, 0.48]], 0.08, '#f59a2c', t => 1.2 - t * 0.8);
     for (const q of [-1, 1]) k.ball(0.11, '#f8f6ee', [q * 0.12, 1.06, 0.21], [1, 1.2, 0.6]).ball(0.045, '#14141c', [q * 0.12, 1.07, 0.28]).ball(0.16, '#222c44', [q * 0.4, 0.5, 0.02], [0.45, 1.7, 0.9], 3).ball(0.13, '#f59a2c', [q * 0.16, 0.02, 0.18], [1, 0.45, 1.5]);
     k.at();
@@ -356,7 +358,7 @@ export abstract class ClayZones extends LowPoly {
     }
     // Something large lives below: tentacles curl up at the edges of the fishing water.
     for (const [x, z, s, f] of [[-14.7, -10.5, 1.15, 1], [15, -15.8, 1.2, -1], [14.7, -4.9, 0.95, -1], [-14.6, -5, 0.8, 1]]) {
-      const b = new ClayKit(0.06), P = [[0, -0.9, 0], [f * -0.25, 0.6, 0], [f * -0.5, 1.9, 0.05], [f * -0.1, 2.9, 0.1], [f * 0.65, 2.95, 0.15], [f * 0.8, 2.35, 0.2], [f * 0.35, 2.15, 0.24]].map(p => p.map(v => v * s) as V3), cur = new T.CatmullRomCurve3(P.map(p => new T.Vector3(...p)));
+      const b = this.mk(0.06), P = [[0, -0.9, 0], [f * -0.25, 0.6, 0], [f * -0.5, 1.9, 0.05], [f * -0.1, 2.9, 0.1], [f * 0.65, 2.95, 0.15], [f * 0.8, 2.35, 0.2], [f * 0.35, 2.15, 0.24]].map(p => p.map(v => v * s) as V3), cur = new T.CatmullRomCurve3(P.map(p => new T.Vector3(...p)));
       b.coil(P, 0.46 * s, '#8a3fb4', t => 1.15 - t * 0.85).ring(0, 0.03, 0, 0.75 * s, 0.75 * s, 0.1, '#c79cf0');
       // Suckers run up the inside of the curl.
       for (let i = 0; i < 11; i++) { const t = 0.24 + i * 0.065, p = cur.getPoint(t), n = cur.getTangent(t), r = 0.46 * s * (1.15 - t * 0.85); b.ball(r * 0.4, '#f2a2dc', [p.x + n.y * f * r * 0.7, p.y - n.x * f * r * 0.7, p.z + r * 0.6], [1, 1, 0.8], 2); }
@@ -367,20 +369,20 @@ export abstract class ClayZones extends LowPoly {
   protected override lamps(id: ZoneId, k0: Kit) {
     const k = k0 as ClayKit, ab = id === 'abyss', d = this.deck(), c = ab ? ['#f07ad8', '#ffb0ee'] : ['#54c4f0', '#a4e6ff'];
     for (let i = 0; i < (ab ? 5 : 3); i++) {
-      const x = (i % 2 ? -1 : 1) * (13.9 + hash(i, 62) * 0.8), z = -18.2 + i * (ab ? 3.4 : 4.4), b = new ClayKit(0.05, 0.5);
+      const x = (i % 2 ? -1 : 1) * (13.9 + hash(i, 62) * 0.8), z = -18.2 + i * (ab ? 3.4 : 4.4), b = this.mk(0.05, 0.5);
       b.add(new T.SphereGeometry(0.5, 18, 10, 0, TAU, 0, 1.75), c[0], [0, 0.42, 0]).ring(0, 0.36, 0, 0.48, 0.48, 0.09, c[1]);
       for (let q = 0; q < 6; q++) { const u = Math.cos(q * 1.05), v = Math.sin(q * 1.05); b.coil([[u * 0.3, 0.36, v * 0.3], [u * 0.42, 0.08, v * 0.42], [u * 0.3, -0.25, v * 0.3]], 0.065, c[1]); }
       this.place(b, x, z, this.buoys, this.lit);
     }
     k.at(); k.coil([[5.3, d - 0.1, -0.6], [5.35, d + 1.4, -0.6], [5.2, d + 2.5, -0.6], [4.75, d + 2.85, -0.6], [4.4, d + 2.7, -0.6]], 0.11, '#7a4e34', t => 1.3 - t * 0.5).ball(0.3, '#7a4e34', [5.3, d + 0.05, -0.6], [1.2, 0.6, 1.2], 3).cyl(0.1, 0.26, 0.2, '#5a3a2c', [4.4, d + 2.55, -0.6]);
-    const lamp = new ClayKit(0.03); lamp.ball(0.3, ab ? '#e0b8ff' : '#ffd88a', [4.4, d + 2.25, -0.6], [1, 1.1, 1], 3); this.set.add(lamp.mesh(this.lit, false));
+    const lamp = this.mk(0.03); lamp.ball(0.3, ab ? '#e0b8ff' : '#ffd88a', [4.4, d + 2.25, -0.6], [1, 1.1, 1], 3); this.set.add(lamp.mesh(this.lit, false));
   }
 
   // ------------------------------------------------------------------ the aquarium, and movement
 
   /** A low clay basin of water instead of a glass box. */
   protected override makeTank(): T.Object3D {
-    const k = new ClayKit(0.05, 0.6), w = 0.95, l = 0.52;
+    const k = this.mk(0.05, 0.6), w = 0.95, l = 0.52;
     for (let i = 0; i < 3; i++) { const y = 0.13 + i * 0.18; k.coil([[-w, y, -l], [0, y, -l * 1.06], [w, y, -l], [w * 1.05, y, 0], [w, y, l], [0, y, l * 1.06], [-w, y, l], [-w * 1.05, y, 0]], 0.13, ['#d2694a', '#e2805a', '#efa07a'][i], () => 1, true); }
     k.box(1.9, 0.34, 1.02, '#4fb4d4', [0, 0.2, 0]).ball(0.14, '#f2d48a', [-0.62, 0.4, -0.25], [1.2, 0.6, 1]);
     k.coil([[0.6, 0.34, -0.24], [0.64, 0.6, -0.22], [0.56, 0.82, -0.24]], 0.06, '#5fae4a', t => 1.2 - t * 0.6).coil([[0.72, 0.34, -0.2], [0.78, 0.52, -0.2], [0.76, 0.66, -0.2]], 0.05, '#4c9a3e');

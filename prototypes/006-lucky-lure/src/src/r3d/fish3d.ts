@@ -12,21 +12,21 @@ const PX = 1.3 / 8;
 export interface FishGeo { body: T.BufferGeometry; tail: T.BufferGeometry | null; hinge: number; w: number; h: number }
 const cache = new Map<string, FishGeo>();
 type Make = () => Kit;
-/** `clay` gives the finer, rounder model with hand-placed patches; `mk` makes the kit it is built with. */
-export function fishGeo(id: string, clay = false, mk: Make = () => new Kit()): FishGeo {
-  const key = (clay ? 'clay:' : '') + id;
+/** `clay` gives the finer, rounder model with hand-placed patches; `mk` makes the kit it is built with, `style` names the result in the cache. */
+export function fishGeo(id: string, clay = false, mk: Make = () => new Kit(), style = ''): FishGeo {
+  const key = `${style}:${id}`;
   let g = cache.get(key);
-  if (!g) { g = SPECIAL_OF[id] ? special(SPECIAL_OF[id], id, mk, clay) : built(FISH[id] ?? FISH.mudminnow, clay, mk); cache.set(key, g); }
+  if (!g) { g = SPECIAL_OF[id] ? special(SPECIAL_OF[id], id, mk, clay) : built(FISH[id] ?? FISH.mudminnow, clay, mk, !!style); cache.set(key, g); }
   return g;
 }
 
 /** Where a clay koi's patches are pressed on: along the body, down the side, size. */
 const KOI = [[0.87, 0.02, 0.26], [0.6, 0.14, 0.36], [0.33, 0.24, 0.27], [0.1, 0.1, 0.2]];
 
-function built(f: FishDef, clay: boolean, mk: Make): FishGeo {
+function built(f: FishDef, clay: boolean, mk: Make, patches = clay): FishGeo {
   const k = mk(), t = mk(), s = PX;
   const snout = f.snout === 'sword' ? f.len * 0.28 : f.snout === 'long' ? f.len * 0.12 : 0, tailLen = f.tail === 'none' ? 1 : Math.max(3, f.len * 0.2);
-  const x0 = (tailLen - f.len / 2) * s, L = (f.len - snout - tailLen) * s, peak = f.peak ?? 0.6, fin = clay && f.pattern === 'koi' ? '#f4824a' : f.fin ?? shade(f.side, -0.15), acc = f.accent ?? shade(f.back, -0.3);
+  const x0 = (tailLen - f.len / 2) * s, L = (f.len - snout - tailLen) * s, peak = f.peak ?? 0.6, fin = patches && f.pattern === 'koi' ? '#f4824a' : f.fin ?? shade(f.side, -0.15), acc = f.accent ?? shade(f.back, -0.3);
   const half = (q: number) => {
     const tt = q < peak ? 0.5 * q / peak : 0.5 + 0.5 * (q - peak) / (1 - peak);
     let v = Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, tt))), 0.62);
@@ -53,7 +53,7 @@ function built(f: FishDef, clay: boolean, mk: Make): FishGeo {
       case 'spots': if (hash(n, 3) < 0.2 && v < 0.72) c = acc; break;
       case 'band': case 'line': case 'rainbow': if (v > 0.4 && v < 0.6 && q > 0.06 && q < 0.88) c = acc; break;
       case 'blotch': if (hash(Math.floor(i / 2), Math.round(v * 4)) < 0.4 && v < 0.7) c = acc; break;
-      case 'koi': if (clay ? KOI.some(([a, b, r]) => Math.hypot((q - a) * 2.6, v - b) < r) : hash(Math.floor(i / 2) + 4, Math.round(v * 2) + 7) < 0.5 && v < 0.75) c = acc; break;
+      case 'koi': if (patches ? KOI.some(([a, b, r]) => Math.hypot((q - a) * 2.6, v - b) < r) : hash(Math.floor(i / 2) + 4, Math.round(v * 2) + 7) < 0.5 && v < 0.75) c = acc; break;
       case 'glow': if (hash(n, 5) < 0.22 && v > 0.5) c = acc; break;
     }
     return c;

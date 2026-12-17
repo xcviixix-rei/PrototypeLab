@@ -45,10 +45,10 @@ fish, hook them and pull them in on a breathing ring, roll for rarity, and dive 
   and plank buttons from `public/art/na/ui/`, whole-number scales) over walnut panels.
   The old Three.js renderer and the 3D models were removed in v1.0.
   Screenshots come down at 800 px wide: blow up a region of the art canvas to judge pixels.
-- Six art styles (GDD §11.6, Settings → Art style; list in `src/data/palettes.ts`). `src/render/stage.ts` defines the
+- Ten art styles (GDD §11.6, Settings → Art style; list in `src/data/palettes.ts`). `src/render/stage.ts` defines the
   `Renderer` interface and swaps styles live: full colour (`r2d/view.ts`), **limited palette** (`r2d/limited.ts`,
   `ui/skin.ts`, `body.limited`), **side view** (`r2d/side.ts`), and in `r3d/` the **pixel diorama** and **low-poly 3D** on a
-  shared base, plus **claymation** (`LowPoly` built with `claykit.ts`; `clay.ts` holds the Pond, crew and fish, `clayzones.ts` the other zones) (`world.ts`: camera, water, rings, lines, leaps; `batch.ts`: instanced marks, particles, post). A new effect
+  shared base, plus **claymation** (`LowPoly` built with `claykit.ts`; `clay.ts` holds the Pond, crew and fish, `clayzones.ts` the other zones), and four built on `Clay` with their own kit, materials and `ownWater()`: `toon.ts`, `retro.ts`, `felt.ts`, `brick.ts` + `brickkit.ts`; menus in `ui/skin.ts` `SLABS`) (`world.ts`: camera, water, rings, lines, leaps; `batch.ts`: instanced marks, particles, post). A new effect
   or sim object must be drawn in `view.ts`, `side.ts` (if it overrides it) and `world.ts`. New fish need only `fishart.ts`.
 - The HUD is scaled as one layer (`ui/scale.ts`, GDD §10.4). Inside `#ui` use interface pixels: `toUi()` for world or mouse
   points, `uiBox()` instead of `getBoundingClientRect()`, `var(--uw)` / `var(--uh)` instead of `vw` / `vh`.

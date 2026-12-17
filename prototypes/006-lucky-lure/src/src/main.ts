@@ -69,7 +69,7 @@ async function boot() {
     view.shakeScale = s.shake;
     fitUi(s.uiSize);
     const styled = view.setStyle(s.art);
-    void skinUi(palette(), game.save.settings.art === 'clay');
+    void skinUi(palette(), game.save.settings.art);
     setIconPixel(true);
     document.body.classList.add('pixel-ui');
     return styled;
@@ -157,7 +157,7 @@ async function boot() {
     fade.textContent = z.name;
     await fade.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, fill: 'forwards' }).finished;
     view.setZone(z.id);
-    void skinUi(palette(), game.save.settings.art === 'clay');
+    void skinUi(palette(), game.save.settings.art);
     audio.setZone(z.index);
     shownZone = z.id;
     await new Promise(r => setTimeout(r, 350));

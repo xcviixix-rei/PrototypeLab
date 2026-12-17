@@ -74,6 +74,17 @@ const lerpHash = (x: number, y: number, z: number) => {
   return m(m(m(h(0, 0, 0), h(1, 0, 0), u), m(h(0, 1, 0), h(1, 1, 0), u), v), m(m(h(0, 0, 1), h(1, 0, 1), u), m(h(0, 1, 1), h(1, 1, 1), u), v), w) - 0.5;
 };
 
+/** Shifts every colour of a finished model, in hue, saturation and lightness. */
+export function grade(g: T.BufferGeometry, f: (h: T.HSL) => void) {
+  const a = g.attributes.color, c = new T.Color(), h = { h: 0, s: 0, l: 0 }; let was = '';
+  for (let i = 0; i < a.count; i++) {
+    const k = `${a.getX(i)},${a.getY(i)},${a.getZ(i)}`;
+    if (k !== was) { was = k; c.setRGB(a.getX(i), a.getY(i), a.getZ(i)).getHSL(h, T.SRGBColorSpace); f(h); c.setHSL(h.h, h.s, h.l, T.SRGBColorSpace); }
+    a.setXYZ(i, c.r, c.g, c.b);
+  }
+  return g;
+}
+
 export class ClayKit extends Kit {
   /** How far hands pushed the surface about, in metres, and the size of the bumps. */
   constructor(private lump = 0.09, private size = 0.9) { super(); }
@@ -113,7 +124,7 @@ export class ClayKit extends Kit {
   coil(pts: V3[], r: number, c: Tint, taper: (t: number) => number = () => 1, closed = false) {
     const L = pts.map(q => new T.Vector3(...q)), cur = L.length > 2 ? new T.CatmullRomCurve3(L, closed) : new T.LineCurve3(L[0], L[1]);
     const len = cur.getLength(), n = Math.max(L.length > 2 ? 8 : 3, Math.min(64, Math.round(len / Math.max(0.12, r * 1.2)))), k = r < 0.05 ? 6 : r < 0.2 ? 9 : 14;
-    const fr = cur.computeFrenetFrames(n, closed), pos: number[] = [], ix: number[] = [], rings: [number, number, number][] = [];
+    const fr = cur.computeFrenetFrames(n, closed), pos: number[] = [], lay: number[] = [], ix: number[] = [], rings: [number, number, number][] = [];
     if (closed) for (let i = 0; i <= n; i++) rings.push([i, 1, 0]);
     else { for (const t of [0.02, 0.5, 0.87]) rings.push([0, t, -Math.sqrt(1 - t * t)]); for (let i = 0; i <= n; i++) rings.push([i, 1, 0]); for (const t of [0.87, 0.5, 0.02]) rings.push([n, t, Math.sqrt(1 - t * t)]); }
     const P = new T.Vector3();
@@ -121,11 +132,12 @@ export class ClayKit extends Kit {
       const t = i / n, q = cur.getPoint(t), R = r * taper(t);
       for (let m = 0; m < k; m++) {
         const a = m / k * 6.28319;
-        P.copy(q).addScaledVector(fr.tangents[i], o * R).addScaledVector(fr.normals[i], Math.cos(a) * R * w).addScaledVector(fr.binormals[i], Math.sin(a) * R * w); pos.push(P.x, P.y, P.z);
+        P.copy(q).addScaledVector(fr.tangents[i], o * R).addScaledVector(fr.normals[i], Math.cos(a) * R * w).addScaledVector(fr.binormals[i], Math.sin(a) * R * w); pos.push(P.x, P.y, P.z); lay.push((len * t + o * R) / r, m / k);
         if (j < rings.length - 1) { const A = j * k + m, B = j * k + (m + 1) % k; ix.push(A, B, A + k, B, B + k, A + k); }
       }
     });
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(ix);
+    g.setAttribute('lay', new T.Float32BufferAttribute(lay, 2)); // how far along in radii, and round: felt.ts twists yarn with it
     return this.add(g, c);
   }
   /** A coil laid in a circle, flat on the ground. */

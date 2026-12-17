@@ -531,6 +531,8 @@ body.pixel-ui .tab.on { border-image: var(--btn-h); color: var(--dark); text-sha
 body.pixel-ui .tab { padding: 4px 14px; font-size: 17px; }
 body.pixel-ui .tab.pulse { animation: pulse-wood 0.9s ease-in-out 3; }
 @keyframes pulse-wood { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+/* Light text on a dark face: only the size pulses, or the label fades out on the pale half. */
+body.pixel-ui #sonarbtn.ready { animation-name: pulse-wood; }
 body.pixel-ui .item button:disabled { border-image: var(--btn-d); color: #d8c8a8; text-shadow: 0 2px 0 #46402e; box-shadow: none; filter: none; }
 body.pixel-ui .item button.eq, body.pixel-ui #netbtn.ready { filter: hue-rotate(75deg) drop-shadow(0 3px 0 rgba(0, 0, 0, 0.35)); }
 body.pixel-ui #modal button.danger { filter: hue-rotate(-14deg) saturate(1.3) drop-shadow(0 3px 0 rgba(0, 0, 0, 0.35)); }
@@ -731,6 +733,7 @@ body.limited .item.maxed button:disabled { color: var(--p-light); }
 body.limited .item .ic { background: var(--p-light) !important; }
 body.limited .item .pips i, body.limited .item .pips.bar { box-shadow: inset 0 0 0 1px var(--p-water); }
 body.limited .tab.on { text-shadow: none; }
+body.limited #pause { color: var(--p-cream); }
 body.limited .log-card.unknown, body.limited .feat { color: var(--p-leaf); }
 body.limited .feat, body.limited .log-zone, body.limited .pp, body.limited .chip { border-color: var(--p-water); }
 body.limited #order.done { background-color: var(--p-water); }
@@ -747,6 +750,7 @@ body.limited #modal select option { background: var(--p-ink); color: var(--p-cre
    Cream slabs with a brown rim (painted in skin.ts) and a round, bold system font. Rarity names keep their colours. */
 body.clay {
   --font: ui-rounded, "Arial Rounded MT Bold", "Nunito", "Segoe UI Black", "Segoe UI", system-ui, sans-serif;
+  --head: #b4461c; --rim: #8a5230; --soft: #6d4c34; --card: #fbf4e2; --slab: #f7ecd2;
   --ink: #4a2814; --dark: #43230f; --edge: #6d3f20; --paper: #f3e6c6; --panel: #f3e6c6; --well: #dcc79c;
   --wood: #b58a58; --orange: #e8792c; --gold: #ffc531; --shadow: 0 5px 8px rgba(40, 18, 4, 0.38); font-family: var(--font);
 }
@@ -762,7 +766,7 @@ body.clay .item button:not(:disabled) { border-image: var(--btn-h); }
 body.clay .item button:disabled, body.clay .item.maxed button:disabled, body.clay .tree-zoom button:disabled { color: #8d7a5c; text-shadow: none; filter: none; }
 body.clay .item button.eq { filter: hue-rotate(60deg) drop-shadow(0 4px 4px rgba(40, 18, 4, 0.4)); }
 body.clay #panel h2 button.close { border-width: 10px; width: 38px; height: 38px; padding: 0; line-height: 1; color: var(--ink); text-shadow: none; filter: none; }
-body.clay #panel h2, body.clay #modal .box h2, body.clay .tree-title, body.clay #banner, body.clay .tree-tip .tn { color: #b4461c; text-shadow: none; }
+body.clay #panel h2, body.clay #modal .box h2, body.clay .tree-title, body.clay #banner, body.clay .tree-tip .tn { color: var(--head); text-shadow: none; }
 body.clay #panel h2 { box-shadow: inset 0 -3px 0 #e0cda2; }
 body.clay #panel, body.clay #modal .box, body.clay .pill, body.clay .card { border-radius: 22px !important; }
 body.clay #panel, body.clay #modal .box { border-width: 17px; }
@@ -770,31 +774,31 @@ body.clay .pill, body.clay .card, body.clay #order, body.clay .tree-tip, body.cl
 body.clay #panel, body.clay #modal .box, body.clay .pill, body.clay .card, body.clay #order, body.clay .tree-tip, body.clay #netbtn, body.clay #sonarbtn, body.clay #conch, body.clay #banner, body.clay .tree-title, body.clay .tree-pearls, body.clay .tree-legend, body.clay #coach { background: none; box-shadow: none; filter: drop-shadow(0 4px 5px rgba(40, 18, 4, 0.38)); }
 body.clay .pill, body.clay .tree-pearls { padding-top: 0; padding-bottom: 0; }
 body.clay .item, body.clay .log-card, body.clay .feat, body.clay .buff { border-radius: 14px !important; }
-body.clay .item, body.clay .log-card:not(.unknown), body.clay .feat.got { background: #fbf4e2; box-shadow: inset -2px -3px 4px rgba(120, 80, 30, 0.28), inset 2px 2px 3px #fff, 0 2px 3px rgba(80, 45, 10, 0.25); }
+body.clay .item, body.clay .log-card:not(.unknown), body.clay .feat.got { background: var(--card); box-shadow: inset -2px -3px 4px rgba(120, 80, 30, 0.28), inset 2px 2px 3px #fff, 0 2px 3px rgba(80, 45, 10, 0.25); }
 body.clay .item:hover { background: #fffaf0; }
 body.clay .item.can { box-shadow: inset 0 0 0 3px #ffc531, inset -3px -5px 4px rgba(190, 120, 0, 0.25), 0 2px 3px rgba(80, 45, 10, 0.25); }
 body.clay .item.maxed { background: #dfe9bf; }
 body.clay .item.new { animation: newitem 1.2s ease-out; }
 body.clay .item .name, body.clay .item:not(.can):not(.maxed):not(.owned) .name { color: var(--ink); }
-body.clay .item .desc { color: #6d4c34; opacity: 1; }
-body.clay .item .lvl, body.clay .item .pips.bar em { color: #6d4c34; }
+body.clay .item .desc { color: var(--soft); opacity: 1; }
+body.clay .item .lvl, body.clay .item .pips.bar em { color: var(--soft); }
 body.clay .item .lvl, body.clay .item .ic, body.clay .chip, body.clay .tree-tip .rk { border-radius: 8px !important; }
 body.clay .item .pips i, body.clay .coin, body.clay .pearl, body.clay .tab .dot { border-radius: 50% !important; }
 body.clay .coin { background: radial-gradient(circle at 34% 28%, #fff2b4 0 12%, #ffcb3a 34%, #e79a14 88%) !important; border: 0; box-shadow: 0 2px 3px rgba(60, 25, 0, 0.45); }
 body.clay .pearl { background: radial-gradient(circle at 34% 28%, #fff 0 16%, #e9dcfb 45%, #a993d6 92%) !important; border: 0; box-shadow: 0 2px 3px rgba(60, 25, 0, 0.45); }
 body.clay .log-card.unknown, body.clay .feat { color: #a08c6a; border-color: #cdb788; }
-body.clay .log-zone { color: #b4461c; }
-body.clay .toast, body.clay #hint { border-radius: 16px !important; background: #f7ecd2; box-shadow: var(--shadow); border-color: #8a5230; }
-body.clay .toast b, body.clay #conch b { color: #b4461c; }
-body.clay #streak .bar { border-radius: 16px !important; border-color: #8a5230; box-shadow: inset 2px 3px 5px rgba(80, 40, 0, 0.45), var(--shadow); }
-body.clay .buff { border-color: #8a5230; box-shadow: var(--shadow); }
-body.clay #travelfade { background: #5a3018; color: #f7ecd2; }
+body.clay .log-zone { color: var(--head); }
+body.clay .toast, body.clay #hint { border-radius: 16px !important; background: var(--slab); box-shadow: var(--shadow); border-color: var(--rim); }
+body.clay .toast b, body.clay #conch b { color: var(--head); }
+body.clay #streak .bar { border-radius: 16px !important; border-color: var(--rim); box-shadow: inset 2px 3px 5px rgba(80, 40, 0, 0.45), var(--shadow); }
+body.clay .buff { border-color: var(--rim); box-shadow: var(--shadow); }
+body.clay #travelfade { background: #5a3018; color: var(--slab); }
 body.clay #modal select, body.clay #modal textarea { border-radius: 10px !important; background: #fffaf0; }
 body.clay #modal { background: rgba(60, 30, 10, 0.45); }
 body.clay .tree-tip .rk { color: #7d6546; }
 body.clay .tree-tip .rk.got { color: #3f7a20; }
 body.clay .tree-tip .tl { color: #b4301c; }
-body.clay .tree-legend button:hover { color: #b4461c; }
+body.clay .tree-legend button:hover { color: var(--head); }
 body.clay #tree .node .tags span { color: #fff; }
 body.clay #tree .node.available .cost, body.clay #tree .node.owned .rank { color: var(--dark); }
 body.clay #netbtn, body.clay #sonarbtn, body.clay #conch { color: var(--ink); text-shadow: none; }
@@ -802,10 +806,27 @@ body.clay #streak .count { font-size: 13px; white-space: nowrap; }
 body.clay #streak .mult { font-size: 17px; }
 body.clay #coach { color: var(--ink); }
 body.clay #coach .ok { color: var(--ink); text-shadow: none; }
-body.clay #netbtn.ready { filter: hue-rotate(70deg) saturate(2) drop-shadow(0 4px 5px rgba(40, 18, 4, 0.38)); }
+body.clay #netbtn.ready { background: none; animation-name: pulse-wood; filter: hue-rotate(70deg) saturate(2) drop-shadow(0 4px 5px rgba(40, 18, 4, 0.38)); }
 body.clay #netbtn.armed, body.clay #sonarbtn.on { border-image: var(--btn-h); }
 body.clay #order.done { filter: hue-rotate(45deg) saturate(1.5) drop-shadow(0 4px 5px rgba(40, 18, 4, 0.38)); }
-body.clay #coach b { color: #b4461c; }
+body.clay #coach b { color: var(--head); }
+
+/* Cartoon sea, Felt and wool and Toy bricks use the same slabs with their own paint (skin.ts), colours and type. */
+body.toon {
+  --font: "Arial Rounded MT Bold", ui-rounded, "Nunito", "Segoe UI Black", "Arial Black", system-ui, sans-serif;
+  --head: #1668c8; --rim: #122148; --soft: #43537c; --card: #ffffff; --slab: #fff6df; --ink: #122148; --dark: #0c1734; --edge: #122148; --paper: #fff6df; --panel: #fff6df; --well: #cfe8f4; --wood: #7fb4d8;
+}
+body.felt {
+  --font: "Comic Sans MS", "Chalkboard SE", "Comic Neue", ui-rounded, system-ui, sans-serif; font-weight: 700;
+  --head: #b03a24; --rim: #5a3420; --soft: #6b4a34; --card: #f8f0de; --slab: #f1e7d0; --ink: #4a2818; --dark: #3c2014; --edge: #5a3420; --paper: #eee2c8; --panel: #eee2c8; --well: #d4c4a0;
+}
+body.brick {
+  --font: "Arial Black", "Segoe UI Black", Impact, system-ui, sans-serif;
+  --head: #c4231a; --rim: #a81c14; --soft: #55585c; --card: #ffffff; --slab: #f4f2ec; --ink: #1c1e22; --dark: #141518; --edge: #8c1610; --paper: #f4f2ec; --panel: #f4f2ec; --well: #d4d6d8; --wood: #9aa0a6;
+}
+body.brick .item, body.brick .log-card, body.brick .feat, body.brick .buff, body.brick .toast, body.brick #hint { border-radius: 4px !important; }
+body.brick #panel, body.brick #modal .box, body.brick .pill, body.brick .card { border-radius: 4px !important; }
+body.brick { letter-spacing: -0.02em; }
 
 /* ---------- Prototype Lab back link: a small chip, as in 001, because the game fills the window. */
 .lab-chip { transform: scale(var(--ui-scale, 1)); transform-origin: 100% 100%; position: fixed; right: 12px; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 4px 10px;

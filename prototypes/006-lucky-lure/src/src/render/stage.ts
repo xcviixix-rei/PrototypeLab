@@ -37,7 +37,7 @@ export interface Renderer {
   info(): string;
 }
 
-const IS_3D = (s: ArtStyle): s is World3DStyle => s === 'diorama' || s === 'lowpoly' || s === 'clay';
+const IS_3D = (s: ArtStyle): s is World3DStyle => s !== 'pixel' && s !== 'limited' && s !== 'side';
 
 export class Stage {
   shakeScale = 1; rise = 0; rain = 0; glow = 0;

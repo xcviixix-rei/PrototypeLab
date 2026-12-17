@@ -2,7 +2,7 @@
 // always keeps the whole fishing water in view, the water, fish shadows, rings, rods and lines, leaping
 // catches, particles, weather and lights. A style (diorama.ts, lowpoly.ts) supplies the scenery and the models.
 import * as T from 'three';
-import { Chips, FishMarks, Marks, NET, Post, SQUARE, Tube, col } from './batch';
+import { Chips, FishMarks, Marks, NET, Post, SQUARE, Tube, col, type Look } from './batch';
 import { ROD_SPOTS, waterEdge } from '../r2d/board';
 import { CATCH_FX, ROD_COLORS, SHADOW_SCALE } from '../r2d/view';
 import { figurePose, moodFor, type FigurePose, type Mood } from '../r2d/pose';
@@ -27,8 +27,11 @@ export interface Env {
   water: [string, string, string, string]; glint: string; alpha: number; bed: string;
   foam: string; shadow: string; shadowA: number; line: string;
 }
-/** How a style looks at the world. `clay` lights every mark and the water as modelled clay. */
-export interface ViewOpts { fov: number; pitch: number; yaw: number; tilt: number; wave: number; top: number; clay?: boolean }
+/** How a style looks at the world. `look` picks what marks are made of, `rows` a low picture height (Retro 3D),
+ *  `flat` shows colours as painted (no tone curve, no vignette). */
+export interface ViewOpts { fov: number; pitch: number; yaw: number; tilt: number; wave: number; top: number; look?: Look; rows?: number; flat?: boolean }
+/** A style's own water: its material, GLSL helpers, and the code that sets `wc` (colour), `nC` (normal) and `aur` from `vW`. */
+export interface OwnWater { mat: T.Material; head: string; body: string; lit?: string; uniforms?: Record<string, T.IUniform> }
 export interface Figure { obj: T.Object3D; update(p: FigurePose, dx: number, dz: number, time: number, busy: boolean): void }
 /** A fish lies along +x, nose first, centred, seen from +z. */
 export interface FishModel { obj: T.Object3D; tick(time: number, flash: boolean): void }
@@ -103,14 +106,14 @@ export abstract class World3D implements Renderer {
   constructor(public canvas: HTMLCanvasElement, private view: ViewOpts, px: number, chip: T.BufferGeometry) {
     this.r = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: location.search.includes('capture') });
     this.r.info.autoReset = false; this.r.shadowMap.enabled = true; this.r.shadowMap.type = T.PCFShadowMap;
-    this.r.toneMapping = T.ACESFilmicToneMapping; this.r.toneMappingExposure = 1.12;
+    this.r.toneMapping = view.flat ? T.NoToneMapping : T.ACESFilmicToneMapping; this.r.toneMappingExposure = 1.12;
     this.cam = new T.PerspectiveCamera(view.fov, 1, 1, 220);
-    this.post = new Post(this.r, view.tilt);
+    this.post = new Post(this.r, view.tilt, view.rows ?? 0, !!view.flat);
     const s = this.sun;
     s.castShadow = true; s.shadow.mapSize.set(2048, 2048); Object.assign(s.shadow.camera, { left: -27, right: 27, top: 24, bottom: -24, near: 1, far: 90 });
     s.shadow.bias = -0.0006; s.shadow.normalBias = 0.09; s.position.set(-20, 27, -15); s.target.position.set(0, 0, -8);
-    const clay = view.clay;
-    this.low = new Marks(160, px, false, 5, clay); this.top = new Marks(96, px, true, 20, clay); this.fish = new FishMarks(64, px, clay); this.chips = new Chips(1200, chip, clay ? new T.MeshLambertMaterial() : undefined);
+    const look = view.look, solid = look === 'clay' || look === 'felt' || look === 'brick';
+    this.low = new Marks(160, px, false, 5, look); this.top = new Marks(96, px, true, 20, look); this.fish = new FishMarks(64, px, look); this.chips = new Chips(1200, chip, solid ? new T.MeshLambertMaterial() : undefined);
     this.u.uPx.value = px; this.u.uWave.value = view.wave;
     this.drops = new T.LineSegments(new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(new Float32Array(320 * 6), 3)), new T.LineBasicMaterial({ color: '#dcebff', transparent: true, opacity: 0.6 }));
     this.drops.frustumCulled = false; this.drops.visible = false;
@@ -118,7 +121,7 @@ export abstract class World3D implements Renderer {
     for (let i = 0; i < 320; i++) { const x = (Math.random() - 0.5) * 50, y = Math.random() * 16, z = -30 + Math.random() * 36; p.setXYZ(i * 2, x, y, z); p.setXYZ(i * 2 + 1, x - 0.12, y + 0.7, z); }
     (this.sky.material as T.ShaderMaterial).uniforms.bands.value = px ? 1 : 0; this.sky.frustumCulled = false; this.sky.renderOrder = -1;
     this.scene.add(this.sky, this.set, this.hemi, s, s.target, this.lamp, this.low.mesh, this.top.mesh, this.fish.mesh, this.chips.mesh, this.drops);
-    this.rayTex = clay ? clayRays() : rays(px > 0);
+    this.rayTex = look === 'clay' || look === 'felt' ? clayRays() : rays(px > 0 || look === 'retro');
     this.resize();
   }
 
@@ -219,8 +222,10 @@ export abstract class World3D implements Renderer {
   /** The style's own map of metres to shore (diorama: its banks follow tiles, not the smooth outline). */
   protected shoreMap(t: T.Texture, x0: number, z0: number, w: number, d: number) { this.u.uShore.value = t; this.u.uBox.value.set(x0, z0, w, d); }
 
-  /** GLSL for `vec4 clayAt(vec3 p, vec3 n)`: slope of the clay's dents and prints, and its shade. */
-  protected clayWater(_m: { uniforms: Record<string, T.IUniform> }): string { return ''; }
+  /** Water made of something else (clay, wool, bricks, paint), or null for real water. */
+  protected ownWater(): OwnWater | null { return null; }
+  /** Things fixed to the water's surface that share its material (the studs of brick water). */
+  protected onWater(_m: T.Material, _id: ZoneId) {}
 
   private makeWater(id: ZoneId) {
     if (id !== 'pond') this.outline(id);
@@ -231,15 +236,15 @@ export abstract class World3D implements Renderer {
       const q = g.attributes.position; for (let i = 0; i < q.count; i++) q.setXYZ(i, q.getX(i) + (hash(i, 1) - 0.5) * seg * 0.6, 0, q.getZ(i) + (hash(1, i) - 0.5) * seg * 0.6);
       g = g.toNonIndexed();
     }
-    const clay = !!this.view.clay;
-    const m = this.px ? new T.MeshLambertMaterial() : clay ? new T.MeshStandardMaterial({ roughness: 0.6 }) : new T.MeshPhongMaterial({ flatShading: true, shininess: 60, specular: '#26343a' });
-    m.transparent = true; m.opacity = clay ? 1 : this.env.alpha;
+    const own = this.ownWater();
+    const m = own ? own.mat : this.px ? new T.MeshLambertMaterial() : new T.MeshPhongMaterial({ flatShading: true, shininess: 60, specular: '#26343a' });
+    m.transparent = true; m.opacity = own ? 1 : this.env.alpha;
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, this.u);
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; uniform float uT,uWave;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec3 w0=(modelMatrix*vec4(position,1.)).xyz; if(uWave>0.){ float n=fract(sin(dot(floor(w0.xz*3.),vec2(12.9,78.2)))*43758.5)*6.28; transformed.y+=uWave*(sin(uT*1.1+n)+.6*sin(w0.x*.7+uT*.9)+.6*sin(w0.z*.9-uT*.7)); } vW=w0;');
+      Object.assign(s.uniforms, this.u, own?.uniforms);
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW,vNw; uniform float uT,uWave;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec3 w0=position;\n#ifdef USE_INSTANCING\nw0=(instanceMatrix*vec4(w0,1.)).xyz;\n#endif\nw0=(modelMatrix*vec4(w0,1.)).xyz; if(uWave>0.){ float n=fract(sin(dot(floor(w0.xz*3.),vec2(12.9,78.2)))*43758.5)*6.28; transformed.y+=uWave*(sin(uT*1.1+n)+.6*sin(w0.x*.7+uT*.9)+.6*sin(w0.z*.9-uT*.7)); } vW=w0; vNw=normal;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vW; uniform float uT,uPx,uZone,uDark,uLift,uGlow,uAur; uniform vec3 uC[4],uGlint,uFoam; uniform vec4 uPool[4],uBox; uniform sampler2D uShore,uEdge;
+        varying vec3 vW,vNw; uniform float uT,uPx,uZone,uDark,uLift,uGlow,uAur; uniform vec3 uC[4],uGlint,uFoam; uniform vec4 uPool[4],uBox; uniform sampler2D uShore,uEdge;
         float h2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
         float edgeAt(vec2 p){ float r=.5;
           if(uZone<.5){ float a=atan(p.y+10.1,p.x),w=1.+.028*sin(a*5.+.7)+.016*sin(a*9.+2.1); r=pow(pow(abs(p.x)/15.4,5.)+pow(abs(p.y+10.1)/9.95,5.),.2)/w; }
@@ -247,7 +252,7 @@ export abstract class World3D implements Renderer {
           return r; }
         float depAt(vec2 p){ float e=edgeAt(p); return (uZone<1.5?1.-e:min(.36+clamp(-p.y/60.,-.1,.5),(1.-e)*(uDark>.5?3.:1.7)))+.05*sin(p.x*.65+p.y*.5)+.04*sin(p.y*1.05-p.x*.5)+.015*sin(p.x*2.3+p.y*1.7); }
         float poolAt(vec4 q,vec2 p){ float d=distance(q.xy,p)/q.z; return q.w*(uPx>0.?(d<.64?1.:d<.82?.6:d<1.?.3:0.):1.-smoothstep(.5,1.,d)); }`)
-        .replace(clay ? '#include <none>' : '#include <map_fragment>', `
+        .replace(own ? '#include <none>' : '#include <map_fragment>', `
         vec2 p=uPx>0.?(floor(vW.xz*uPx)+.5)/uPx:vW.xz; vec2 c8=floor(vW.xz*uPx); float e=edgeAt(p);
         float dep=uZone<1.5?1.-e:min(.36+clamp(-p.y/60.,-.1,.5),(1.-e)*(uDark>.5?3.:1.7)); dep+=.05*sin(p.x*.65+p.y*.5+uT*.15)+.04*sin(p.y*1.05-p.x*.5-uT*.1);
         vec3 gold=vec3(1.,.68,.16),gli=mix(uGlint,gold,uGlow*.8); vec3 wc; float flow=uZone>.5&&uZone<1.5?uT*1.1:uT*.12;
@@ -266,26 +271,13 @@ export abstract class World3D implements Renderer {
         .replace('#include <opaque_fragment>', `
         if(uDark>.5){ float l=0.; for(int i=0;i<4;i++) l=max(l,poolAt(uPool[i],p)); outgoingLight*=mix(.36+uLift*.5,1.25,l); }
         outgoingLight+=aur*.22;
-        #include <opaque_fragment>`)
-        .replace(clay ? '#include <normal_fragment_maps>' : '#include <none>', 'normal=normalize((viewMatrix*vec4(nC,0.)).xyz);');
-      if (clay) {
-        // Sheets of blue clay laid on each other: each depth has a pressed edge that catches the light.
-        s.fragmentShader = this.clayWater(s) + s.fragmentShader
-          .replace('#include <map_fragment>', `
-          vec2 p=vW.xz; float e=edgeAt(p),flow=uZone>.5&&uZone<1.5?uT*1.1:0.; vec3 gold=vec3(1.,.68,.16),nC=vec3(0.,1.,0.);
-          float dep=depAt(p),q0=.2; vec2 g=vec2(depAt(p+vec2(q0,0.))-dep,depAt(p+vec2(0.,q0))-dep)/q0; float gl=max(length(g),.02); g/=gl;
-          vec3 wc=uC[0]; float lip=0.,drop=0.; for(int i=0;i<3;i++){ float m=(dep-(i==0?.13:i==1?.3:.52))/gl; wc=mix(wc,uC[i+1],smoothstep(-.02,.02,m)); lip+=smoothstep(-.02,.0,m)*smoothstep(.2,.02,m); drop+=smoothstep(-.2,0.,m)*step(m,0.); }
-          float lit=dot(-g,vec2(-.8,-.6)); wc*=1.+lip*(lit*.3+.06)-drop*(.16-lit*.14);
-          vec4 cl=clayAt(vW,vec3(0.,1.,0.)); wc*=.9+.2*cl.w; nC=normalize(vec3(0.,1.,0.)-vec3(cl.x,0.,cl.z)-vec3(g.x,0.,g.y)*lip*.35);
-          if(uZone>.5&&uZone<1.5){ float s=sin(p.y*5.3+sin(p.x*.35-flow*.35)*1.6)*sin((p.x-flow*1.6)*.55+sin(p.y*1.9)*2.); wc=mix(wc,uGlint,smoothstep(.9,.95,s)*.75); }
-          wc=mix(wc,wc*gold*1.5,uGlow*.35);
-          vec3 aur=vec3(0.); if(uAur>.5) for(int i=0;i<3;i++){ float f=float(i),y=-16.5+f*3.6+1.3*sin(p.x*.22+uT*.25+f*2.)+.5*sin(p.x*.7-uT*.4),w=1.+.6*sin(p.x*.4+uT*.6+f),b=1.-abs(p.y-y)/w; aur+=smoothstep(0.,.3,b)*(i==0?vec3(.1,.75,.45):i==1?vec3(.1,.5,.7):vec3(.4,.2,.75)); }
-          diffuseColor.rgb=wc;`);
-      }
+        #include <opaque_fragment>`.replace('', own?.lit ?? ''))
+        .replace(own ? '#include <normal_fragment_maps>' : '#include <none>', 'normal=normalize((viewMatrix*vec4(nC,0.)).xyz);');
+      if (own) s.fragmentShader = own.head + s.fragmentShader.replace('#include <map_fragment>', own.body);
     };
     const q = new T.Mesh(g, m);
     q.position.set(0, 0, cz); q.receiveShadow = true; q.renderOrder = 2;
-    this.set.add(q);
+    this.set.add(q); if (own) this.onWater(m, id);
     const bed = new T.Mesh(new T.PlaneGeometry(260, 200).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: this.env.bed }));
     bed.position.set(0, -9, -30); this.set.add(bed);
     if (!this.u.uShore.value) this.u.uBox.value.set(0, 0, 0, 0);
@@ -364,8 +356,8 @@ export abstract class World3D implements Renderer {
       if (glows) [c, al] = s.kind === 'lantern' ? ['#7af0ff', 0.85] : this.zone === 'abyss' ? ['#9a5aff', 0.6] : g.sonarOn() ? ['#4aa8ff', 0.65] : ['#3a80c0', 0.55];
       if (s.kind === 'deepmaw') [c, al] = ['#0c0418', 0.95];
       if (s.kind === 'salmon') [c, al] = ['#5a1e16', 0.65];
-      const len = this.len(s), wig = Math.sin(this.time * (s.rod >= 0 ? 9 : 5) + this.phase.get(s.id)!) * 0.18;
-      this.fish.put(s.x, 0.09, s.z, s.heading, len, len * 0.44, wig, c, al * fade, s.glow ? '#ffd84a' : s.kind === 'deepmaw' ? '#9a4aff' : null, fade * (0.55 + 0.35 * Math.sin(this.time * 4)));
+      const len = this.len(s), lift = this.view.look === 'brick' ? 0.04 : 0, wig = Math.sin(this.time * (s.rod >= 0 ? 9 : 5) + this.phase.get(s.id)!) * 0.18;
+      this.fish.put(s.x, 0.09 + lift, s.z, s.heading, len, len * 0.44, wig, c, al * fade, s.glow ? '#ffd84a' : s.kind === 'deepmaw' ? '#9a4aff' : null, fade * (0.55 + 0.35 * Math.sin(this.time * 4)));
       if (s.kind === 'deepmaw') {
         const k = Math.cos(s.heading), n = Math.sin(s.heading), open = 0.6 + 0.4 * Math.sin(this.time * 2.2);
         for (const [ex, ez] of [[0.38, 0.06], [0.38, -0.06], [0.34, 0.1], [0.34, -0.1], [0.3, 0.05], [0.3, -0.05]]) this.low.disc(s.x + (ex * k - ez * n) * len, 0.12, s.z + (ex * n + ez * k) * len, 0.22, '#ffd040', fade * open, 1.8);
@@ -377,7 +369,7 @@ export abstract class World3D implements Renderer {
 
   /** Everything flat: ripples, rings and their pips, decoys, the boss, the net, the sonar wave. */
   private drawMarks(g: Game, dt: number) {
-    const low = this.low, top = this.top, foam = this.env.foam, Y = 0.1;
+    const low = this.low, top = this.top, foam = this.env.foam, Y = this.view.look === 'brick' ? 0.15 : 0.1; // above the studs
     for (const r of this.ripples) r.t += dt;
     this.ripples = this.ripples.filter(r => r.t < 0.9);
     for (const r of this.ripples) {
@@ -438,7 +430,7 @@ export abstract class World3D implements Renderer {
     let q = this.rigs[i];
     if (!q) {
       const rodMat = new T.MeshLambertMaterial({ color: '#a0703a' });
-      q = { holder: this.makeHolder(), rod: new Tube(0.085, 0.04, rodMat, true), line: new Tube(0.022, 0.022, new T.MeshBasicMaterial({ color: this.env.line }), false), bob: this.makeBobber(), rodMat, fig: null, look: null };
+      q = { holder: this.makeHolder(), rod: new Tube(0.085, 0.04, rodMat, true), line: new Tube(this.view.rows ? 0.05 : this.view.look === 'felt' ? 0.04 : 0.022, this.view.rows ? 0.05 : this.view.look === 'felt' ? 0.04 : 0.022, new T.MeshBasicMaterial({ color: this.env.line }), false), bob: this.makeBobber(), rodMat, fig: null, look: null };
       q.rod.mesh.renderOrder = 6; q.line.mesh.renderOrder = 6;
       this.scene.add(q.holder, q.rod.mesh, q.line.mesh, q.bob);
       this.rigs[i] = q;
