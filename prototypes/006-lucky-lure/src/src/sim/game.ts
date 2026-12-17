@@ -1,21 +1,21 @@
-// Pure game simulation: rods, shadows, rolls, streak, economy, crew, prestige. No rendering imports (GDD §13).
+// Pure game simulation: the rod, traps, shadows, rolls, streak, economy, prestige. No rendering imports (GDD §13).
 import { TUNING, type ShadowSize, SHADOW_SIZES } from '../data/tuning';
 import { RARITIES, rarityWeights, RARE, EPIC, LEGENDARY, MYTHIC } from '../data/rarity';
 import { SPECIES, SPECIES_BY_ID, type SpeciesDef, type ZoneId } from '../data/species';
-import { ZONES, ZONE_BY_ID } from '../data/zones';
-import { UPGRADES, BAITS, RODS, ROD_SLOTS, SPECIALS, CREW, upgradeCost, strongLineMult, biteTimeMult, type ShopTab, type CrewDef } from '../data/shop';
+import { ZONES, ZONE_BY_ID, TRAP_SPOTS, TRAP_ZONE } from '../data/zones';
+import { UPGRADES, BAITS, RODS, TRAP_COSTS, SPECIALS, upgradeCost, strongLineMult, biteTimeMult, type ShopTab } from '../data/shop';
 import { EVENTS, EVENT_TIMING, type EventDef } from '../data/events';
 import { TREE, TREE_BY_ID, RESPEC_COST, parseReq } from '../data/tree';
 import { FEAT_BY_ID } from '../data/feats';
 import { Rng } from './rng';
 import { ORDERS, type OrderKind, type OrderState } from '../data/orders';
-import { type SaveState, type AquaFish, newSave, newRun, MARK, MARK_BITS, MARK_PEARLS } from './state';
+import { type SaveState, type AquaFish, type TrapFish, newSave, newRun, newTrap, MARK, MARK_BITS, MARK_PEARLS } from './state';
 
 /** Highest zone index whose content is built. Raised as later build phases land. */
 export const CONTENT_MAX_ZONE = 4;
 
 export type RodState = 'ready' | 'casting' | 'waiting' | 'bitehold' | 'bite' | 'landing' | 'reel' | 'reveal' | 'recover';
-export type CatchSource = 'player' | 'crew' | 'net';
+export type CatchSource = 'player' | 'trap' | 'net';
 
 export interface CatchResult {
   speciesId: string;
@@ -57,12 +57,6 @@ export interface Rod {
   rippleTimes: number[];
   rippleCount: number;
   pending: CatchResult | null;
-  /** Crew member working this rod, or null for the player. */
-  crew: string | null;
-  crewT: number;
-  crewHookAt: number;
-  crewReelEnd: number;
-  droneT: number;
   curseUntil: number;
   /** Bonus luck for this cast: upstream presentation, a lucky (glowing) shadow. */
   castLuck: number;
@@ -171,7 +165,11 @@ export type GameEvent =
   | { t: 'bossRing'; index: number; x: number; z: number; result: 'perfect' | 'good' | 'miss' }
   | { t: 'deepmaw'; result: CatchResult; x: number; z: number }
   | { t: 'order'; order: OrderState; done: boolean; pearl: boolean }
-  | { t: 'prestige'; pearls: number };
+  | { t: 'prestige'; pearls: number }
+  | { t: 'trapFish'; trap: number; rarity: number; count: number; capacity: number; chain: boolean }
+  | { t: 'trapFull'; trap: number }
+  | { t: 'trapHaul'; trap: number; fish: CatchResult[]; total: number; full: boolean; auto: boolean; travel: boolean }
+
 
 export interface ShopEntry {
   id: string;
@@ -205,7 +203,6 @@ export class Game {
   set streak(v: number) { this.run.counters.streak = v; }
   now = 0;
   event: { def: EventDef; endsAt: number } | null = null;
-  selectedRod = -1;
   events: GameEvent[] = [];
   /** Highest zone with built content; the economy sim raises it to measure later travel. */
   contentMaxZone = CONTENT_MAX_ZONE;
@@ -234,7 +231,6 @@ export class Game {
   private nextFlotsamId = 1;
   private nextFlotsamAt: number = TUNING.flotsam.firstAt;
   private income: { t: number; v: number }[] = [];
-  private crewIncome: { t: number; v: number }[] = [];
   private pendingCast: { x: number; z: number; until: number } | null = null;
   private fractionalCheckT = 0;
   private lastStreakTier = 0;
@@ -242,7 +238,7 @@ export class Game {
   private aquaT = 0;
   private epicTimes: number[] = [];
   private curseWatch: { until: number; streak: number } | null = null;
-  private crewRateT = 0;
+  private fullHauls: number[] = [];
   private salmonCaught = 0;
 
   constructor(save?: SaveState) {
@@ -250,6 +246,7 @@ export class Game {
     this.rngRoll = new Rng(this.save.seed ^ 0x51ab ^ this.meta.prestiges * 977);
     this.rngWorld = new Rng(this.save.seed ^ 0x7e11 ^ this.meta.prestiges * 131);
     if (this.save.rng) { this.rngRoll.restore(this.save.rng.roll); this.rngWorld.restore(this.save.rng.world); }
+    this.normaliseTraps();
     this.resetWorld();
   }
 
@@ -394,9 +391,10 @@ export class Game {
       (this.tree('collector') ? 0.1 * this.finishedPages() : 0) + (this.event?.def.luck ?? 0);
   }
 
-  valueMult() {
+  /** Catch value multiplier. Trap fish take the rod's gear to the power `traps.rodGear` (GDD §4.8). */
+  valueMult(trap = false) {
     const aqua = this.aquaSets().zones.includes(this.run.zone) ? 1 + TUNING.aquarium.zoneSetBonus : 1;
-    return strongLineMult(this.lvl('strongline')) * RODS[this.run.rodTier].mult * (1 + this.fx('haggler')) * (1 + this.fx('tidemastery')) *
+    return strongLineMult(this.lvl('strongline')) * Math.pow(RODS[this.run.rodTier].mult, trap ? TUNING.traps.rodGear : 1) * (1 + this.fx('haggler')) * (1 + this.fx('tidemastery')) *
       this.buff('value') * aqua * (this.meta.endless ? TUNING.endless.valueMult : 1) * (this.event?.def.valueMult ?? 1);
   }
 
@@ -425,6 +423,7 @@ export class Game {
 
     this.updateEvent();
     this.updateShadows(dt);
+    this.updateTraps(dt);
     if (this.boss) this.updateBoss(dt);
     else for (const rod of this.rods) this.updateRod(rod, dt);
     if (this.reel) this.updateReel(dt);
@@ -445,13 +444,6 @@ export class Game {
     }
     if (this.pendingCast && this.now > this.pendingCast.until) this.pendingCast = null;
     if (this.income.length > 400) this.income = this.income.filter(e => e.t >= this.now - 30);
-    this.crewRateT -= dt;
-    if (this.crewRateT <= 0) {
-      this.crewRateT = 5;
-      this.crewIncome = this.crewIncome.filter(e => e.t >= this.now - 60);
-      const sum = this.crewIncome.reduce((a, e) => a + e.v, 0);
-      this.run.crewRate = sum / Math.min(60, Math.max(10, this.run.runTime)) + this.aquaPerSecond();
-    }
   }
 
   private emit(e: GameEvent) { this.events.push(e); }
@@ -459,36 +451,25 @@ export class Game {
 
   // ------------------------------------------------------------------ rods
 
+  /** The one rod (v1.7: extra rods were replaced by traps). */
   syncRods() {
-    while (this.rods.length < this.run.rodSlots) {
+    if (this.rods.length === 0) {
       this.rods.push({
-        index: this.rods.length, state: 'ready', stateT: 0, x: 0, z: -3, biteTimer: 0, biteStart: 1, reelLeft: 0, reelTotal: 0, reelTapT: -1, reelAutoT: 0, landT: 0,
+        index: 0, state: 'ready', stateT: 0, x: 0, z: -3, biteTimer: 0, biteStart: 1, reelLeft: 0, reelTotal: 0, reelTapT: -1, reelAutoT: 0, landT: 0,
         shadowId: -1, hookX: 0, hookZ: 0, ringT: 0, beats: 0, clean: false, golds: 0, rippleTimes: [], rippleCount: 0, pending: null,
-        crew: null, crewT: 1, crewHookAt: Infinity, crewReelEnd: 0, droneT: 0, curseUntil: 0, castLuck: 0, lastLandT: -99,
+        curseUntil: 0, castLuck: 0, lastLandT: -99,
       });
     }
-    this.rods.length = this.run.rodSlots;
-    // Crew take rods from the last one backwards; rod #1 always stays with the player.
-    for (const r of this.rods) r.crew = null;
-    this.run.crew.forEach((c, i) => {
-      const r = this.rods[this.rods.length - 1 - i];
-      if (r && r.index > 0) r.crew = c;
-    });
+    this.rods.length = 1;
   }
-
-  crewDef(rod: Rod): CrewDef | null { return rod.crew ? CREW.find(c => c.id === rod.crew) ?? null : null; }
 
   private setState(rod: Rod, s: RodState) { rod.state = s; rod.stateT = 0; }
 
   private updateRod(rod: Rod, dt: number) {
     rod.stateT += dt;
-    const crew = this.crewDef(rod);
     switch (rod.state) {
       case 'ready':
-        if (crew) {
-          rod.crewT -= dt;
-          if (rod.crewT <= 0) this.crewCast(rod, crew);
-        } else if (this.pendingCast) {
+        if (this.pendingCast) {
           const p = this.pendingCast;
           this.pendingCast = null;
           this.castRod(rod, p.x, p.z);
@@ -503,15 +484,9 @@ export class Game {
         if (this.zoneIndex === 1) rod.x = Math.min(W.waterMaxX - 0.6, rod.x + TUNING.river.drift * dt);
         const sh = this.shadowById(rod.shadowId);
         if (sh) this.steerTo(sh, rod.x, rod.z, dt, 1.4);
-        // Automatic ripples: crew and the Ripple Drone keystone.
-        const rate = (crew ? Math.max(crew.ripple, this.tree('trained') ? 2 : 0) : 0) + (this.tree('drone') ? 3 : 0);
-        if (rate > 0) {
-          rod.droneT -= dt;
-          if (rod.droneT <= 0) { rod.droneT += 1 / rate; this.ripple(rod, rod.x, rod.z, true); }
-        }
-        const minBite = this.feverOn() && !crew ? 0.2 : TUNING.lure.minBiteAfterLand;
-        if ((rod.biteTimer <= 0 || (this.feverOn() && !crew)) && this.now - rod.landT >= minBite) {
-          if (this.reel && !crew) { this.setState(rod, 'bitehold'); }
+        const minBite = this.feverOn() ? 0.2 : TUNING.lure.minBiteAfterLand;
+        if ((rod.biteTimer <= 0 || this.feverOn()) && this.now - rod.landT >= minBite) {
+          if (this.reel) { this.setState(rod, 'bitehold'); }
           else this.startBite(rod);
         }
         break;
@@ -520,11 +495,6 @@ export class Game {
         if (!this.reel) this.startBite(rod);
         break;
       case 'bite': {
-        if (crew) {
-          if (rod.stateT >= rod.crewHookAt) this.hook(rod, false);
-          else if (rod.stateT > TUNING.hook.crewDelay[1]) this.missRod(rod);
-          break;
-        }
         // The ring holds its breath while the player fights another fish.
         if (this.reel) { rod.ringT += dt; break; }
         const t = this.now - rod.ringT, P = this.pulseTime();
@@ -537,50 +507,19 @@ export class Game {
         if (rod.reelAutoT <= 0) this.reelTap(rod, true);
         break;
       }
-      case 'reel':
-        if (crew && this.now >= rod.crewReelEnd) {
-          const result = rod.pending!;
-          if (this.rngWorld.chance(crew.reel)) this.land_catch(rod, result);
-          else {
-            this.emit({ t: 'reelEnd', rod: rod.index, landed: false, result });
-            this.releaseShadow(rod, true);
-            rod.pending = null;
-            this.setState(rod, 'recover');
-          }
-        }
-        break;
       case 'reveal':
       case 'recover':
-        if (rod.stateT >= TUNING.reveal.returnDelay) {
-          this.setState(rod, 'ready');
-          if (crew) rod.crewT = this.rngWorld.range(TUNING.crew.castDelay[0], TUNING.crew.castDelay[1]);
-        }
+        if (rod.stateT >= TUNING.reveal.returnDelay) this.setState(rod, 'ready');
         break;
-    }
-  }
-
-  private crewCast(rod: Rod, crew: CrewDef) {
-    const o = W.castOrigin;
-    const r = this.castRange();
-    const options = this.shadows.filter(s => s.rod < 0 && !s.fleeing && (crew.xl || s.size !== 'XL') && s.kind !== 'whale' &&
-      Math.hypot(s.x - o.x, s.z - o.z) < r && !this.rods.some(q => q !== rod && q.state !== 'ready' && Math.hypot(q.x - s.x, q.z - s.z) < 2));
-    if (options.length) {
-      const s = this.rngWorld.pick(options);
-      this.castRod(rod, s.x + this.rngWorld.range(-0.4, 0.4), s.z + this.rngWorld.range(-0.4, 0.4));
-    } else {
-      this.castRod(rod, this.rngWorld.range(-6, 6), this.rngWorld.range(-12, -4));
     }
   }
 
   private startBite(rod: Rod) {
     this.setState(rod, 'bite');
     this.emit({ t: 'bite', rod: rod.index });
-    const crew = this.crewDef(rod);
     rod.ringT = this.now;
     rod.beats = 0;
-    if (!crew) { if (this.feverOn()) this.hook(rod, true); return; }
-    const D = TUNING.hook.crewDelay;
-    rod.crewHookAt = this.rngWorld.chance(Math.min(0.98, crew.hook + this.fx('trained'))) ? this.rngWorld.range(D[0], D[1]) : Infinity;
+    if (this.feverOn()) this.hook(rod, true);
   }
 
   private castRod(rod: Rod, x: number, z: number) {
@@ -596,8 +535,7 @@ export class Game {
     rod.rippleCount = 0;
     rod.rippleTimes.length = 0;
     rod.castLuck = 0;
-    rod.droneT = 0.3;
-    if (!rod.crew) this.run.firstCast = true;
+    this.run.firstCast = true;
     this.setState(rod, 'casting');
     this.emit({ t: 'cast', rod: rod.index, x: rod.x, z: rod.z });
   }
@@ -605,7 +543,6 @@ export class Game {
   private land(rod: Rod) {
     this.setState(rod, 'waiting');
     rod.landT = this.now;
-    const crew = this.crewDef(rod);
     const river = this.zoneIndex === 1;
     const R = TUNING.river;
     // Commit the nearest free shadow. In the River, a shadow downstream in the bobber's lane also
@@ -613,10 +550,10 @@ export class Game {
     let best: Shadow | null = null, bestD: number = TUNING.cast.commitRadius;
     let upstream = false;
     for (const s of this.shadows) {
-      if (s.rod >= 0 || s.fleeing || (crew && !crew.xl && s.size === 'XL')) continue;
+      if (s.rod >= 0 || s.fleeing) continue;
       if (s.kind === 'deepmaw') {
         // The Deepmaw takes only the player's bait, and only once they are ready for it.
-        if (crew || !this.mawCatchable() || Math.hypot(s.x - rod.x, s.z - rod.z) > TUNING.cast.commitRadius * 2) continue;
+        if (!this.mawCatchable() || Math.hypot(s.x - rod.x, s.z - rod.z) > TUNING.cast.commitRadius * 2) continue;
         best = s; upstream = false; break;
       }
       const d = Math.hypot(s.x - rod.x, s.z - rod.z);
@@ -634,17 +571,15 @@ export class Game {
     const ev = this.event?.def.biteMult ?? 1;
     rod.biteTimer = TUNING.shadow.biteTime[best.size] * this.bait().biteMult * ev * this.buff('bite') * (upstream ? R.upstreamBite : 1) * biteTimeMult(this.lvl('bitetime'));
     rod.biteStart = rod.biteTimer;
-    rod.castLuck = (upstream ? R.upstreamLuck : 0) + (best.glow ? 0.5 : 0) + (crew ? this.fx('luckyhats') : 0);
+    rod.castLuck = (upstream ? R.upstreamLuck : 0) + (best.glow ? 0.5 : 0);
     this.emit({ t: 'land', rod: rod.index, x: rod.x, z: rod.z, upstream });
   }
 
   /** Nobody hooked the bite in time: the fish breaks free. It costs the fish, not the streak. */
   private missRod(rod: Rod) {
-    if (!rod.crew) {
-      this.meta.stats.misses++;
-      this.run.counters.noMiss = 0;
-      this.run.counters.perfectRow = 0;
-    }
+    this.meta.stats.misses++;
+    this.run.counters.noMiss = 0;
+    this.run.counters.perfectRow = 0;
     this.releaseShadow(rod, true);
     this.setState(rod, 'recover');
     this.emit({ t: 'miss', rod: rod.index });
@@ -657,9 +592,134 @@ export class Game {
     this.hook(rod, this.offBeat(t) <= this.perfectHalf());
   }
 
+  // ------------------------------------------------------------------ traps (GDD §4.8)
+
+  trapCapacity() { return TUNING.traps.capacity + this.lvl('biggerpots') + this.fx('trained'); }
+  /** Seconds between fish in a soaking trap. */
+  trapCatchTime() {
+    const T = TUNING.traps;
+    return T.catchTime * Math.pow(T.soakMult, this.lvl('soaktime')) / ((1 + T.knot * this.tree('earlyhire')) * (1 + T.quiet * this.tree('nightshift')));
+  }
+  /** Luck added to every trap roll, on top of the player's luck. */
+  trapLuck() { const T = TUNING.traps; return T.luck + T.scentedLuck * this.lvl('scentedpots') + this.fx('luckyhats'); }
+  /** The owned trap whose spot is under a world point, or -1. */
+  trapAt(x: number, z: number): number {
+    for (let i = 0; i < this.run.traps.length; i++) {
+      const s = TRAP_SPOTS[i];
+      if (Math.hypot(s.x - x, s.z - z) <= 1.5) return i;
+    }
+    return -1;
+  }
+  /** Traps with fish in them, and traps that are full. */
+  trapsWithFish(): number { return this.run.traps.filter(t => t.fish.length > 0 && (t.phase === 'soaking' || t.phase === 'full')).length; }
+  trapsFull(): number { return this.run.traps.filter(t => t.phase === 'full').length; }
+  /** Which fish inside a trap would be new to the Fish Log (a new species or mark) when it is sold. */
+  trapNewFlags(i: number): boolean[] {
+    const t = this.run.traps[i];
+    if (!t) return [];
+    const seen: Record<string, number> = {};
+    return t.fish.map(f => {
+      const had = (this.meta.log[f.speciesId]?.marks ?? 0) | (seen[f.speciesId] ?? 0);
+      seen[f.speciesId] = had | f.newMarks;
+      return (f.newMarks & ~had) !== 0;
+    });
+  }
+  trapWorth(t: { fish: TrapFish[] }): number { return t.fish.reduce((a, f) => a + f.value, 0); }
+
+  private normaliseTraps() {
+    for (const t of this.run.traps) {
+      // Old saves may hold 'empty' / 'setting' traps (before v1.19): they simply soak.
+      if (t.phase === 'hauling') t.fish = [];
+      if (t.phase !== 'full') t.phase = 'soaking';
+      t.t = 0; t.fillT = 0;
+    }
+  }
+
+  /** Rolls one fish for a trap: like a catch in this zone (S or M only), with trap luck, no streak, no hook bonus. */
+  private rollTrapFish(): TrapFish {
+    const sw = this.targetCount('S'), mw = this.targetCount('M');
+    const size: ShadowSize = this.rngRoll.chance(mw / (sw + mw)) ? 'M' : 'S';
+    const r = this.roll(size, false, { luck: this.trapLuck(), source: 'trap' });
+    return { speciesId: r.speciesId, rarity: r.rarity, kg: r.kg, mutation: r.mutation, value: r.value, newMarks: r.newMarks, pearls: r.pearls };
+  }
+
+  private addTrapFish(i: number, chain = false) {
+    const t = this.run.traps[i];
+    const f = this.rollTrapFish();
+    t.fish.push(f);
+    const cap = this.trapCapacity();
+    this.emit({ t: 'trapFish', trap: i, rarity: f.rarity, count: t.fish.length, capacity: cap, chain });
+    if (t.fish.length >= cap) { t.phase = 'full'; t.t = 0; t.fillT = 0; this.emit({ t: 'trapFull', trap: i }); }
+  }
+
+  private updateTraps(dt: number) {
+    const catchT = this.trapCatchTime();
+    const clockwork = this.tree('drone') > 0;
+    for (let i = 0; i < this.run.traps.length; i++) {
+      const t = this.run.traps[i];
+      t.t += dt;
+      switch (t.phase) {
+        case 'soaking':
+          t.fillT += dt;
+          while (t.fillT >= catchT && t.phase === 'soaking') { t.fillT -= catchT; this.addTrapFish(i); }
+          break;
+        case 'full':
+          if (clockwork) this.haulTrap(i, { auto: true });
+          break;
+        case 'hauling':
+          if (t.t >= t.haulT) { t.t = 0; t.fillT = 0; t.phase = 'soaking'; }
+          break;
+      }
+    }
+  }
+
+  /** Click on a trap spot: hauls a trap with fish in it (traps catch on their own). Returns true when the click was used. */
+  trapClick(i: number): boolean {
+    if (this.reel || this.boss) return false;
+    const t = this.run.traps[i];
+    if (!t) return false;
+    if (t.phase === 'hauling') return true;
+    if (t.fish.length > 0) return this.haulTrap(i, { manual: true });
+    return false;
+  }
+
+  /** The Winch: haul every trap that has fish. */
+  haulAll(): number {
+    if (!this.has('winch') || this.reel || this.boss) return 0;
+    let n = 0;
+    for (let i = 0; i < this.run.traps.length; i++) if (this.haulTrap(i, {})) n++;
+    return n;
+  }
+
+  /** Pays out a trap: its fish are credited at once (best last in the event), a full trap pays the Full Pot bonus. */
+  private haulTrap(i: number, o: { manual?: boolean; auto?: boolean; travel?: boolean }): boolean {
+    const t = this.run.traps[i];
+    if (!t || !t.fish.length || (t.phase !== 'soaking' && t.phase !== 'full')) return false;
+    const full = t.phase === 'full';
+    const bonus = full && !o.travel ? 1 + TUNING.traps.fullBonus : 1;
+    const fish: CatchResult[] = t.fish
+      .map(f => ({ ...f, value: Math.max(1, Math.round(f.value * bonus)), trophy: false, perfect: false, source: 'trap' as const }))
+      .sort((a, b) => a.value - b.value);
+    let total = 0;
+    for (const f of fish) { this.credit(f); total += f.value; }
+    t.fish = [];
+    t.fillT = 0;
+    t.t = 0;
+    if (o.travel) { t.phase = 'soaking'; t.haulT = 0; }
+    else { t.phase = 'hauling'; t.haulT = fish.length * TUNING.traps.popGap + TUNING.traps.haulTail; }
+    this.emit({ t: 'trapHaul', trap: i, fish, total, full, auto: !!o.auto, travel: !!o.travel });
+    if (full && o.manual) {
+      const W5 = TUNING.traps.fullHouseWindow;
+      this.fullHauls = this.fullHauls.filter(x => x > this.now - W5);
+      this.fullHauls.push(this.now);
+      if (this.fullHauls.length >= TUNING.traps.fullHouse) this.feat('allrods');
+    }
+    return true;
+  }
+
   // ------------------------------------------------------------------ input
 
-  private playerRods() { return this.rods.filter(r => !r.crew); }
+  private playerRods() { return this.rods; }
 
   /** Pointer down on the water plane at world (x, z). */
   pointerDown(x: number, z: number) {
@@ -694,7 +754,7 @@ export class Game {
       return;
     }
 
-    // 2. Ripples near waiting bobbers (crew bobbers too: helping is allowed).
+    // 2. Ripples near waiting bobbers.
     let rippled = false;
     for (const r of this.rods) {
       if (r.state !== 'waiting' && r.state !== 'casting') continue;
@@ -704,10 +764,12 @@ export class Game {
     }
     if (rippled) return;
 
+    // 2b. A trap spot: open a trap with fish in it (GDD §4.8).
+    const spot = this.trapAt(x, z);
+    if (spot >= 0 && this.trapClick(spot)) return;
+
     // 3. Cast with a ready rod.
-    const mine = this.playerRods();
-    const sel = this.selectedRod >= 0 ? this.rods[this.selectedRod] : null;
-    const rod = sel && sel.state === 'ready' && !sel.crew ? sel : mine.find(r => r.state === 'ready');
+    const rod = this.rods.find(r => r.state === 'ready');
     if (rod) { this.castRod(rod, x, z); return; }
 
     // 4. Nothing to cast: a tap anywhere helps reel.
@@ -715,7 +777,7 @@ export class Game {
     if (any) { this.reelTap(any); return; }
 
     // 5. Buffer the cast for a rod that is about to be ready.
-    const soon = mine.some(r => (r.state === 'reveal' || r.state === 'recover') && r.stateT >= TUNING.reveal.returnDelay - TUNING.cast.inputBuffer);
+    const soon = this.rods.some(r => (r.state === 'reveal' || r.state === 'recover') && r.stateT >= TUNING.reveal.returnDelay - TUNING.cast.inputBuffer);
     if (soon) this.pendingCast = { x, z, until: this.now + TUNING.cast.inputBuffer };
     this.emit({ t: 'tap', x, z, effective: false, rod: -1, count: 0 });
   }
@@ -757,9 +819,8 @@ export class Game {
   private hook(rod: Rod, perfect: boolean) {
     const sh = this.shadowById(rod.shadowId);
     const size: ShadowSize = sh?.size ?? 'S';
-    const crew = this.crewDef(rod);
-    if (sh?.kind === 'deepmaw' && !crew) { this.startBoss(rod, sh); return; }
-    if (!crew) {
+    if (sh?.kind === 'deepmaw') { this.startBoss(rod, sh); return; }
+    {
       if (perfect) this.meta.stats.perfects++; else this.meta.stats.goods++;
       const c = this.run.counters;
       c.perfectRow = perfect ? (c.perfectRow ?? 0) + 1 : 0;
@@ -770,19 +831,18 @@ export class Game {
       else this.slip(rod.index);
       const o = this.run.order;
       if (o?.kind === 'row') { if (perfect) this.orderProgress('row', 1); else o.progress = 0; }
+      // Chain Reaction: a Perfect drops one extra fish into every soaking trap with room.
       if (perfect && this.tree('chain')) {
-        for (const r of this.rods) if (r !== rod && r.state === 'waiting') r.biteTimer *= 0.5;
+        this.run.traps.forEach((t, i) => { if (t.phase === 'soaking' && t.fish.length < this.trapCapacity()) this.addTrapFish(i, true); });
       }
     }
 
-    const result = this.roll(size, perfect, {
-      luck: rod.castLuck, source: crew ? 'crew' : 'player', kind: sh?.kind ?? 'fish', noStreak: !!crew,
-    });
+    const result = this.roll(size, perfect, { luck: rod.castLuck, source: 'player', kind: sh?.kind ?? 'fish' });
     rod.pending = result;
     rod.hookX = rod.x;
     rod.hookZ = rod.z;
     rod.ringT = this.now;
-    rod.clean = perfect && !crew;
+    rod.clean = perfect;
     rod.golds = 0;
     this.emit({ t: 'hook', rod: rod.index, perfect, result });
 
@@ -791,9 +851,7 @@ export class Game {
     const fights = RARITIES[result.rarity].reel || (this.zoneIndex === 4 && result.rarity >= RARE);
     if (fights && !sp.junk) {
       this.setState(rod, 'reel');
-      if (crew) {
-        rod.crewReelEnd = this.now + TUNING.reel.crewTime[result.rarity];
-      } else {
+      {
         const A = TUNING.abyss;
         // Line tension memory: fights too close together start where the last one left off.
         if (this.zoneIndex === 4) this.tension = this.now - this.lastReelEnd < A.tensionGap ? Math.min(A.tensionMax, this.tension + A.tensionStep * (1 - A.tensionStepCut * this.lvl('pressurereel')) * (1 - this.fx('calmnerves'))) : 0;
@@ -802,13 +860,13 @@ export class Game {
         this.reel = this.newFight(rod.index, R.taps[result.rarity], R.drag[result.rarity], perfect ? R.perfectStart : R.start, this.tension, false);
       }
       this.emit({ t: 'reelStart', rod: rod.index, result });
-    } else if (!crew && !this.feverOn()) {
+    } else if (!this.feverOn()) {
       const Q = TUNING.quickReel;
       const taps = this.reelTaps(rod, perfect);
       if (taps > 0) {
         rod.reelLeft = rod.reelTotal = taps;
         rod.reelTapT = -1;
-        rod.reelAutoT = this.tree('drone') ? Q.droneEvery : Q.autoEvery;
+        rod.reelAutoT = Q.autoEvery;
         this.setState(rod, 'landing');
         this.emit({ t: 'reelTap', rod: rod.index, left: taps, total: taps, rarity: result.rarity, auto: false, gold: false });
       } else this.land_catch(rod, result);
@@ -816,7 +874,7 @@ export class Game {
       this.land_catch(rod, result);
     }
     // Double Hook: a Perfect sometimes brings up a second fish.
-    if (!crew && perfect && this.tree('doublehook') && this.rngWorld.chance(this.fx('doublehook')) && !sp.junk) {
+    if (perfect && this.tree('doublehook') && this.rngWorld.chance(this.fx('doublehook')) && !sp.junk) {
       const extra = this.roll(size, false, { luck: rod.castLuck, source: 'player', kind: 'fish' });
       if (!RARITIES[extra.rarity].reel) {
         this.credit(extra);
@@ -830,7 +888,7 @@ export class Game {
     const Q = TUNING.quickReel;
     if (!auto && this.now - rod.reelTapT < 1 / Q.maxPerSecond - 1e-6) return;
     rod.reelTapT = this.now;
-    rod.reelAutoT = this.tree('drone') ? Q.droneEvery : Q.autoEvery;
+    rod.reelAutoT = Q.autoEvery;
     const gold = !auto && this.pull(rod);
     const power = (gold ? TUNING.pull.gold : 1) * (!auto && rod.reelLeft > 1 && this.doubleTap() ? 2 : 1);
     rod.reelLeft = Math.max(0, rod.reelLeft - power);
@@ -858,12 +916,11 @@ export class Game {
     rod.pending = null;
     rod.lastLandT = this.now;
     this.setState(rod, 'reveal');
-    if (this.rods.length >= 4 && this.rods.every(r => this.now - r.lastLandT <= 2)) this.feat('allrods');
     if (result.mutation === 'cursed' && !this.tree('cursedaffinity')) {
       const secs = TUNING.mutations.cursed.seconds;
       rod.curseUntil = this.now + secs;
       this.emit({ t: 'curse', rod: rod.index, seconds: secs });
-      if (!rod.crew) this.curseWatch = { until: this.now + secs, streak: this.streak };
+      this.curseWatch = { until: this.now + secs, streak: this.streak };
     } else if (result.mutation === 'cursed') this.feat('cursed');
     // Aquarium: offer to keep Rare+ catches.
     if (result.source === 'player' && this.has('aquarium') && result.rarity >= RARE && !SPECIES_BY_ID[result.speciesId].junk) {
@@ -942,10 +999,11 @@ export class Game {
 
   // ------------------------------------------------------------------ the roll
 
-  roll(size: ShadowSize, perfect: boolean, o: { luck?: number; source?: CatchSource; kind?: ShadowKind; noStreak?: boolean } = {}): CatchResult {
+  roll(size: ShadowSize, perfect: boolean, o: { luck?: number; source?: CatchSource; kind?: ShadowKind } = {}): CatchResult {
     const rng = this.rngRoll;
     const zone = this.run.zone;
     const source = o.source ?? 'player';
+    const trap = source === 'trap';
 
     // Junk replaces some small catches in shallow zones; special shadows force their species.
     let sp: SpeciesDef;
@@ -994,18 +1052,19 @@ export class Game {
     let kg = sp.avgKg * Math.exp(TUNING.size.sigma * rng.normal()) * (1 + this.fx('heavyweights'));
     if (mutation === 'giant') kg *= TUNING.mutations.giant.size;
     const ratio = kg / sp.avgKg;
-    const trophy = !sp.junk && ratio >= TUNING.size.trophyAt;
+    const trophy = !sp.junk && !trap && ratio >= TUNING.size.trophyAt;
 
     let value: number;
-    const streak = o.noStreak ? 1 : TUNING.playerValue * this.streakMult();
+    const streak = trap || source === 'net' ? 1 : TUNING.playerValue * this.streakMult();
+    const vm = this.valueMult(trap) * (trap ? TUNING.traps.value[this.zoneIndex] * (1 + this.fx('overtime')) : 1);
+    // A chest pays seconds of income; trap value must not multiply it again (it made Sea traps swing wildly).
     if (sp.id === 'chest') value = Math.max(100, this.incomePerSecond() * 300);
     else if (sp.id === 'barnacle') value = Math.max(1000, this.incomePerSecond() * 60);
-    else if (sp.junk) value = sp.base * this.valueMult() * this.fx('pawnshop', 1);
+    else if (sp.junk) value = sp.base * vm * this.fx('pawnshop', 1);
     else {
-      value = sp.base * RARITIES[rarity].mult * Math.pow(ratio, TUNING.size.valueExp) * streak * this.valueMult();
+      value = sp.base * RARITIES[rarity].mult * Math.pow(ratio, TUNING.size.valueExp) * streak * vm;
       if (perfect) value *= 1 + this.fx('showtime');
       if (rarity >= RARE) value *= 1 + this.fx('gourmet');
-      if (source === 'crew') value *= 1 + this.fx('overtime');
       if (mutation === 'golden') value *= TUNING.mutations.golden.mult;
       if (mutation === 'albino') value *= TUNING.mutations.albino.mult;
       if (mutation === 'cursed') value *= TUNING.mutations.cursed.mult;
@@ -1030,7 +1089,8 @@ export class Game {
   }
 
   private credit(r: CatchResult) {
-    this.addCoins(r.value, r.source === 'crew');
+    this.addCoins(r.value);
+    if (r.source === 'trap') this.run.counters.trapCoins = (this.run.counters.trapCoins ?? 0) + r.value;
     const st = this.meta.stats;
     const c = this.run.counters;
     st.catches++;
@@ -1052,6 +1112,8 @@ export class Game {
     // Recompute against the log now (a mark may have been earned by another rod meanwhile).
     const newMarks = r.newMarks & ~e.marks;
     e.marks |= r.newMarks;
+    // A trap fish was rolled earlier, against an older log: tell the reveal what is really new now.
+    if (r.source === 'trap') { r.newMarks = newMarks; r.pearls = MARK_BITS.reduce((a, bit) => a + (newMarks & bit ? MARK_PEARLS[bit] : 0), 0); }
     this.meta.log[r.speciesId] = e;
     if (newMarks) {
       let p = 0;
@@ -1073,7 +1135,7 @@ export class Game {
     if (r.mutation === 'albino') this.feat('albino');
     if (r.mutation === 'giant') this.feat('giant');
     if (r.trophy) { c.trophies = (c.trophies ?? 0) + 1; if (c.trophies >= 5) this.feat('trophy5'); }
-    if (r.rarity >= EPIC && !SPECIES_BY_ID[id].junk) {
+    if (r.rarity >= EPIC && !SPECIES_BY_ID[id].junk && r.source !== 'trap') {
       this.epicTimes = this.epicTimes.filter(t => t > this.now - 60);
       this.epicTimes.push(this.now);
       if (this.epicTimes.length >= 3) this.feat('epic3');
@@ -1086,12 +1148,11 @@ export class Game {
   }
 
   /** `bonus`: one-off payouts (orders) that must not count toward income/s, or rewards sized from income would compound. */
-  addCoins(v: number, fromCrew = false, bonus = false) {
+  addCoins(v: number, bonus = false) {
     this.run.coins += v;
     this.run.runCoins += v;
     this.meta.lifetimeCoins += v;
     if (!bonus) this.income.push({ t: this.now, v });
-    if (fromCrew) this.crewIncome.push({ t: this.now, v });
     if (this.run.runCoins >= 1e6) this.feat('million');
     if (this.run.runCoins >= 1e9) this.feat('billion');
   }
@@ -1361,12 +1422,12 @@ export class Game {
       this.rods[b.rod].ringT = this.now;
       this.reel = this.newFight(b.rod, M.pullTaps, M.pullDrag, TUNING.reel.start, 0, true);
     } else if (p === 2) {
-      // The Dive: four bobbers spread around the beast, one after another.
-      const o = W.castOrigin;
+      // The Dive: the beast drags at the trap lines; one bobber surfaces on each of four trap spots (owned or not), one after another.
+      const order = TRAP_SPOTS.map((_, k) => k);
+      for (let k = order.length - 1; k > 0; k--) { const j = this.rngWorld.int(0, k); [order[k], order[j]] = [order[j], order[k]]; }
       for (let i = 0; i < M.dives; i++) {
-        const a = -0.9 + (1.8 * i) / (M.dives - 1) + this.rngWorld.range(-0.15, 0.15);
-        const d = this.rngWorld.range(M.diveDist[0], M.diveDist[1]);
-        b.rings.push({ x: o.x + Math.sin(a) * d * 1.2, z: o.z - Math.cos(a) * d, t0: Infinity, time: M.diveTime, taps: M.diveTaps, left: M.diveTaps, tapT: -1, result: '' });
+        const sp = TRAP_SPOTS[order[i % order.length]];
+        b.rings.push({ x: sp.x, z: sp.z, t0: Infinity, time: M.diveTime, taps: M.diveTaps, left: M.diveTaps, tapT: -1, result: '' });
       }
       b.rings[0].t0 = this.now + 0.8;
     } else {
@@ -1483,7 +1544,7 @@ export class Game {
     this.netReadyAt = this.now + N.cooldown * (1 - this.fx('quicknet'));
     const hit = this.shadows.filter(s => s.rod < 0 && !s.fleeing && s.size === 'S' && (s.kind === 'fish' || s.kind === 'lantern') && Math.hypot(s.x - x, s.z - z) <= r);
     for (const s of hit) {
-      const res = this.roll('S', false, { luck: -N.luckPenalty, source: 'net', noStreak: true });
+      const res = this.roll('S', false, { luck: -N.luckPenalty, source: 'net' });
       if (RARITIES[res.rarity].reel) res.rarity = RARE; // no fights from a net
       this.credit(res);
       this.emit({ t: 'catch', rod: -1, result: res, x: s.x, z: s.z });
@@ -1648,26 +1709,22 @@ export class Game {
     const out: ShopEntry[] = [];
     const zi = this.zoneIndex;
     const c = this.run.coins;
-    /** Sponsor Deal: rods, baits and crew. */
+    /** Sponsor Deal: rods, baits and traps. */
     const deal = (cost: number) => Math.ceil(cost * (1 - this.fx('sponsor')));
+    const nTraps = this.run.traps.length;
     for (const u of UPGRADES) {
-      if (u.zone > zi) continue;
+      if (u.zone > zi || (u.traps ?? 0) > nTraps) continue;
       const l = this.lvl(u.id);
       const cost = this.upgradeCostOf(u.id);
       out.push({ id: u.id, tab: 'shop', name: u.name, desc: u.desc(l), cost, level: l, max: u.max, affordable: l < u.max && c >= cost });
     }
     for (const s of SPECIALS) {
-      if (s.zone > zi || this.has(s.id)) continue;
+      if (s.zone > zi || this.has(s.id) || (s.traps ?? 0) > nTraps) continue;
       out.push({ id: s.id, tab: s.tab, name: s.name, desc: s.desc, cost: s.cost, affordable: c >= s.cost });
     }
-    const freeRods = this.run.rodSlots - 1 - this.run.crew.length;
-    const nextCrew = CREW.find(cr => !this.run.crew.includes(cr.id));
-    if (nextCrew) {
-      const early = nextCrew.id === 'nephew' && this.tree('earlyhire') > 0;
-      if (nextCrew.zone <= zi || early) {
-        const cost = deal(early ? Math.min(500, nextCrew.cost) : nextCrew.cost);
-        out.push({ id: 'crew:' + nextCrew.id, tab: 'gear', name: `Hire ${nextCrew.name}`, desc: nextCrew.desc + (freeRods > 0 ? '' : ' (needs a free rod: buy another rod first)'), cost, affordable: freeRods > 0 && c >= cost });
-      }
+    if (nTraps < TUNING.traps.spots && TRAP_ZONE[nTraps] <= zi) {
+      const cost = deal(TRAP_COSTS[nTraps]);
+      out.push({ id: 'trap', tab: 'gear', name: `Trap #${nTraps + 1}`, desc: 'A pot on a buoy that catches fish by itself. Click it (or press ' + (nTraps + 1) + ') to sell what it caught', cost, affordable: c >= cost });
     }
     for (const b of BAITS) {
       if (b.zone > zi || b.cost === 0 && b.id !== 'worm') continue;
@@ -1678,10 +1735,6 @@ export class Game {
       const r = RODS[i];
       if (r.zone > zi || i !== this.run.rodTier + 1) continue;
       out.push({ id: 'rod:' + r.id, tab: 'gear', name: r.name, desc: r.desc, cost: deal(r.cost), affordable: c >= deal(r.cost) });
-    }
-    const nextSlot = this.run.rodSlots;
-    if (nextSlot < ROD_SLOTS.length && (nextSlot < 3 || zi >= 2)) {
-      out.push({ id: 'slot', tab: 'gear', name: `Rod #${nextSlot + 1}`, desc: 'Another rod, another bobber to juggle', cost: deal(ROD_SLOTS[nextSlot]), affordable: c >= deal(ROD_SLOTS[nextSlot]) });
     }
     // Travel: the next zone costs coins; zones already visited this run are free to return to.
     for (const z of ZONES) {
@@ -1705,23 +1758,21 @@ export class Game {
     r.coins -= entry.cost;
     if (UPGRADES.some(u => u.id === id)) r.upgrades[id] = (r.upgrades[id] ?? 0) + 1;
     else if (SPECIALS.some(s => s.id === id)) { r.specials.push(id); this.reveal('ability:' + id); }
-    else if (id.startsWith('crew:')) {
-      r.crew.push(id.slice(5));
-      this.syncRods();
-      // The rod the crew takes over is reset; a reel fight the player had on it is dropped.
-      if (this.reel && this.rods[this.reel.rod]?.crew) this.reel = null;
-      for (const rod of this.rods) if (rod.crew && rod.state !== 'ready') { this.releaseShadow(rod, true); rod.pending = null; this.setState(rod, 'ready'); }
-      if (r.crew.includes('nephew') && r.crew.includes('oldsalt')) this.feat('crew2');
-    }
+    else if (id === 'trap') { r.traps.push(newTrap()); if (r.traps.length >= 4) this.feat('crew2'); }
     else if (id.startsWith('bait:')) { const b = id.slice(5); r.baits.push(b); r.bait = b; }
     else if (id.startsWith('rod:')) r.rodTier++;
-    else if (id === 'slot') { r.rodSlots++; this.syncRods(); }
     else if (id.startsWith('travel:')) this.travel(id.slice(7) as ZoneId);
     this.emit({ t: 'purchase', item: id });
     return true;
   }
 
   private travel(zone: ZoneId) {
+    // Traps travel with the player: fish inside are hauled (no Full Pot bonus) and the pots keep soaking, empty.
+    for (let i = 0; i < this.run.traps.length; i++) {
+      this.haulTrap(i, { auto: true, travel: true });
+      const t = this.run.traps[i];
+      t.phase = 'soaking'; t.fish = []; t.fillT = 0; t.t = 0;
+    }
     this.run.zone = zone;
     const zi = ZONE_BY_ID[zone].index;
     this.run.maxZone = Math.max(this.run.maxZone, zi);
@@ -1799,7 +1850,8 @@ export class Game {
     this.save.run = r;
     if (this.tree('blessing')) { r.coins = 100; r.baits.push('cricket'); r.bait = 'cricket'; }
     r.coins = Math.max(r.coins, this.fx('headstart'));
-    if (this.tree('secondrod')) r.rodSlots = 2;
+    if (this.tree('secondrod')) r.traps = [newTrap(), newTrap()];
+    if (r.traps.length >= 4) this.feat('crew2');
     if (this.tree('netmemory')) r.specials.push('net');
     if (this.tree('sealegs')) { r.zone = 'sea'; r.maxZone = 2; }
     else if (this.tree('skippond')) { r.zone = 'river'; r.maxZone = 1; }
@@ -1813,7 +1865,7 @@ export class Game {
     this.epicTimes = [];
     this.curseWatch = null;
     this.income = [];
-    this.crewIncome = [];
+    this.fullHauls = [];
     this.resetWorld();
   }
 
@@ -1869,17 +1921,19 @@ export class Game {
     if (!this.run.firstCast && this.run.runCoins === 0) this.startRun();
   }
 
-  // ------------------------------------------------------------------ offline progress (GDD §7.6)
+  // ------------------------------------------------------------------ background time (GDD §4.8)
 
-  /** Crew keep fishing while the game is closed, at a fraction of their rate. Returns coins earned. */
-  applyOffline(seconds: number): number {
-    if (seconds < 60 || this.run.crewRate <= 0) return 0;
-    const C = TUNING.crew;
-    const night = this.tree('nightshift') > 0;
-    const cap = (night ? C.nightCapH : C.offlineCapH) * 3600;
-    const coins = Math.floor(this.run.crewRate * (night ? C.nightRate : C.offlineRate) * Math.min(seconds, cap));
-    if (coins > 0) this.addCoins(coins);
-    return coins;
+  /** The tab was hidden and the browser paused the frame loop: run the game forward by the real time that passed
+   *  (capped at 12 h). Big steps keep it fast; during a fight only the traps advance. Nothing fills while the game is closed. */
+  fastForward(seconds: number) {
+    let left = Math.min(seconds, 12 * 3600);
+    const d = left > 600 ? 1 : 0.25;
+    while (left > 0) {
+      const dt = Math.min(d, left);
+      left -= dt;
+      if (this.reel || this.boss) { this.now += dt; this.updateTraps(dt); }
+      else this.step(dt);
+    }
   }
 
   // ------------------------------------------------------------------ Orders board (GDD §7.11)
@@ -1943,7 +1997,7 @@ export class Game {
     if (!o || o.kind !== kind) return;
     o.progress += n;
     if (o.progress < o.target) return;
-    this.addCoins(o.reward, false, true);
+    this.addCoins(o.reward, true);
     this.run.ordersDone++;
     const pearl = this.run.ordersDone % ORDERS.pearlEvery === 0;
     if (pearl) this.meta.pearlsBanked += 1;

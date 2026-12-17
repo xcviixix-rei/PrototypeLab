@@ -5,8 +5,8 @@ import * as T from 'three';
 import { Chips, FishMarks, Marks, NET, Post, SQUARE, Tube, col, type Look } from './batch';
 import { ROD_SPOTS, waterEdge } from '../r2d/board';
 import { CATCH_FX, ROD_COLORS, SHADOW_SCALE } from '../r2d/view';
+import { TRAP_SPOTS, TRAP_ZONE } from '../data/zones';
 import { figurePose, moodFor, type FigurePose, type Mood } from '../r2d/pose';
-import { crewLook } from '../r2d/sprites';
 import { hash } from '../r2d/pix';
 import { RARITIES } from '../data/rarity';
 import { TUNING } from '../data/tuning';
@@ -82,6 +82,7 @@ export abstract class World3D implements Renderer {
   private drops: T.LineSegments;
   private tank: T.Object3D | null = null;
   private flash = [0, 0, 0, 0];
+  private trapPulse: ({ t: number; col: string } | null)[] = [];
   private mood: Mood = { name: 'idle', until: 0, hop: 0 };
   private shake = 0; private punch = 0; private sonarT = 99;
   private lights: { radius: number; extra: Light[]; lift: number } = { radius: 6, extra: [], lift: 0 };
@@ -300,6 +301,20 @@ export abstract class World3D implements Renderer {
   sonar() { this.sonarT = 0; }
   netThrow(x: number, z: number, r: number) { this.nets.push({ x, z, r, t: 0 }); this.splash(x, z, 1.4); }
   perfectFlash(i: number) { this.flash[i] = 0.45; }
+  trapFishIn(i: number, rarity: number) { this.trapPulse[i] = { t: this.time, col: rarity >= 1 ? RARITIES[rarity].color : '#e8f0f4' }; }
+  /** A haul: the fish pop out one at a time, best last, and fly to the dock. */
+  trapHaul(i: number, fish: CatchResult[]) {
+    const sp = TRAP_SPOTS[i];
+    this.splash(sp.x, sp.z, 1); this.ripple(sp.x, sp.z, 1.6);
+    fish.forEach((r, j) => setTimeout(() => {
+      const hold = r.rarity >= 2 ? CATCH_FX.holdBase + r.rarity * CATCH_FX.holdPerRarity * 0.6 : 0;
+      const m = this.makeFish(r.speciesId, r.trophy || r.mutation === 'giant');
+      if (r.rarity >= 2) this.makeAura(m, RARITIES[r.rarity].color);
+      this.scene.add(m.obj);
+      this.leaps.push({ r, x0: sp.x, z0: sp.z, x1: -2.6 + (j % 3) * 0.5, z1: 2.2, t: 0, dur: 0.6 + Math.min(0.4, r.rarity * 0.08), top: 2.4 + r.rarity * 0.4, hold, held: false, fish: m });
+      this.splash(sp.x, sp.z, 0.5);
+    }, j * TUNING.traps.popGap * 1000));
+  }
   oneShot(name: string) { this.mood = moodFor(name, this.time) ?? this.mood; }
   setLights(radius: number, extra: Light[], lift: number) { this.lights = { radius, extra, lift }; }
   leap(r: CatchResult, x: number, z: number) {
@@ -329,6 +344,7 @@ export abstract class World3D implements Renderer {
     this.low.begin(); this.top.begin(); this.fish.begin(); this.chips.begin();
     this.drawShadows(g);
     this.drawMarks(g, dt);
+    this.drawTraps(g);
     for (const r of g.rods) this.drawRod(g, r);
     for (let i = g.rods.length; i < this.rigs.length; i++) this.show(this.rigs[i], false);
     this.drawThings(g, dt);
@@ -381,13 +397,13 @@ export abstract class World3D implements Renderer {
       for (let i = 0; i < n; i++) { const X = x + (i - (n - 1) / 2) * w; top.put(X, Y, z, 0.23, 1, '#10202a', 1, SQUARE); top.put(X, Y, z, 0.16, 1, on(i), 1, SQUARE); }
     };
     for (const r of g.rods) {
-      const st = r.state, c = ROD_COLORS[r.index] ?? '#ffffff', crew = !!r.crew, tight = RING * 2.9;
-      if (!crew && (st === 'waiting' || st === 'landing')) {
+      const st = r.state, c = ROD_COLORS[r.index] ?? '#ffffff', tight = RING * 2.9;
+      if (st === 'waiting' || st === 'landing') {
         const lr = g.lureRadius(), n = Math.max(14, Math.round(lr * 8));
         for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832; low.put(r.x + Math.cos(a) * lr, Y, r.z + Math.sin(a) * lr, 0.06, 1, c, 0.6, SQUARE); }
       }
-      if (st === 'waiting' && !crew) { const f = Math.max(0, Math.min(1, r.biteTimer / Math.max(0.01, r.biteStart))); top.put(r.x, Y, r.z, RING * 1.9, LINE, f < 0.25 ? '#ffe36a' : c, 1, f); }
-      if (st === 'bite' && !crew) {
+      if (st === 'waiting') { const f = Math.max(0, Math.min(1, r.biteTimer / Math.max(0.01, r.biteStart))); top.put(r.x, Y, r.z, RING * 1.9, LINE, f < 0.25 ? '#ffe36a' : c, 1, f); }
+      if (st === 'bite') {
         // The breathing ring: gold while a click would be Perfect, red on the last breath.
         const t = g.now - r.ringT, left = g.breathsLeft(r), gold = g.offBeat(t) <= g.perfectHalf();
         top.put(r.x, Y, r.z, tight, 0.08, gold ? '#ffe36a' : '#dff4ff', 0.6);
@@ -402,9 +418,9 @@ export abstract class World3D implements Renderer {
       if (st === 'landing' && r.pending) {
         const rar = r.pending.rarity, k = 1 - r.reelLeft / Math.max(1, r.reelTotal), rc = rar === 0 ? '#e8f0f4' : RARITIES[rar].color;
         low.disc(r.x, Y, r.z, RING * (1.6 + k * (1.2 + rar * 0.5)) * (1 + Math.sin(this.time * (8 + rar * 3)) * 0.1 * (1 + rar)), rc, 0.2 + 0.4 * k, 1.3);
-        if (!crew) { pull(rc); pips(r.x, r.z + tight + 0.6, r.reelTotal, i => (i < r.reelTotal - r.reelLeft ? '#3a5866' : '#ffd040')); }
+        { pull(rc); pips(r.x, r.z + tight + 0.6, r.reelTotal, i => (i < r.reelTotal - r.reelLeft ? '#3a5866' : '#ffd040')); }
       }
-      if (st === 'reel' && !crew && g.reel?.rod === r.index) pull('#dff4ff');
+      if (st === 'reel' && g.reel?.rod === r.index) pull('#dff4ff');
       if (this.flash[r.index] > 0) { this.flash[r.index] -= dt; const k = 1 - Math.max(0, this.flash[r.index]) / 0.45; top.put(r.x, Y, r.z, RING * (1.3 + k * 4), LINE, '#fff0a0', 1 - k, 1, 1.6); }
     }
     for (const d of g.decoys) {
@@ -424,6 +440,48 @@ export abstract class World3D implements Renderer {
     if (this.sonarT < 1.3) low.put(W.castOrigin.x, Y, W.castOrigin.z, 0.5 + this.sonarT * 23, 0.25, '#6ad0ff', 1 - this.sonarT / 1.3, 1, 1.5);
   }
 
+  // ------------------------------------------------------------------ traps (GDD §4.8)
+
+  /** The six trap spots as flat marks and chips, so every style draws them in its own look: a buoy with a fill arc and a pip per fish while soaking, a bouncing gold one when full. */
+  private drawTraps(g: Game) {
+    const low = this.low, top = this.top, chips = this.chips, Y = 0.1, tm = this.time;
+    const T = g.run.traps, catchT = g.trapCatchTime(), cap = g.trapCapacity();
+    const pot = (x: number, y: number, z: number, s = 1) => {
+      chips.put(x, y + 0.17 * s, z, 0.56 * s, 0.34 * s, 0.56 * s, '#b88a48');
+      chips.put(x, y + 0.36 * s, z, 0.62 * s, 0.07 * s, 0.62 * s, '#d8b070');
+    };
+    for (let i = 0; i < TRAP_SPOTS.length; i++) {
+      const sp = TRAP_SPOTS[i], t = T[i];
+      if (!t) {
+        if (i === T.length && g.run.seen.includes('trap') && TRAP_ZONE[i] <= g.zoneIndex) {
+          for (let k = 0; k < 12; k++) { const a = (k / 12) * 6.2832; low.put(sp.x + Math.cos(a) * 0.6, Y, sp.z + Math.sin(a) * 0.6, 0.05, 1, '#ffffff', 0.4, SQUARE); }
+        }
+        continue;
+      }
+      if (t.phase === 'hauling') {
+        const k = Math.min(1, t.t / 0.3);
+        pot(sp.x, k * 0.9, sp.z);
+        continue;
+      }
+      const full = t.phase === 'full';
+      const pulse = this.trapPulse[i], since = pulse ? tm - pulse.t : 9;
+      const bob = full ? Math.abs(Math.sin(tm * 7)) * 0.4 : Math.sin(tm * 2.2 + i * 1.7) * 0.05;
+      low.put(sp.x, Y, sp.z, 0.8, 0.07, '#ffffff', 0.35);
+      if (pulse && since < 0.5) low.put(sp.x, Y, sp.z, 0.5 + since * 2.2, 0.07, pulse.col, 1 - since / 0.5);
+      if (full) top.put(sp.x, Y, sp.z, 0.95, 0.12, '#ffd23a', 0.6 + 0.4 * Math.sin(tm * 9), 1, 1.5);
+      chips.put(sp.x, 0.28 + bob, sp.z, 0.46, 0.5, 0.46, full ? '#ffd23a' : '#e0463a', full ? 1.3 : 1);
+      chips.put(sp.x, 0.62 + bob, sp.z, 0.12, 0.2, 0.12, '#3a3a40');
+      if (!full) top.put(sp.x, Y, sp.z, 0.72, 0.07, '#9fe6ff', 1, Math.max(0, Math.min(1, t.fillT / catchT)));
+      const w = 0.3, z = sp.z + 0.95, x0 = sp.x - (cap - 1) / 2 * w;
+      for (let k = 0; k < cap; k++) {
+        const f = t.fish[k];
+        top.put(x0 + k * w, Y, z, 0.15, 1, '#10202a', 1, SQUARE);
+        top.put(x0 + k * w, Y, z, 0.1, 1, f ? (f.rarity >= 1 ? RARITIES[f.rarity].color : '#e8f0f4') : '#3a4068', 1, SQUARE);
+      }
+      if (full) chips.put(sp.x, 1.3 + Math.abs(Math.sin(tm * 7)) * 0.3, sp.z, 0.14, 0.5, 0.14, '#ffd23a', 1.6);
+    }
+  }
+
   // ------------------------------------------------------------------ people, rods, lines
 
   private rig(i: number): Rig {
@@ -441,7 +499,7 @@ export abstract class World3D implements Renderer {
 
   private drawRod(g: Game, r: Rod) {
     const q = this.rig(r.index), sp = ROD_SPOTS[r.index] ?? ROD_SPOTS[0], deck = this.deck(), st = r.state;
-    const look = r.index === 0 ? 'angler' : r.crew ? crewLook(r.crew) : null;
+    const look = r.index === 0 ? 'angler' : null;
     if (look !== q.look) { if (q.fig) this.scene.remove(q.fig.obj); q.fig = look ? this.makeFigure(look) : null; q.look = look; if (q.fig) this.scene.add(q.fig.obj); }
     this.show(q, true);
     const idle = st === 'ready' || st === 'reveal' || st === 'recover';

@@ -29,6 +29,7 @@ export interface HudCallbacks {
   netMode(on: boolean): void;
   keep(): void;
   sonar(): void;
+  haulAll(): void;
   skipOrder(): void;
   /** Rendered portrait of a species (data URL), for the Log and catch cards. */
   portrait(speciesId: string): Promise<string>;
@@ -66,6 +67,7 @@ export class Hud {
   private conch!: HTMLElement;
   private keepEl!: HTMLElement;
   private sonarBtn!: HTMLElement;
+  private haulBtn!: HTMLElement;
   private bossEl!: HTMLElement;
   private orderEl!: HTMLElement;
   private orderSig = '';
@@ -102,6 +104,7 @@ export class Hud {
       <div id="buffs"></div>
       <button id="conch" class="hit"><span class="shell">🐚</span><span class="txt"></span></button>
       <div id="keep" class="hit"><button>Keep it in the aquarium</button><div class="bar"><div></div></div></div>
+      <button id="haulbtn" class="hit" title="Winch: haul every trap that has fish (key H)"><span class="lbl">HAUL ALL</span><span class="cd"></span></button>
       <button id="sonarbtn" class="hit" title="Sonar: shows every shadow in the dark for 3 seconds"><span class="lbl">SONAR</span><span class="cd"></span></button>
       <div id="boss"><div class="name">THE DEEPMAW</div><div class="phase"></div><div class="dots"></div><div class="pull"><div></div></div></div>`;
     this.coinsEl = $('#coins');
@@ -122,12 +125,14 @@ export class Hud {
     this.conch = $('#conch');
     this.keepEl = $('#keep');
     this.sonarBtn = $('#sonarbtn');
+    this.haulBtn = $('#haulbtn');
+    this.haulBtn.addEventListener('click', () => this.cb.haulAll());
     this.bossEl = $('#boss');
     this.orderEl = $('#order');
     this.orderEl.addEventListener('pointerdown', e => e.stopPropagation());
     $('.skip', this.orderEl).addEventListener('click', () => { this.cb.click(); this.cb.skipOrder(); });
     this.sonarBtn.addEventListener('click', () => this.cb.sonar());
-    for (const el of [this.netBtn, this.conch, this.keepEl, this.sonarBtn]) el.addEventListener('pointerdown', e => e.stopPropagation());
+    for (const el of [this.netBtn, this.conch, this.keepEl, this.sonarBtn, this.haulBtn]) el.addEventListener('pointerdown', e => e.stopPropagation());
     this.netBtn.addEventListener('click', () => {
       if (!this.g.netReady()) { this.cb.click(); return; }
       this.netArmed = !this.netArmed;
@@ -191,7 +196,7 @@ export class Hud {
   closePanel() { if (this.openTab) this.toggleTab(this.openTab); }
 
   private tabOf(id: string): Tab {
-    return id.startsWith('bait:') ? 'bait' : id.startsWith('rod:') || id === 'slot' || id.startsWith('crew:') || id === 'net' || id === 'aquarium' ? 'gear' : id.startsWith('travel:') ? 'travel' : 'shop';
+    return id.startsWith('bait:') ? 'bait' : id.startsWith('rod:') || id === 'trap' || id === 'net' || id === 'aquarium' ? 'gear' : id.startsWith('travel:') ? 'travel' : 'shop';
   }
 
   markNew(id: string) {
@@ -303,7 +308,7 @@ export class Hud {
       <div class="pp"><div>Banked from the Fish Log and feats</div><b>${fmt(p.banked)}</b></div>
       <div class="pp"><div>From this run's earnings (${fmt(g.run.runCoins)} coins)</div><b>${fmt(p.fromCoins)}</b></div>
       <div class="pp total"><div>Pearls</div><b>+${fmt(p.total)}</b></div>
-      <p style="font-size:13px;opacity:.8">Resets: coins, upgrades, bait, rods, crew, Net, aquarium and zones. Keeps: Pearls, the Tide Tree, the Fish Log, feats and stats.</p>
+      <p style="font-size:13px;opacity:.8">Resets: coins, upgrades, bait, traps, Net, aquarium and zones. Keeps: Pearls, the Tide Tree, the Fish Log, feats and stats.</p>
       <div class="row"><button data-a="go">Return to the Sea</button><button data-a="no" class="danger">Keep fishing</button></div>
     </div>`;
     this.modal.classList.add('show');
@@ -340,6 +345,15 @@ export class Hud {
       this.netBtn.classList.toggle('armed', this.netArmed);
       $('.cd', this.netBtn).textContent = cd > 0 ? `${Math.ceil(cd)}s` : this.netArmed ? 'drag!' : 'ready';
       if (cd > 0 && this.netArmed) { this.netArmed = false; this.cb.netMode(false); }
+    }
+
+    // The Winch's Haul all button (GDD §4.8): lit while any trap has fish.
+    const winch = g.has('winch') && g.run.traps.length > 0;
+    this.haulBtn.style.display = winch ? 'flex' : 'none';
+    if (winch) {
+      const n = g.trapsWithFish();
+      this.haulBtn.classList.toggle('ready', n > 0);
+      $('.cd', this.haulBtn).textContent = n > 0 ? `${n} ready` : 'none yet';
     }
 
     // Sonar (Deep Sea).

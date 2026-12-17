@@ -3,11 +3,8 @@
 // Grids are drawn without outlines; outline() adds the dark 1-pixel border afterwards.
 import { grid, outline, shade, INK } from './pix';
 
-/** Animation poses of the angler and crew; view.ts maps them onto the pack's character frames. */
+/** Animation poses of the angler; view.ts maps them onto the pack's character frames. */
 export type Pose = 'idle' | 'hold' | 'hold2' | 'up' | 'up2' | 'slump' | 'wind' | 'scratch';
-
-/** Crew ids that have their own pack character (see pack.ts CHAR_OF); others fall back to the nephew. */
-const LOOKS = new Set(['angler', 'nephew', 'oldsalt', 'diver']);
 
 // ------------------------------------------------------------------ small props
 
@@ -73,6 +70,16 @@ export const SPR = {
     'YyyY',
     'kYYk',
   ], { k: '#3a3a40', Y: '#ffd040', y: '#fff8c0' }),
+  /** A wicker lobster pot (the trap), 9 × 7. */
+  pot: mk([
+    '..WWWWW..',
+    '.WbbbbbW.',
+    'WbPbPbPbW',
+    'WbbbbbbbW',
+    'WbPbPbPbW',
+    '.WbbbbbW.',
+    '..WWWWW..',
+  ], { W: '#d8b070', b: '#b88a48', P: '#7a5428' }, '#3a1e0a'),
   buoyR: mk([
     '..k..',
     '.RRR.',
@@ -200,5 +207,4 @@ export const BOAT = outline(grid([
   '...WWWWWWWWWW...',
 ], { W: '#d8a060', B: '#a0602a', b: '#c8854a', P: '#8a5228' }), '#3a1e0a');
 
-export function crewLook(id: string): string { return LOOKS.has(id) ? id : 'nephew'; }
 export { shade };

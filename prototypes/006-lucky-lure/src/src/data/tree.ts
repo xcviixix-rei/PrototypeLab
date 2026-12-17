@@ -61,7 +61,7 @@ one('noflinch', 'Tandem Reel', 'angler', 6, 'Reeling one fish also reels in your
 ranked('irongrip', 'Iron Grip', 'angler', [6, 12, 20], [0.2, 0.45, 0.8], 'Each pull is stronger in big-fish fights', pct, ['noflinch'], -4.8, 3.5);
 ranked('showtime', 'Showtime', 'angler', [6, 12, 22], [0.15, 0.3, 0.5], 'Perfect catches are worth more', pct, ['eagle:2'], -2, 3.8);
 ranked('doublehook', 'Double Hook', 'angler', [10, 18, 30], [0.2, 0.3, 0.45], 'Perfects can land a second fish', v => `${Math.round(v * 100)}% chance`, ['eagle:2'], -3.2, 3.95);
-one('chain', 'Chain Reaction', 'angler', 30, "A Perfect cuts every other rod's bite timer by 50%", ['doublehook'], -4.3, 4.5, { keystone: true });
+one('chain', 'Chain Reaction', 'angler', 30, 'A Perfect drops one extra fish into every soaking trap with room', ['doublehook'], -4.3, 4.5, { keystone: true });
 ranked('hotstreak', 'Hot Streak', 'angler', [4, 8, 16], [0.5, 1, 1.5], 'Higher streak multiplier cap', v => `+${v.toFixed(1)}`, ['steady:2'], -4.2, 0.95);
 ranked('momentum', 'Momentum', 'angler', [4, 8, 14], [1, 2, 3], 'Hooks off the gold that a streak forgives before it ends', v => `${v} forgiven`, ['hotstreak'], -5.5, 0.35);
 ranked('secondwind', 'Second Wind', 'angler', [6, 12, 20], [0.25, 0.4, 0.6], 'When a streak ends, the next one starts with part of it', v => `${Math.round(v * 100)}% kept`, ['hotstreak'], -5.7, 1.45);
@@ -71,12 +71,12 @@ ranked('feverpitch', 'Fever Pitch', 'angler', [12, 18, 28], [2, 4, 7], 'Fever la
 // ---------------------------------------------------------------- Merchant (gold, upper left)
 ranked('haggler', 'Haggler', 'merchant', [1, 2, 4, 8, 16], [0.25, 0.5, 0.75, 1, 1.3], 'Every catch is worth more', pct, ['blessing'], -1.5, -0.9);
 ranked('headstart', 'Head Start', 'merchant', [3, 8, 20], [1000, 20000, 1e6], 'Start each run with coins', coins, ['haggler'], -1.7, -2.25);
-one('secondrod', 'Second Rod', 'merchant', 5, 'Start every run with Rod #2', ['headstart'], -0.6, -3);
+one('secondrod', 'Spare Pots', 'merchant', 5, 'Start every run with Traps #1 and #2', ['headstart'], -0.6, -3);
 one('skippond', 'Skip the Pond', 'merchant', 15, 'Start runs in the River with its travel paid', ['headstart:2'], -1.9, -3.55);
 one('sealegs', 'Sea Legs', 'merchant', 40, 'Start runs in the Sea', ['skippond'], -3.1, -4.1, { keystone: true });
 ranked('regulars', 'Regular Customers', 'merchant', [4, 8, 14], [0.3, 0.65, 1.2], 'Orders pay more', pct, ['headstart'], -3.1, -2.8);
 ranked('bulkdeals', 'Bulk Deals', 'merchant', [8, 16, 28], [0.03, 0.04, 0.05], 'Shop upgrades grow in price more slowly', v => `growth −${v.toFixed(2)}`, ['haggler:2'], -2.9, -1.55);
-ranked('sponsor', 'Sponsor Deal', 'merchant', [6, 12, 20], [0.1, 0.2, 0.35], 'Rods, baits and crew cost less', less, ['bulkdeals'], -4.3, -2.2);
+ranked('sponsor', 'Sponsor Deal', 'merchant', [6, 12, 20], [0.1, 0.2, 0.35], 'Rods, baits and traps cost less', less, ['bulkdeals'], -4.3, -2.2);
 ranked('pawnshop', 'Pawn Shop', 'merchant', [12, 20], [20, 60], 'Junk is worth a lot more', v => `×${v}`, ['haggler:3'], -3.1, -0.5);
 ranked('beachcomber', 'Beachcomber', 'merchant', [4, 8, 14], [0.5, 1, 2], 'Crates and gull pouches hold more coins', pct, ['pawnshop'], -4.5, -0.35);
 ranked('gourmet', 'Gourmet Market', 'merchant', [8, 16, 28], [0.15, 0.3, 0.5], 'Rare and better fish are worth more', pct, ['pawnshop'], -4.6, -1.2);
@@ -96,18 +96,19 @@ one('secondopinion', 'Second Opinion', 'naturalist', 12, 'Perfects roll three ti
 ranked('patience', 'Patience', 'naturalist', [5, 10, 16], [38, 30, 22], 'A Rare is certain after a dry spell of catches (normally 45)', v => `${v} catches`, ['secondopinion'], 5.9, 0.1);
 one('collector', 'Collector', 'naturalist', 30, 'Every finished Log page (a zone, all marks) gives luck +0.1', ['secondopinion'], 5.9, -1.15, { keystone: true });
 
-// ---------------------------------------------------------------- Crew (blue, lower right)
-one('earlyhire', 'Early Hire', 'crew', 4, 'The Nephew can be hired in the Pond for 500 coins', ['blessing'], 1.4, 1);
-ranked('trained', 'Trained Crew', 'crew', [6, 12, 20], [0.1, 0.2, 0.28], 'Crew ripple at 2/s and hook more often', pct, ['earlyhire'], 2.9, 1.3);
-ranked('overtime', 'Overtime', 'crew', [6, 12, 20], [0.2, 0.4, 0.7], 'Crew catches are worth more', pct, ['trained'], 4.3, 0.95);
-ranked('luckyhats', 'Lucky Hats', 'crew', [6, 12, 20], [0.1, 0.2, 0.35], 'Crew fish with more luck', v => `+${v.toFixed(2)}`, ['overtime'], 5.7, 1.3);
+// ---------------------------------------------------------------- Trapper (blue, lower right; the branch id stays 'crew' for old saves)
+// v1.7: the seven crew / rod skills became trap skills and kept their ids and map cells.
+one('earlyhire', "Trapper's Knot", 'crew', 4, 'Traps fill 20% faster', ['blessing'], 1.4, 1);
+ranked('trained', 'Deep Pots', 'crew', [6, 12, 20], [1, 2, 4], 'Traps hold more fish', v => `+${v}`, ['earlyhire'], 2.9, 1.3);
+ranked('overtime', 'Fresh Catch', 'crew', [6, 12, 20], [0.2, 0.4, 0.7], 'Trap fish are worth more', pct, ['trained'], 4.3, 0.95);
+ranked('luckyhats', 'Lucky Pots', 'crew', [6, 12, 20], [0.1, 0.2, 0.35], 'Traps fish with more luck', v => `+${v.toFixed(2)}`, ['overtime'], 5.7, 1.3);
 one('netmemory', 'Net Memory', 'crew', 5, 'Start every run with the Net', ['earlyhire'], 2.1, 2.45);
 ranked('quicknet', 'Quick Net', 'crew', [5, 10, 18], [0.15, 0.3, 0.5], 'The Net is ready again sooner', less, ['netmemory'], 2.2, 3.75);
 ranked('tank', 'Bigger Tank', 'crew', [4, 8, 16], [2, 4, 6], 'More aquarium slots', v => `+${v} slots`, ['trained'], 3.5, 2.6);
 ranked('glasspolish', 'Polished Glass', 'crew', [6, 12, 20], [0.5, 1, 2], 'Aquarium fish earn more', pct, ['tank'], 4.8, 3.2);
 ranked('keptfish', 'Kept Fish', 'crew', [10, 18], [3, 5], 'Keep aquarium fish through prestige', v => `${v} fish`, ['tank:2'], 3.7, 3.95);
-one('nightshift', 'Night Shift', 'crew', 8, 'Offline crew rate 25% → 60%, cap 8 h → 16 h', ['trained:2'], 4.9, 2.05);
-one('drone', 'Ripple Drone', 'crew', 25, 'Every waiting bobber gets 3 automatic ripples per second', ['nightshift'], 6.3, 2.5, { keystone: true });
+one('nightshift', 'Quiet Waters', 'crew', 8, 'Traps fill 25% faster', ['trained:2'], 4.9, 2.05);
+one('drone', 'Clockwork Pots', 'crew', 25, 'A full trap hauls itself (with the Full Pot bonus) and keeps fishing', ['nightshift'], 6.3, 2.5, { keystone: true });
 
 // ---------------------------------------------------------------- Gates (purple, straight down) and the deep-water skills behind them
 one('divingbell', 'Diving Bell', 'gate', 15, 'The Deep Sea can be travelled to', [], 0, 1.4, { minRanks: 6 });
@@ -128,6 +129,9 @@ export function parseReq(q: string): { id: string; rank: number } {
   const [id, r] = q.split(':');
   return { id, rank: r ? Number(r) : 1 };
 }
+
+/** Ids of the skills v1.7 reworked from rods and crew: their ranks are refunded (save v4). */
+export const REWORKED_IDS = ['secondrod', 'earlyhire', 'trained', 'overtime', 'luckyhats', 'nightshift', 'drone'];
 
 /** Saves before version 3 kept every rank as its own node ("steady1", "steady2"): fold them into ranks. */
 export function foldOldTree(tree: Record<string, number>): Record<string, number> {

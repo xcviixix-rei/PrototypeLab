@@ -4,7 +4,7 @@
 // screen for input and the HUD.
 import { ctx2d, blit, ring, disc, line, curve, hash, shade, mix, silhouette, type Ctx } from './pix';
 import { Layout, buildZone, waterEdge, ROD_SPOTS, type ZoneArt } from './board';
-import { SPR, crewLook } from './sprites';
+import { SPR } from './sprites';
 import { figurePose, moodFor, type Mood } from './pose';
 import type { Renderer } from '../render/stage';
 import { drawFishAt, fishFrames } from './fishart';
@@ -13,6 +13,7 @@ import type { ArtStyle } from '../data/palettes';
 import { charFrame, sheet, keyed, FACE } from './pack';
 import { RARITIES } from '../data/rarity';
 import { TUNING } from '../data/tuning';
+import { TRAP_SPOTS, TRAP_ZONE } from '../data/zones';
 import type { Game, Rod, Shadow, CatchResult } from '../sim/game';
 import { SPECIES, type ZoneId } from '../data/species';
 
@@ -22,11 +23,13 @@ export const LEAP_SIZE = 1.3;
 export const SHADOW_SCALE = 1.45;
 /** Catch juice (GDD §11.2): the hit-stop at the top of the leap for Rare and up, in seconds. */
 export const CATCH_FX = { holdBase: 0.04, holdPerRarity: 0.05 };
-export const ROD_COLORS = ['#ffd84a', '#7ae0ff', '#ff8ac0', '#a6ff7a'];
+export const ROD_COLORS = ['#ffd84a'];
+/** Where each trap's pot waits on the pier or boat edge, in metres (spots come from data/zones.ts). */
+export const trapHome = (i: number) => ({ x: i % 2 === 0 ? -4.2 : 4.2, z: -2.2 + Math.floor(i / 2) * 1.2 });
 
 interface Ripple { x: number; z: number; t: number; s: number }
 interface Part { x: number; z: number; h: number; vx: number; vz: number; vh: number; life: number; max: number; col: string; size: number; grav: number }
-interface Leap { r: CatchResult; x0: number; z0: number; x1: number; z1: number; t: number; dur: number; top: number; hold: number; held: boolean; rays?: boolean }
+interface Leap { delay?: number; quiet?: boolean; r: CatchResult; x0: number; z0: number; x1: number; z1: number; t: number; dur: number; top: number; hold: number; held: boolean; rays?: boolean }
 /** A pixel burst left where a catch lands or breaks the water: rings, rays and star sparks. */
 interface Burst { x: number; y: number; t: number; dur: number; col: string; kind: 'column' | 'impact' | 'rays'; size: number }
 interface Drop { x: number; y: number; v: number }
@@ -50,6 +53,8 @@ export class View implements Renderer {
   protected bursts: Burst[] = [];
   protected whites = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
   protected flash = [0, 0, 0, 0];
+  /** A fish just entered a trap: when, and the colour of its pip. */
+  protected trapPulse: ({ t: number; col: string } | null)[] = [];
   protected pose: Mood = { name: 'idle', until: 0, hop: 0 };
   protected sonarT = 99;
   protected nets: { x: number; z: number; r: number; t: number }[] = [];
@@ -152,6 +157,17 @@ export class View implements Renderer {
   splash(x: number, z: number, big = 1) { this.emit(x, 0.05, z, Math.round(6 + big * 10), this.art?.col.foam ?? '#ffffff', 1.4 * big, { up: 2.2 * big, life: 0.55, gravity: 9 }); }
   tapSplash(x: number, z: number, eff: boolean) { if (eff) this.emit(x, 0.05, z, 4, this.art?.col.foam ?? '#ffffff', 0.9, { up: 1.4, life: 0.35, gravity: 9 }); }
   sonar() { this.sonarT = 0; }
+  trapFishIn(i: number, rarity: number) { this.trapPulse[i] = { t: this.time, col: rarity >= 1 ? RARITIES[rarity].color : '#e8f0f4' }; }
+  /** A haul: the fish pop out one at a time, best last, and fly to the dock. */
+  trapHaul(i: number, fish: CatchResult[]) {
+    const sp = TRAP_SPOTS[i];
+    fish.forEach((r, j) => {
+      const hold = r.rarity >= 2 ? CATCH_FX.holdBase + r.rarity * CATCH_FX.holdPerRarity * 0.6 : 0;
+      this.leaps.push({ r, x0: sp.x, z0: sp.z, x1: ROD_SPOTS[0].x - 2.6 + (j % 3) * 0.5, z1: ROD_SPOTS[0].z + 2.2, t: 0, dur: 0.6 + Math.min(0.4, r.rarity * 0.08), top: 1.8 + r.rarity * 0.4, hold, held: false, delay: j * TUNING.traps.popGap, quiet: true });
+    });
+    this.splash(sp.x, sp.z, 1);
+    this.ripple(sp.x, sp.z, 1.6);
+  }
   netThrow(x: number, z: number, r: number) { this.nets.push({ x, z, r, t: 0 }); this.splash(x, z, 1.4); }
   perfectFlash(i: number) { this.flash[i] = 0.45; }
   oneShot(name: string) { this.pose = moodFor(name, this.time) ?? this.pose; }
@@ -199,6 +215,7 @@ export class View implements Renderer {
     x.drawImage(art.over, 0, 0);
     this.drawAquarium(g);
     if (art.dark) this.drawLantern();
+    this.drawTraps(g);
     this.drawRigs(g);
     this.drawFront();
     x.restore();
@@ -426,10 +443,9 @@ export class View implements Renderer {
     if (!['waiting', 'bitehold', 'bite', 'landing', 'reel'].includes(st)) return;
     if (glowPass && !art.dark) return;
     const X = L.X(r.x), Y = L.Y(r.z);
-    const crew = !!r.crew;
     const col = ROD_COLORS[r.index] ?? '#ffffff';
     const base = 0.42 * this.ru;
-    if ((st === 'waiting' || st === 'landing') && !crew) {
+    if ((st === 'waiting' || st === 'landing')) {
       // Tap radius as a dotted circle, countdown arc around the bobber.
       const lr = g.lureRadius() * L.u;
       x.fillStyle = mix(col, '#ffffff', 0.3);
@@ -438,7 +454,7 @@ export class View implements Renderer {
       for (let i = 0; i < n; i += 2) { const a = (i / n) * Math.PI * 2; x.fillRect(Math.round(X + Math.cos(a) * lr), Math.round(Y + Math.sin(a) * lr * this.tilt * 0.93), 1, 1); }
       x.globalAlpha = 1;
     }
-    if (st === 'waiting' && !crew) {
+    if (st === 'waiting') {
       const frac = Math.max(0, Math.min(1, r.biteTimer / Math.max(0.01, r.biteStart)));
       const cr = base * 1.9;
       const steps = Math.max(24, Math.round(cr * 7));
@@ -448,7 +464,7 @@ export class View implements Renderer {
         x.fillRect(Math.round(X + Math.cos(a) * cr), Math.round(Y + Math.sin(a) * cr * this.tilt), 1, 2);
       }
     }
-    if (st === 'bite' && !crew) {
+    if (st === 'bite') {
       // The breathing ring: gold while a click would be Perfect, red on the last breath.
       const t = g.now - r.ringT, left = g.breathsLeft(r);
       const tight = base * 2.9, rr = tight * (1 + g.ringOpen(t) * 1.3);
@@ -473,16 +489,16 @@ export class View implements Renderer {
       x.globalAlpha = 0.12 + 0.35 * k;
       disc(x, X, Y, gr, rc, gr * this.tilt);
       x.globalAlpha = 1;
-      if (!crew) this.pullRing(g, r, X, Y, base, rc);
+      this.pullRing(g, r, X, Y, base, rc);
       // One pip per tap still needed, under the bobber; they go out as the fish comes in.
-      if (!crew) {
+      {
         const w = r.reelTotal * 4 - 1, x0 = Math.round(X - w / 2), y0 = Math.round(Y + base * 2.9 * this.tilt + 5);
         x.fillStyle = '#10202a';
         x.fillRect(x0 - 1, y0 - 1, w + 2, 5);
         for (let i = 0; i < r.reelTotal; i++) { x.fillStyle = i < r.reelTotal - r.reelLeft ? '#3a5866' : '#ffe36a'; x.fillRect(x0 + i * 4, y0, 3, 3); }
       }
     }
-    if (st === 'reel' && !crew && g.reel?.rod === r.index) this.pullRing(g, r, X, Y, base, '#dff4ff');
+    if (st === 'reel' && g.reel?.rod === r.index) this.pullRing(g, r, X, Y, base, '#dff4ff');
     if (this.flash[r.index] > 0) {
       const k = 1 - this.flash[r.index] / 0.45;
       x.globalAlpha = 1 - k;
@@ -512,7 +528,7 @@ export class View implements Renderer {
       x.globalAlpha = 0.28;
       disc(x, Math.round(SX + 1), Math.round(SY + 3), 4.5, '#1a0e06', 1.6);
       x.globalAlpha = 1;
-      const look = r.index === 0 ? 'angler' : r.crew ? crewLook(r.crew) : null;
+      const look = 'angler';
       const tip = this.tip(g, r);
       const TX = L.X(tip.x), TY = L.Y(tip.z, tip.h);
       let handX = SX, handY = SY - 10;
@@ -531,10 +547,6 @@ export class View implements Renderer {
           x.drawImage(spr, 0, 0, 16, 10, left, top + 1, 16, 10);
           x.drawImage(spr, 0, 10, 16, 6, left, top + 10, 16, 6);
         } else x.drawImage(spr, left, top);
-      } else {
-        // A rod in a holder.
-        blit(x, SPR.holder, SX, SY - 2);
-        this.drawRod(g, r, SX, SY - 4, TX, TY);
       }
     }
   }
@@ -557,6 +569,79 @@ export class View implements Renderer {
     curve(x, tx, ty, (tx + bx) / 2, (ty + by) / 2 + sag, bx, by, this.art!.col.line);
     x.globalAlpha = 1;
     if (r.state === 'ready' || r.state === 'reveal' || r.state === 'recover' || r.state === 'casting') blit(x, SPR.bobber, bx, by);
+  }
+
+  // ------------------------------------------------------------------ traps (GDD §4.8)
+
+  /** Side view only: a rope from the surface down to a trap's pot. */
+  protected trapRope(_X: number, _Y: number) {}
+
+  /** The six trap spots: buoys with pip rows and fill arcs, full traps that bounce. */
+  private drawTraps(g: Game) {
+    const x = this.x, L = this.L, T = g.run.traps;
+    const catchT = g.trapCatchTime(), cap = g.trapCapacity();
+    for (let i = 0; i < TRAP_SPOTS.length; i++) {
+      const sp = TRAP_SPOTS[i];
+      const X = L.X(sp.x), Y = L.Y(sp.z);
+      const t = T[i];
+      if (!t) {
+        // The next one to buy: a faint dotted buoy, once the Gear tab lists it.
+        if (i === T.length && g.run.seen.includes('trap') && TRAP_ZONE[i] <= g.zoneIndex) {
+          x.globalAlpha = 0.4;
+          for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; x.fillStyle = '#ffffff'; x.fillRect(Math.round(X + Math.cos(a) * 4), Math.round(Y + Math.sin(a) * 3), 1, 1); }
+          x.globalAlpha = 1;
+        }
+        continue;
+      }
+      const hm = trapHome(i), HX = L.X(hm.x), HY = this.footY(hm.z);
+      if (t.phase === 'hauling') {
+        // The rope goes taut and the pot is pulled up out of the water.
+        const k = Math.min(1, t.t / 0.3);
+        x.globalAlpha = 0.8;
+        line(x, HX, HY - 3, X, Y - k * 10, '#e8d8b0');
+        x.globalAlpha = 1;
+        blit(x, SPR.pot, X, Y - 3 - k * 7);
+        continue;
+      }
+      // Soaking or full: the buoy.
+      this.trapRope(X, Y);
+      const full = t.phase === 'full';
+      const pulse = this.trapPulse[i];
+      const since = pulse ? this.time - pulse.t : 9;
+      const bob = full ? -Math.round(Math.abs(Math.sin(this.time * 7)) * 3) : Math.round(Math.sin(this.time * 2.2 + i * 1.7));
+      // A ring where a fish just came in.
+      x.globalAlpha = 0.35;
+      ring(x, X, Y + 2, 6, '#ffffff', 3, 1);
+      x.globalAlpha = 1;
+      if (since < 0.5 && pulse) { x.globalAlpha = 1 - since / 0.5; ring(x, X, Y + 2, 4 + since * 14, pulse.col, (4 + since * 14) * 0.6, 1); x.globalAlpha = 1; }
+      if (full) {
+        x.globalAlpha = 0.6 + 0.4 * Math.sin(this.time * 9);
+        ring(x, X, Y + bob, 7, '#ffd23a', 6, 1);
+        x.globalAlpha = 1;
+      }
+      blit(x, full ? SPR.buoyY : SPR.buoyR, X, Y + bob - 2);
+      // The fill arc: how far the next fish is.
+      if (!full) {
+        const f = Math.max(0, Math.min(1, t.fillT / catchT));
+        x.fillStyle = '#9fe6ff';
+        const steps = 22;
+        for (let k = 0; k < steps * f; k++) { const a = -Math.PI / 2 + (k / steps) * Math.PI * 2; x.fillRect(Math.round(X + Math.cos(a) * 6), Math.round(Y + 1 + Math.sin(a) * 4.5), 1, 1); }
+      }
+      // The pip row above the buoy: one pip per fish in its rarity colour, empty slots dark.
+      const pw = 3, total = cap * pw - 1, px0 = Math.round(X - total / 2), py = Math.round(Y + bob - 11);
+      x.fillStyle = '#0d0f22'; x.fillRect(px0 - 1, py - 1, total + 2, 4);
+      for (let k = 0; k < cap; k++) {
+        const fish = t.fish[k];
+        x.fillStyle = fish ? (fish.rarity >= 1 ? RARITIES[fish.rarity].color : '#e8f0f4') : '#3a4068';
+        x.fillRect(px0 + k * pw, py, 2, 2);
+      }
+      if (full) {
+        // A bobbing "!" over the pips.
+        const ey = py - 9 - Math.round(Math.abs(Math.sin(this.time * 7)) * 2);
+        x.fillStyle = '#0d0f22'; x.fillRect(Math.round(X) - 2, ey - 1, 4, 8);
+        x.fillStyle = '#ffd23a'; x.fillRect(Math.round(X) - 1, ey, 2, 4); x.fillRect(Math.round(X) - 1, ey + 5, 2, 1);
+      }
+    }
   }
 
   // ------------------------------------------------------------------ aquarium (GDD §7.8)
@@ -728,6 +813,7 @@ export class View implements Renderer {
   protected drawLeaps(dt: number) {
     const x = this.x, L = this.L;
     for (const lp of this.leaps) {
+      if (lp.delay && lp.delay > 0) { lp.delay -= dt; continue; }
       // Freeze at the apex for the hit-stop, then carry on.
       if (!lp.held && lp.hold > 0 && lp.t / lp.dur >= 0.45) {
         lp.held = true;
@@ -739,6 +825,7 @@ export class View implements Renderer {
     for (const lp of this.leaps.filter(l => l.t >= l.dur)) {
       // Landing on the pier: a thump ring, a coin fountain and planks dust.
       const col = lp.r.rarity >= 1 ? RARITIES[lp.r.rarity].color : '#ffe36a';
+      if (lp.quiet && lp.r.rarity < 2) { this.emit(lp.x1, 0.6, lp.z1, 4, '#ffd23a', 1, { up: 3, life: 0.6, gravity: 12, size: 1 }); continue; }
       const X = L.X(lp.x1), Y = L.Y(lp.z1, 0.4);
       this.bursts.push({ x: X, y: Y, t: 0, dur: 0.4, col, kind: 'impact', size: 1 + lp.r.rarity * 0.35 });
       this.emit(lp.x1, 1.2, lp.z1, 10 + lp.r.rarity * 6, col, 1.6, { up: 2, life: 0.6, gravity: 6 });
@@ -748,6 +835,7 @@ export class View implements Renderer {
     }
     this.leaps = this.leaps.filter(l => l.t < l.dur);
     for (const lp of this.leaps) {
+      if (lp.delay && lp.delay > 0) continue;
       const k = lp.t / lp.dur;
       const e = k < 0.25 ? k / 0.25 * 0.18 : 0.18 + (k - 0.25) / 0.75 * 0.82;
       const wx = lp.x0 + (lp.x1 - lp.x0) * e, wz = lp.z0 + (lp.z1 - lp.z0) * e;

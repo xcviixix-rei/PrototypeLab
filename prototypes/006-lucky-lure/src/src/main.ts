@@ -7,7 +7,7 @@ import { palette } from './r2d/limited';
 import { Stage } from './render/stage';
 import { setIconPixel } from './ui/icons';
 import { installPixelSprites } from './ui/pixelart';
-import { Game, type GameEvent } from './sim/game';
+import { Game, type GameEvent, type CatchResult } from './sim/game';
 import { newSave, migrate, type SaveState } from './sim/state';
 import { TUNING } from './data/tuning';
 import { ZONE_BY_ID } from './data/zones';
@@ -15,14 +15,14 @@ import { SPECIES_BY_ID, type ZoneId } from './data/species';
 import { RARITIES } from './data/rarity';
 import { FEAT_BY_ID } from './data/feats';
 import { TREE_BY_ID } from './data/tree';
-import { CREW } from './data/shop';
+import { TRAP_SPOTS } from './data/zones';
 import { Coach } from './ui/coach';
 import { TIP_BY_ID } from './data/tutorial';
 import { skinUi } from './ui/skin';
 import { Hud } from './ui/hud';
 import { TreeScreen } from './ui/tree';
 import { Audio } from './audio/audio';
-import { fmt, fmtTime } from './ui/fmt';
+import { fmt } from './ui/fmt';
 
 const SAVE_KEY = TUNING.save.key;
 const STEP = 1 / TUNING.sim.hz;
@@ -117,6 +117,7 @@ async function boot() {
     netMode: on => { document.body.classList.toggle('net-mode', on); if (!on) { netDrag = null; view.netPreview = null; } },
     keep: () => { if (game.keepFish()) { audio.buy(); persist(); } else audio.click(); },
     sonar: () => { if (!game.pingSonar()) audio.click(); },
+    haulAll: () => { if (!game.haulAll()) audio.click(); },
     skipOrder: () => { if (game.skipOrder()) audio.whoosh(); },
     portrait: fishPortrait,
   }, screenOf);
@@ -136,13 +137,6 @@ async function boot() {
   });
   const coach = new Coach(game, hud.root, screenOf, hud, persist);
   await applySettings();
-
-  // Offline progress: the crew kept fishing.
-  {
-    const away = (Date.now() - game.save.savedAt) / 1000;
-    const got = game.applyOffline(away);
-    if (got > 0) setTimeout(() => hud.toast(`While you were away (${fmtTime(away)}), your crew earned <b>${fmt(got)}</b> coins.`), 800);
-  }
 
   // ---------------------------------------------------------------- zone changes
 
@@ -176,18 +170,28 @@ async function boot() {
   let slowT = 0;
   let pauseT = 0;
   let lastTier = 0;
-  const isCrew = (rod: number) => rod >= 0 && !!game.rods[rod]?.crew;
-  const crewName = (rod: number) => CREW.find(c => c.id === game.rods[rod]?.crew)?.name ?? 'Crew';
+
+  // New-fish cards from trap hauls wait in line, so none is dropped when one haul holds several.
+  const newCards: { f: CatchResult; at: { x: number; y: number }; isNew: boolean }[] = [];
+  let newCardBusy = false;
+  const pumpNew = () => {
+    if (newCardBusy) return;
+    const c = newCards.shift();
+    if (!c) return;
+    newCardBusy = true;
+    hud.card(c.f, c.at, c.isNew);
+    setTimeout(() => { newCardBusy = false; pumpNew(); }, 1500 + c.f.rarity * 300);
+  };
 
   const handle = (e: GameEvent) => {
     coach.onEvent(e);
     switch (e.t) {
-      case 'cast': if (!isCrew(e.rod)) audio.cast(); break;
+      case 'cast': audio.cast(); break;
       case 'land':
-        if (!isCrew(e.rod)) audio.plop();
+        audio.plop();
         view.splash(e.x, e.z, 0.5);
         view.ripple(e.x, e.z, 1.2);
-        if (e.upstream && !isCrew(e.rod)) { const p = screenOf(e.x, 0.6, e.z); hud.pop(p.x, p.y - 26, 'Upstream! +luck', '', '#9fe6ff'); }
+        if (e.upstream) { const p = screenOf(e.x, 0.6, e.z); hud.pop(p.x, p.y - 26, 'Upstream! +luck', '', '#9fe6ff'); }
         break;
       case 'tap':
         view.ripple(e.x, e.z, e.effective ? 0.8 : 0.35);
@@ -210,12 +214,12 @@ async function boot() {
       }
       case 'bite': {
         const r = game.rods[e.rod];
-        if (!r.crew) audio.bite();
+        audio.bite();
         view.ripple(r.x, r.z, 1.5);
         view.splash(r.x, r.z, 0.35);
         break;
       }
-      case 'beat': if (!isCrew(e.rod)) { audio.tick(); const r = game.rods[e.rod]; view.ripple(r.x, r.z, 0.6); } break;
+      case 'beat': { audio.tick(); const r = game.rods[e.rod]; view.ripple(r.x, r.z, 0.6); } break;
       case 'fightTap': {
         const k = game.reel?.progress ?? 0.5;
         audio.bloop(3 + Math.round(k * 10), true);
@@ -236,7 +240,6 @@ async function boot() {
       case 'hook': {
         const r = game.rods[e.rod];
         view.ripple(r.x, r.z, 1.6);
-        if (r.crew) break;
         audio.hook(e.perfect);
         const p = screenOf(r.x, 0.8, r.z);
         if (e.perfect) {
@@ -248,7 +251,6 @@ async function boot() {
         break;
       }
       case 'reelStart': {
-        if (isCrew(e.rod)) break;
         const r = game.rods[e.rod];
         const col = RARITIES[e.result.rarity].color;
         view.emit(r.x, 0.1, r.z, 30, col, 2.5, { up: 1.5, size: 0.25, life: 1, gravity: 1 });
@@ -258,10 +260,6 @@ async function boot() {
         break;
       }
       case 'reelEnd': {
-        if (isCrew(e.rod)) {
-          if (!e.landed) { const r = game.rods[e.rod]; const p = screenOf(r.x, 0.8, r.z); hud.pop(p.x, p.y - 30, `${crewName(e.rod)} lost it`, 'miss'); }
-          break;
-        }
         audio.reel(false);
         if (!e.landed) {
           audio.snap();
@@ -278,7 +276,6 @@ async function boot() {
         if (e.rod < 0) break; // a touched anglerfish light: the decoy event shows it
         const r = game.rods[e.rod];
         const p = screenOf(r.x, 0.6, r.z);
-        if (r.crew) { hud.pop(p.x, p.y - 30, `${crewName(e.rod)} missed`, 'miss'); break; }
         audio.miss();
         hud.pop(p.x, p.y - 30, 'It broke free!', 'miss');
         view.splash(r.x, r.z, 0.7);
@@ -305,18 +302,56 @@ async function boot() {
         break;
       case 'seen':
         hud.markNew(e.item);
-        if (e.item === 'slot' && game.run.rodSlots === 1) hud.toast('<b>Rod #2</b> is in the Gear tab — two bobbers at once!');
+        if (e.item === 'trap' && game.run.traps.length === 0) hud.toast('<b>Trap #1</b> is in the Gear tab: a pot that fishes by itself between your casts.');
         break;
       case 'purchase':
         if (e.item.startsWith('node:')) break;
         audio.buy();
-        if (e.item === 'slot' && !coach.handles('rod2')) hud.toast('New rod set up! Click the water to cast it.');
+        if (e.item === 'trap' && !coach.handles('trapown')) hud.toast(`Trap #${game.run.traps.length} bought! It catches fish by itself: click it (or press ${game.run.traps.length}) to sell what it caught.`);
         if (e.item.startsWith('rod:')) hud.toast('Rod upgraded! Catches are worth more.');
-        if (e.item.startsWith('crew:')) hud.toast(`<b>${CREW.find(c => 'crew:' + c.id === e.item)?.name}</b> joins and takes a rod.`);
         if (e.item === 'almanac') hud.toast('The <b>Almanac</b>: Golden, Albino, Giant and Cursed fish can now appear.');
         if (e.item === 'aquarium') hud.toast('The <b>Aquarium</b>: after a Rare+ catch, click <b>Keep</b> to let it earn 1% of its value every second.');
         persist();
         break;
+      case 'trapFish': {
+        const sp = TRAP_SPOTS[e.trap];
+        view.trapFishIn(e.trap, e.rarity);
+        view.splash(sp.x, sp.z, 0.3);
+        view.ripple(sp.x, sp.z, 0.7);
+        if (e.rarity >= 2) { audio.tick(); const p = screenOf(sp.x, 1.6, sp.z); hud.pop(p.x, p.y - 14, RARITIES[e.rarity].name + '!', '', RARITIES[e.rarity].color); }
+        else audio.tick();
+        break;
+      }
+      case 'trapFull': {
+        const sp = TRAP_SPOTS[e.trap];
+        audio.coin(2);
+        view.ripple(sp.x, sp.z, 1.4);
+        break;
+      }
+      case 'trapHaul': {
+        // The coins are already credited; this is only the show. New fish each get their card, one after another.
+        const sp = TRAP_SPOTS[e.trap];
+        view.trapHaul(e.trap, e.fish);
+        audio.whoosh();
+        e.fish.forEach((f, j) => {
+          const best = f.rarity >= 2 || j === e.fish.length - 1;
+          setTimeout(() => {
+            audio.coin(Math.min(6, 1 + f.rarity));
+            if (f.rarity >= 3) audio.stinger(f.rarity);
+            const p = screenOf(sp.x, 1.8, sp.z);
+            const isNew = f.newMarks !== 0;
+            hud.pop(p.x + (j % 2 ? 10 : -10), p.y - 10 - j * 2, '+' + fmt(f.value) + (isNew ? ' NEW' : ''), 'r' + f.rarity, f.rarity >= 1 ? RARITIES[f.rarity].color : '#ffe36a');
+            if (best) hud.flyCoins(p, Math.min(10, 2 + f.rarity * 2));
+            const sps = SPECIES_BY_ID[f.speciesId];
+            if (isNew) newCards.push({ f, at: screenOf(sp.x, 2.8, sp.z), isNew: (f.newMarks & 1) !== 0 });
+            else if (f.rarity >= 4 || f.mutation || sps.junk && f.rarity > 0) hud.card(f, screenOf(sp.x, 2.8, sp.z), false);
+            pumpNew();
+          }, 80 + j * TUNING.traps.popGap * 1000);
+        });
+        if (e.full && !e.travel) { const p = screenOf(sp.x, 2.6, sp.z); hud.pop(p.x, p.y - 36, `Full pot +${Math.round(TUNING.traps.fullBonus * 100)}%`, 'perfect', '#ffe36a'); }
+        persist();
+        break;
+      }
       case 'eventStart':
         audio.horn();
         hud.flash('#ffe08a', 0.25 * game.save.settings.flash);
@@ -427,7 +462,7 @@ async function boot() {
     const p = screenOf(e.x, 1.4, e.z);
     hud.pop(p.x, p.y - 10, '+' + fmt(r.value), 'r' + r.rarity, r.rarity >= 1 ? RARITIES[r.rarity].color : '#ffe36a');
     if (r.flawless) { hud.pop(p.x, p.y - 44, 'FLAWLESS!', 'perfect'); audio.hook(true); }
-    if (minor && r.rarity < 3 && !r.mutation && !isNew) { if (r.source === 'crew') audio.coin(1); return; }
+    if (minor && r.rarity < 3 && !r.mutation && !isNew) return;
     audio.splash(Math.min(1.5, sp.length));
     audio.stinger(r.rarity);
     setTimeout(() => audio.coin(Math.min(6, 1 + r.rarity)), 380);
@@ -467,6 +502,50 @@ async function boot() {
     if (!hit) return;
     netDrag.r = Math.min(TUNING.net.maxRadius, Math.max(0.8, Math.hypot(hit.x - netDrag.x, hit.z - netDrag.z)));
   });
+  // Hover a trap to see what is inside (GDD §4.9): a small list, rebuilt with textContent.
+  const trapTip = document.createElement('div');
+  trapTip.style.cssText = 'position:absolute;z-index:30;pointer-events:none;display:none;padding:6px 9px;background:#14182ee6;border:1px solid #5a6490;border-radius:4px;color:#f2f4ff;font-size:13px;line-height:1.35;white-space:nowrap;';
+  document.getElementById('ui')!.appendChild(trapTip);
+  let hoverTrap = -1, hoverPt = { x: 0, y: 0 };
+  const refreshTrapTip = () => {
+    const t = hoverTrap >= 0 ? game.run.traps[hoverTrap] : null;
+    if (!t || hud.isModalOpen() || tree.isOpen()) { trapTip.style.display = 'none'; return; }
+    const cap = game.trapCapacity();
+    trapTip.textContent = '';
+    const head = document.createElement('div');
+    head.textContent = `Trap #${hoverTrap + 1}: ${t.fish.length}/${cap}`;
+    head.style.fontWeight = 'bold';
+    trapTip.appendChild(head);
+    const news = game.trapNewFlags(hoverTrap);
+    for (const [k, f] of t.fish.entries()) {
+      const row = document.createElement('div');
+      const dot = document.createElement('span');
+      dot.textContent = '\u25A0 ';
+      dot.style.color = RARITIES[f.rarity].color;
+      row.appendChild(dot);
+      row.appendChild(document.createTextNode((SPECIES_BY_ID[f.speciesId]?.name ?? f.speciesId) + (news[k] ? '  NEW!' : '')));
+      if (news[k]) row.style.color = '#ffe36a';
+      trapTip.appendChild(row);
+    }
+    const foot = document.createElement('div');
+    foot.style.opacity = '0.75';
+    foot.textContent = t.phase === 'full' ? 'Full: click to sell all (+25%)'
+      : t.phase === 'hauling' ? 'Hauling...'
+      : `Next fish in ${Math.max(1, Math.ceil(game.trapCatchTime() - t.fillT))} s` + (t.fish.length ? ' \u00B7 click to sell all' : '');
+    trapTip.appendChild(foot);
+    const p = toUi(hoverPt);
+    trapTip.style.left = Math.round(p.x + 14) + 'px';
+    trapTip.style.top = Math.round(p.y + 14) + 'px';
+    trapTip.style.display = 'block';
+  };
+  window.addEventListener('pointermove', ev => {
+    if (!(ev.target instanceof HTMLCanvasElement)) { hoverTrap = -1; refreshTrapTip(); return; }
+    const hit = view.pick(ev.clientX, ev.clientY);
+    hoverTrap = hit ? game.trapAt(hit.x, hit.z) : -1;
+    hoverPt = { x: ev.clientX, y: ev.clientY };
+    refreshTrapTip();
+  });
+  setInterval(() => { if (hoverTrap >= 0) refreshTrapTip(); }, 250);
   window.addEventListener('pointerup', () => {
     if (netDrag) {
       game.throwNet(netDrag.x, netDrag.z, netDrag.r);
@@ -483,10 +562,11 @@ async function boot() {
       audio.start();
       game.reelNearest();
     }
-    if (/^Digit[1-4]$/.test(ev.code)) {
-      const i = Number(ev.code.slice(5)) - 1;
-      if (i < game.rods.length && !game.rods[i].crew) { game.selectedRod = game.selectedRod === i ? -1 : i; hud.toast(game.selectedRod >= 0 ? `Rod #${i + 1} selected for the next cast` : 'Casting with any free rod'); }
+    if (/^Digit[1-6]$/.test(ev.code) && !hud.isModalOpen() && !tree.isOpen() && !endingOn) {
+      audio.start();
+      game.trapClick(Number(ev.code.slice(5)) - 1);
     }
+    if (ev.code === 'KeyH' && !hud.isModalOpen() && !tree.isOpen() && !endingOn) game.haulAll();
     if (ev.code === 'Escape') {
       audio.start();
       if (tree.isOpen()) { if (game.meta.prestiges > 0 && !game.run.firstCast && game.run.runTime < 1) return; tree.close(); return; }
@@ -565,13 +645,20 @@ async function boot() {
     return `fps ${fps.toFixed(0)}  ${view.info()}
 run ${Math.floor(game.run.runTime)}s  zone ${game.run.zone}  coins ${fmt(game.run.coins)}  income ${fmt(game.incomePerSecond())}/s
 streak ${game.streak.toFixed(1)}  luck(S) ${game.luck('S').toFixed(2)}  shadows ${game.shadows.length}  gulls ${game.gulls.length}
-affordable ${shop}  rods ${game.rods.map(r => r.state + (r.crew ? '*' : '')).join(',')}  pearls ${game.meta.pearls}+${game.meta.pearlsBanked}`;
+affordable ${shop}  rod ${game.rods[0].state}  traps ${game.run.traps.map(t => t.phase[0] + t.fish.length).join(' ')}  pearls ${game.meta.pearls}+${game.meta.pearlsBanked}`;
   };
 
   let last = performance.now();
   const loop = (now: number) => {
-    const dt = Math.min(0.1, (now - last) / 1000);
+    const gap = (now - last) / 1000;
+    const dt = Math.min(0.1, gap);
     last = now;
+    // A hidden tab pauses requestAnimationFrame: catch the game up by the real time that passed (no offline fill when closed).
+    if (gap > 1 && !CAPTURE && !hud.isModalOpen() && !tree.isOpen() && !switching && !endingOn) {
+      game.fastForward(gap - dt);
+      const evs = game.drainEvents().filter(e => e.t !== 'trapFish' && e.t !== 'trapFull');
+      for (const e of evs.slice(-30)) handle(e);
+    }
     frame(dt);
     requestAnimationFrame(loop);
   };
@@ -597,22 +684,26 @@ affordable ${shop}  rods ${game.rods.map(r => r.state + (r.crew ? '*' : '')).joi
   wantShot?.();
 }
 
-// Thumbnail scene for the lab's home page: the River in mid-run, rods out.
+// Thumbnail scene for the lab's home page: the River in mid-run, three traps soaking (one full) and a bite on the rod.
 (window as unknown as Record<string, unknown>).labCapture = {
   async prepare() {
     await booted;
-    const ll = (window as unknown as { __ll: { game: Game; step(dt: number): void; zone(id: ZoneId): void } }).__ll;
+    const ll = (window as unknown as { __ll: { game: Game; step(dt: number): void; zone(id: ZoneId): void; seed(n: number): void } }).__ll;
+    ll.seed(21);
     const g = ll.game;
     g.save.settings.tips = false;
     g.grant(50e6);
-    g.run.rodSlots = 4; g.syncRods();
     ll.zone('river');
-    for (let i = 0; i < 120; i++) ll.step(0.05); // let the travel banner and feat toasts pass
-    await new Promise(r => setTimeout(r, 3000));
-    g.forcedRarity = 2; // no fight, so no bar covers the shot
-    for (const [x, z] of [[-5, -5], [-1.5, -7], [2, -5.5], [5.5, -7.5]]) { g.pointerDown(x, z); ll.step(0.1); }
-    for (let i = 0; i < 80 && !g.rods.some(r => r.state === 'bite'); i++) ll.step(0.05);
-    ll.step(0.25);
+    await new Promise(r => setTimeout(r, 3000)); // the travel fade holds the simulation until it is over
+    g.buy('trap'); ll.step(47);
+    g.buy('trap'); ll.step(20);
+    g.buy('trap'); ll.step(6);
+    for (let i = 0; i < 200; i++) ll.step(0.05); // toasts expire with the game clock
+    g.pointerDown(-1.5, -7);
+    ll.step(0.6);
+    // Keep the rod waiting with a full countdown arc: the game clock runs on while the shot is taken.
+    g.rods[0].biteTimer = g.rods[0].biteStart = 60;
+    document.getElementById('toasts')!.innerHTML = '';
     document.getElementById('loading')?.remove();
   },
 };
@@ -621,11 +712,12 @@ function revealText(f: string): string {
   const map: Record<string, string> = {
     'tab:shop': 'The <b>Shop</b> is open! Spend coins on upgrades.',
     'tab:bait': 'New: the <b>Bait</b> shop. Better bait, better luck.',
-    'tab:gear': 'New: <b>Gear</b>. Rods and more rods.',
+    'tab:gear': 'New: <b>Gear</b>. Rods and <b>traps</b>.',
     'tab:log': 'The <b>Fish Log</b> opened. Every new mark banks Pearls!',
     'tab:travel': 'New waters await in <b>Travel</b>…',
     'ability:net': 'The <b>Net</b> is yours: click the NET button, then drag a circle over small shadows.',
     'ability:almanac': 'Mutations unlocked!',
+    'ability:winch': '<b>Winch</b>: the HAUL ALL button (or H) pulls every trap that has fish.',
     'ability:aquarium': 'Your <b>Aquarium</b> is on the deck.',
     'orders': 'The fishmonger has <b>Orders</b> for you (top right). Fill them for bonus coins!',
     'prestige': '🐚 <b>The sea is calling…</b> You can now <b>Return to the Sea</b> for Pearls.',

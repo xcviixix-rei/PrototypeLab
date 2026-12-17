@@ -3,6 +3,7 @@
 // the player does the thing (even with no tip up), closes it, or it has had its showings and seconds; the list and the wording are in src/data/tutorial.ts.
 import { uiBox } from './scale';
 import type { Game, GameEvent } from '../sim/game';
+import { TRAP_SPOTS } from '../data/zones';
 import { TIPS, TIP_BY_ID, TUTORIAL, type TipDef } from '../data/tutorial';
 
 type Pt = { x: number; y: number };
@@ -45,7 +46,7 @@ export class Coach {
     if (m.tipsInit) return;
     m.tipsInit = true;
     if (m.stats.catches === 0 && m.prestiges === 0) return;
-    const know = [...CORE.filter(id => id !== 'pull'), 'buy', 'rod2', 'pearls', 'flotsam', 'fight', 'event', 'buff'];
+    const know = [...CORE.filter(id => id !== 'pull'), 'buy', 'pearls', 'flotsam', 'fight', 'event', 'buff'];
     for (const f of this.g.run.revealed) if (TIP_BY_ID[f]) know.push(f);
     if (this.g.run.revealed.includes('ability:net')) know.push('net');
     if (m.prestigeUnlocked) know.push('prestige', 'gull', 'keep', 'zone:river', 'zone:sea');
@@ -76,12 +77,11 @@ export class Coach {
   }
 
   onEvent(e: GameEvent) {
-    const mine = (rod: number) => rod >= 0 && !!this.g.rods[rod] && !this.g.rods[rod].crew;
+    const mine = (rod: number) => rod >= 0 && !!this.g.rods[rod];
     switch (e.t) {
       case 'cast':
         if (!mine(e.rod)) break;
         this.learned('cast');
-        if (this.playerRods().filter(r => r.state !== 'ready').length >= 2) this.learned('rod2');
         break;
       case 'tap': if (e.effective && e.rod >= 0 && ++this.taps >= TUTORIAL.lureTaps) { this.taps = 0; this.learned('lure'); } break;
       case 'hook': if (mine(e.rod)) this.learned('pulse'); break;
@@ -93,6 +93,7 @@ export class Coach {
       case 'reelEnd': if (mine(e.rod)) this.learned('fight'); break;
       case 'purchase': if (!e.item.includes(':')) this.learned('buy'); break;
       case 'flotsam': case 'gull': case 'net': case 'sonar': this.learned(e.t); break;
+      case 'trapHaul': this.learned('trapown'); this.learned('trapfull'); break;
       case 'kept': this.learned('keep'); break;
     }
   }
@@ -102,7 +103,7 @@ export class Coach {
 
   // ------------------------------------------------------------------ rules
 
-  private playerRods() { return this.g.rods.filter(r => !r.crew); }
+  private playerRods() { return this.g.rods; }
   private rodIn(...st: string[]) { return this.playerRods().find(r => st.includes(r.state)); }
   private el(sel: string) {
     const e = document.querySelector<HTMLElement>(sel);
@@ -120,7 +121,8 @@ export class Coach {
       case 'coins': return g.meta.stats.catches >= 1;
       case 'streak:perfect': return g.streak >= TUTORIAL.streakAt;
       case 'buy': return this.hud.tab === 'shop' && !!this.el(t.target);
-      case 'rod2': return g.run.rodSlots >= 2 && this.playerRods().length >= 2 && this.playerRods().some(r => r.state === 'ready');
+      case 'trapown': return !g.reel && !g.boss && g.run.traps.length > 0 && g.trapsFull() === 0;
+      case 'trapfull': return !g.reel && !g.boss && g.trapsFull() > 0;
       case 'pearls': return g.meta.pearlsBanked > 0 && this.seen.includes('tab:log') && !!this.el('#pearls');
       case 'flotsam': return g.flotsam.some(f => Math.abs(f.x) < 9);
       case 'gull': return g.gulls.some(q => Math.abs(q.x) < 9);
@@ -212,7 +214,11 @@ export class Coach {
     if (t.target.startsWith('world:')) {
       let p: Pt | null = null;
       const what = t.target.slice(6);
-      if (what === 'water') p = this.toScreen(t.id === 'rod2' ? -3 : 3, 0.2, t.id.startsWith('zone:') ? -10 : -8);
+      if (what === 'water') p = this.toScreen(3, 0.2, t.id.startsWith('zone:') ? -10 : -8);
+      else if (what === 'trap') {
+        const i = g.run.traps.findIndex(q => t.id === 'trapfull' ? q.phase === 'full' : true);
+        if (i >= 0) p = this.toScreen(TRAP_SPOTS[i].x, 0.8, TRAP_SPOTS[i].z);
+      }
       else if (what === 'bobber') {
         const r = this.rodIn(t.id === 'lure' ? 'waiting' : t.id === 'pulse' ? 'bite' : 'landing') ?? this.playerRods()[0];
         if (r) p = this.toScreen(r.x, 0.5, r.z);

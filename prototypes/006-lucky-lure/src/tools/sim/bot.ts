@@ -1,6 +1,18 @@
 // Scripted players that drive the real Game through its public input API.
 import { Game, type ShopEntry } from '../../src/sim/game';
 import { Rng } from '../../src/sim/rng';
+import { TUNING } from '../../src/data/tuning';
+
+/** `--set traps.value=1,traps.catchTime=12` overrides TUNING numbers for one sim run (tuning experiments). */
+export function applyOverrides(spec: string) {
+  for (const kv of spec.split(',').filter(Boolean)) {
+    const [path, v] = kv.split('=');
+    const keys = path.split('.');
+    let o: Record<string, unknown> = TUNING as unknown as Record<string, unknown>;
+    for (const k of keys.slice(0, -1)) o = o[k] as Record<string, unknown>;
+    o[keys[keys.length - 1]] = Number(v);
+  }
+}
 
 export interface Profile {
   name: string;
@@ -23,11 +35,16 @@ export interface Profile {
   gulls: number;
   /** Uses the Net when at least this many small shadows fit in it. */
   netMin: number;
+  /** Seconds a trap waits (full) before the bot clicks it: [min, max]. */
+  trapDelay: [number, number];
+  /** Idle: fishes with the rod only until Trap #1 is bought, then only hauls traps. */
+  idle?: boolean;
 }
 
 export const PROFILES: Record<string, Profile> = {
-  casual: { name: 'casual', cps: 3, reaction: 0.35, hookSigma: 0.1, hookBias: 0.03, hasty: 0.25, greedy: false, fightCps: 4, shopEvery: 8, buy: 'cheapest', gulls: 0.5, netMin: 4 },
-  skilled: { name: 'skilled', cps: 6, reaction: 0.18, hookSigma: 0.05, hookBias: 0, hasty: 0.05, greedy: true, fightCps: 7, shopEvery: 3, buy: 'smart', gulls: 0.9, netMin: 3 },
+  casual: { name: 'casual', cps: 3, reaction: 0.35, hookSigma: 0.1, hookBias: 0.03, hasty: 0.25, greedy: false, fightCps: 4, shopEvery: 8, buy: 'cheapest', gulls: 0.5, netMin: 4, trapDelay: [3, 15] },
+  skilled: { name: 'skilled', cps: 6, reaction: 0.18, hookSigma: 0.05, hookBias: 0, hasty: 0.05, greedy: true, fightCps: 7, shopEvery: 3, buy: 'smart', gulls: 0.9, netMin: 3, trapDelay: [1, 3] },
+  idle: { name: 'idle', cps: 3, reaction: 0.35, hookSigma: 0.1, hookBias: 0.03, hasty: 0.25, greedy: false, fightCps: 4, shopEvery: 8, buy: 'cheapest', gulls: 0, netMin: 99, trapDelay: [3, 15], idle: true },
 };
 
 export class Bot {
@@ -37,6 +54,7 @@ export class Bot {
   private nextShop = 0;
   private gullSeen = new Set<number>();
   private nextNet = 0;
+  private trapAct = new Map<number, number>();
 
   constructor(public game: Game, public p: Profile, seed: number) {
     this.rng = new Rng(seed);
@@ -74,7 +92,14 @@ export class Bot {
       return;
     }
 
-    const mine = g.rods.filter(r => !r.crew);
+    this.traps();
+    // The idle profile stops fishing once it owns a trap (it only plays the rod to afford Trap #1).
+    if (this.p.idle && g.run.traps.length > 0) {
+      if (now >= this.nextShop) { this.nextShop = now + this.p.shopEvery; this.shop(); }
+      return;
+    }
+
+    const mine = g.rods;
     // Bites: aim at the first tight point that leaves time to react, or just click.
     for (const rod of mine) {
       if (rod.state !== 'bite') { this.hookAt.delete(rod.index); continue; }
@@ -92,9 +117,7 @@ export class Bot {
       if (!this.castAt.has(rod.index)) this.castAt.set(rod.index, now + this.p.reaction * this.rng.range(0.6, 1.4));
       if (now >= this.castAt.get(rod.index)!) {
         const target = this.pickShadow();
-        g.selectedRod = rod.index;
         g.pointerDown(target.x, target.z);
-        g.selectedRod = -1;
         this.castAt.delete(rod.index);
       }
     }
@@ -147,6 +170,17 @@ export class Bot {
     }
   }
 
+  /** Hauls full traps after the profile's reaction time. */
+  private traps() {
+    const g = this.game;
+    const [lo, hi] = this.p.trapDelay;
+    g.run.traps.forEach((t, i) => {
+      if (t.phase !== 'full') { this.trapAct.delete(i); return; }
+      if (!this.trapAct.has(i)) this.trapAct.set(i, g.now + this.rng.range(lo, hi));
+      if (g.now >= this.trapAct.get(i)! && g.trapClick(i)) this.trapAct.delete(i);
+    });
+  }
+
   private pickShadow() {
     const g = this.game;
     const o = { x: 0, z: -1.2 };
@@ -169,12 +203,11 @@ export class Bot {
     for (let n = 0; n < 6; n++) {
       const seen = g.shop().filter(e => !e.owned && !(e.max !== undefined && (e.level ?? 0) >= e.max) && !(e.id.startsWith('travel:') && e.cost === 0));
       // Save up for the cheapest big unlock when it is within reach.
-      // Skip unlocks that coins alone cannot buy (a crew hire needs a free rod first).
-      const unlock = seen.filter(e => isUnlock(e.id) && !(e.id.startsWith('crew:') && e.desc.includes('needs a free rod'))).sort((a, b) => a.cost - b.cost)[0];
+      const unlock = seen.filter(e => isUnlock(e.id)).sort((a, b) => a.cost - b.cost)[0];
       if (unlock) {
         if (unlock.affordable) { g.buy(unlock.id); continue; }
         // New waters are worth saving for longer.
-        const travel = unlock.id.startsWith('travel:');
+        const travel = unlock.id.startsWith('travel:') || unlock.id === 'trap';
         const window = this.p.buy === 'smart' ? (travel ? 300 : 90) : (travel ? 600 : 180);
         const reach = g.incomePerSecond() * window >= unlock.cost - g.run.coins;
         if (reach) return;
@@ -188,8 +221,8 @@ export class Bot {
 }
 
 function isUnlock(id: string) {
-  return id === 'slot' || id.startsWith('rod:') || id.startsWith('bait:') || id.startsWith('travel:') || id.startsWith('crew:') ||
-    id === 'almanac' || id === 'net' || id === 'aquarium';
+  return id === 'trap' || id.startsWith('rod:') || id.startsWith('bait:') || id.startsWith('travel:') ||
+    id === 'almanac' || id === 'net' || id === 'aquarium' || id === 'winch';
 }
 
 function cheapest(items: ShopEntry[]) {
@@ -199,8 +232,8 @@ function cheapest(items: ShopEntry[]) {
 function smart(items: ShopEntry[]) {
   // Big unlocks first, then the best-value upgrade.
   const prio = (e: ShopEntry) =>
-    e.id === 'slot' ? 0 : e.id.startsWith('rod:') ? 1 : e.id.startsWith('travel:') ? 2 : e.id.startsWith('bait:') ? 3 :
-    e.id.startsWith('crew:') || e.id === 'net' || e.id === 'almanac' || e.id === 'aquarium' ? 3 :
-    e.id === 'strongline' ? 4 : e.id === 'luckycharm' ? 5 : 6;
+    e.id === 'trap' ? 0 : e.id.startsWith('rod:') ? 1 : e.id.startsWith('travel:') ? 2 : e.id.startsWith('bait:') ? 3 :
+    e.id === 'net' || e.id === 'almanac' || e.id === 'aquarium' || e.id === 'winch' ? 3 :
+    e.id === 'strongline' || e.id === 'soaktime' || e.id === 'biggerpots' ? 4 : e.id === 'luckycharm' || e.id === 'scentedpots' ? 5 : 6;
   return items.slice().sort((a, b) => prio(a) - prio(b) || a.cost - b.cost)[0];
 }

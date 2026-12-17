@@ -195,6 +195,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1a22; fon
 #travelfade { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; display: flex; align-items: center; justify-content: center; font: 900 44px var(--font); color: var(--ink); }
 
 /* ---------------------------------------------------------------- Phase 3: sonar, Deepmaw fight, ending */
+#haulbtn { position: absolute; left: 260px; bottom: 16px; width: 78px; height: 78px; border-radius: 50%; border: 3px solid var(--edge); background: #8a7a5a; box-shadow: var(--shadow); display: none; flex-direction: column; align-items: center; justify-content: center; font: 900 13px var(--font); color: #fff; cursor: pointer; pointer-events: auto; text-shadow: 0 2px 0 var(--edge); }
+#haulbtn .cd { font-size: 11px; opacity: 0.85; }
+#haulbtn.ready { background: #e0a830; box-shadow: var(--shadow), 0 0 20px rgba(255, 200, 80, 0.9); animation: pulse 1.6s ease-in-out infinite; }
 #sonarbtn { position: absolute; left: 176px; bottom: 16px; width: 78px; height: 78px; border-radius: 50%; border: 3px solid var(--edge); background: #6a7a90; box-shadow: var(--shadow); display: none; flex-direction: column; align-items: center; justify-content: center; font: 900 14px var(--font); color: #fff; cursor: pointer; pointer-events: auto; text-shadow: 0 2px 0 var(--edge); }
 #sonarbtn .cd { font-size: 12px; opacity: 0.85; }
 #sonarbtn.ready { background: #3aa8ff; box-shadow: var(--shadow), 0 0 20px rgba(80, 180, 255, 0.9); animation: pulse 1.6s ease-in-out infinite; }
@@ -331,7 +334,7 @@ body.pixel-ui {
   color: var(--ink);
 }
 body.pixel-ui .pill, body.pixel-ui #panel, body.pixel-ui .tab, body.pixel-ui .card, body.pixel-ui #modal .box,
-body.pixel-ui #order, body.pixel-ui .tree-tip, body.pixel-ui .toast, body.pixel-ui #hint, body.pixel-ui #netbtn, body.pixel-ui #sonarbtn {
+body.pixel-ui #order, body.pixel-ui .tree-tip, body.pixel-ui .toast, body.pixel-ui #hint, body.pixel-ui #netbtn, body.pixel-ui #sonarbtn, body.pixel-ui #haulbtn {
   box-shadow: var(--bevel), var(--shadow);
 }
 body.pixel-ui .item { background: #2f3561; box-shadow: var(--bevel); }

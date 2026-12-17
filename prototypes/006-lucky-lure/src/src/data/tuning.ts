@@ -55,8 +55,6 @@ export const TUNING = {
     maxPerSecond: 12,
     /** Untouched, the line reels itself one tap per this many seconds (no fish is ever lost). */
     autoEvery: 1.2,
-    /** With the Ripple Drone keystone. */
-    droneEvery: 0.4,
     /** Share of the distance to the dock the bobber travels over the whole reel. */
     pull: 0.45,
   },
@@ -142,7 +140,26 @@ export const TUNING = {
 
   net: { cooldown: 45, maxRadius: 3, luckPenalty: 0.2 },
 
-  crew: { castDelay: [0.6, 1.4] as [number, number], offlineRate: 0.25, offlineCapH: 8, nightRate: 0.6, nightCapH: 16 },
+  /** Traps (GDD §4.8, §7.4). `value` is the trap fish value multiplier (tuned in the sim, §9). */
+  traps: {
+    spots: 6, popGap: 0.12, haulTail: 0.4,
+    /** Seconds per fish at the start, and the starting capacity. */
+    catchTime: 15, capacity: 3,
+    /** Luck added to every trap roll, before Scented Pots and Lucky Pots. */
+    luck: -0.2, fullBonus: 0.25,
+    /** Trap fish value multiplier per zone (Pond … Abyss), tuned in the sim: S/M fish are worth less and less next to the L/XL fish the rod chases. */
+    value: [5, 4.5, 8, 3, 8],
+    /** Rod gear tiers (×2 … ×16) apply to trap fish to this power: 0 = not at all, 1 = fully. */
+    rodGear: 1,
+    /** Soak Time: catch time × this per level. Bigger Pots: capacity per level. Scented Pots: luck per level. */
+    soakMult: 0.92, scentedLuck: 0.05,
+    /** Trapper's Knot: traps fill this much faster. */
+    knot: 0.2,
+    /** Quiet Waters: traps fill this much faster. */
+    quiet: 0.25,
+    /** Full House: this many full traps hauled within this many seconds. */
+    fullHouse: 4, fullHouseWindow: 5,
+  },
 
   aquarium: { slots: 3, perSecond: 0.01, offerSeconds: 3, setSize: 3, zoneSetBonus: 0.1, raritySetLuck: 0.05 },
 
@@ -191,5 +208,5 @@ export const TUNING = {
     bite: { name: 'Hungry Fish', desc: 'Bites 50% faster', bite: 0.5 },
   } as Record<string, { name: string; desc: string; luck?: number; value?: number; bite?: number }>,
 
-  save: { everySeconds: 10, key: 'prototype-lab:006-lucky-lure:save-v1', version: 3 },
+  save: { everySeconds: 10, key: 'prototype-lab:006-lucky-lure:save-v1', version: 4 },
 } as const;

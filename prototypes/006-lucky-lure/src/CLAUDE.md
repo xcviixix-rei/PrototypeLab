@@ -17,7 +17,7 @@ fish, hook them and pull them in on a breathing ring, roll for rarity, and dive 
 - Phases 1–4 are built (Pond to the Deepmaw, ending, Endless, polish): `npx vite --port 5176 --strictPort`,
   then open http://localhost:5176. Next: hand playtests and the balance fixes they turn up; the desktop
   wrapper / Steam only when the user asks.
-- Keys: Space hooks and reels, 1–4 pick a rod, Esc settings, F3 dev overlay (fps, draw calls), F8 trailer mode
+- Keys: Space hooks and reels, 1–6 sell trap 1–6 (traps catch by themselves; hover to check), H haul all (Winch), Esc settings, F3 dev overlay (fps, draw calls), F8 trailer mode
   (no UI; M forces the next player catch to Mythic).
 - Since Phase 4: Orders board (`src/data/orders.ts`, GDD §7.11), shop icons (`src/ui/icons.ts`); portraits
   and ambient life now come from the 2D renderer (`fishPortrait`, `View.drawAmbient`; keep ambient out of the lanes).

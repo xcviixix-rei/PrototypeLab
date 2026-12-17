@@ -50,3 +50,13 @@ export const ZONES: ZoneDef[] = [
 ];
 
 export const ZONE_BY_ID = Object.fromEntries(ZONES.map(z => [z.id, z])) as Record<ZoneId, ZoneDef>;
+
+/** The six trap spots (GDD §4.8), world metres: buoy positions near the edges of the water, clear of the dock,
+ *  the boat and the busy middle of the cast lanes. They sit inside the Pond's shoreline, so one set serves every zone. */
+export const TRAP_SPOTS: { x: number; z: number }[] = [
+  { x: -7.6, z: -3.7 }, { x: 7.6, z: -3.7 },
+  { x: -11.4, z: -8.2 }, { x: 11.4, z: -8.2 },
+  { x: -9.4, z: -15.2 }, { x: 9.4, z: -15.2 },
+];
+/** Zone index each trap (#1..#6) first appears in the Gear tab. */
+export const TRAP_ZONE = [0, 0, 1, 2, 3, 4];

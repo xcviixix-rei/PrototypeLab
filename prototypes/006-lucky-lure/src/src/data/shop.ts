@@ -13,6 +13,8 @@ export interface LevelUpgrade {
   max: number;
   /** Lowest zone index where it can appear. */
   zone: number;
+  /** Needs this many traps owned before it is listed (trap upgrades). */
+  traps?: number;
 }
 
 export const UPGRADES: LevelUpgrade[] = [
@@ -34,6 +36,12 @@ export const UPGRADES: LevelUpgrade[] = [
     desc: l => `Luck +0.03. Now +${(0.03 * l).toFixed(2)}` },
   { id: 'streakcap', name: 'Streak Cap', base: 1500, growth: 3.5, max: 6, zone: 0,
     desc: l => `Streak multiplier cap +0.25. Now ×${(1.5 + 0.25 * l).toFixed(2)}` },
+  { id: 'soaktime', name: 'Soak Time', base: 150, growth: 1.9, max: 10, zone: 0, traps: 1,
+    desc: l => `Traps catch 8% sooner. Now one fish per ${(TUNING.traps.catchTime * Math.pow(TUNING.traps.soakMult, l)).toFixed(1)} s` },
+  { id: 'biggerpots', name: 'Bigger Pots', base: 300, growth: 2.2, max: 8, zone: 0, traps: 1,
+    desc: l => `Traps hold one more fish. Now ${TUNING.traps.capacity + l} fish` },
+  { id: 'scentedpots', name: 'Scented Pots', base: 2000, growth: 1.8, max: 8, zone: 0, traps: 2,
+    desc: l => `Trap luck +0.05. Now ${(TUNING.traps.luck + TUNING.traps.scentedLuck * l).toFixed(2)}` },
   { id: 'lantern', name: 'Brighter Lantern', base: 60e6, growth: 2, max: 5, zone: 3,
     desc: l => `Lantern light +20% wider. Now ${(100 + 20 * l)}%` },
   { id: 'pressurereel', name: 'Pressure Reel', base: 250e6, growth: 1.5, max: 5, zone: 4,
@@ -84,35 +92,15 @@ export const RODS: RodDef[] = [
   { id: 'titan', name: 'Titan Line', cost: 6e9, zone: 4, mult: 16, desc: 'Catch value ×16. Strong enough for the Deepmaw' },
 ];
 
-/** Cost of rod slot #2, #3, #4 (index 1..3). */
-export const ROD_SLOTS = [0, 700, 60000, 3e6];
+/** Trap #1..#6 prices (GDD §7.4). */
+export const TRAP_COSTS = [600, 5000, 50000, 2e6, 150e6, 8e9];
 
 /** One-off purchases that unlock a system (GDD §7.5–7.8). */
-export interface SpecialDef { id: string; name: string; cost: number; zone: number; tab: ShopTab; desc: string }
+export interface SpecialDef { id: string; name: string; cost: number; zone: number; tab: ShopTab; desc: string; /** Needs this many traps first. */ traps?: number }
 
 export const SPECIALS: SpecialDef[] = [
   { id: 'almanac', name: 'The Almanac', cost: 15000, zone: 1, tab: 'shop', desc: 'Unlocks mutations: Golden, Albino, Giant and Cursed fish' },
   { id: 'net', name: 'The Net', cost: 20000, zone: 1, tab: 'gear', desc: 'Drag a circle on the water to scoop every small shadow inside. 45 s cooldown' },
+  { id: 'winch', name: 'Winch', cost: 5e6, zone: 2, tab: 'shop', traps: 1, desc: 'A Haul all button over the trap row' },
   { id: 'aquarium', name: 'Aquarium', cost: 1e6, zone: 2, tab: 'gear', desc: 'Keep Rare+ fish: each earns 1% of its value every second' },
-];
-
-/** Crew (GDD §7.6): each takes a rod, from the last rod backwards. */
-export interface CrewDef {
-  id: string; name: string; cost: number; zone: number;
-  /** Chance to hook a bite (never Perfect). */
-  hook: number;
-  /** Ripples per second while waiting. */
-  ripple: number;
-  /** Chance to win a reel fight. */
-  reel: number;
-  /** Can target XL shadows. */
-  xl: boolean;
-  color: string;
-  desc: string;
-}
-
-export const CREW: CrewDef[] = [
-  { id: 'nephew', name: 'The Nephew', cost: 25000, zone: 1, hook: 0.7, ripple: 0, reel: 0.3, xl: false, color: '#ff9a3a', desc: 'Takes a rod. Casts at random, never ripples, hooks 70% of bites' },
-  { id: 'oldsalt', name: 'Old Salt', cost: 2e6, zone: 1, hook: 0.9, ripple: 2, reel: 0.45, xl: false, color: '#3a6aff', desc: 'Takes a rod. Ripples at 2/s and hooks 90% of bites' },
-  { id: 'diver', name: 'The Diver', cost: 300e6, zone: 3, hook: 0.9, ripple: 2, reel: 0.6, xl: true, color: '#20c0a0', desc: 'Takes a rod. Reaches XL shadows and wins 60% of reel fights' },
 ];

@@ -495,6 +495,13 @@ export class SideView extends View {
   }
   protected override thinDarkness(c: Ctx) { if (this.thin) c.drawImage(this.thin, 0, 0); }
   protected override drawFront() { if (this.front) this.x.drawImage(this.front, 0, 0); }
+  protected override trapRope(X: number, Y: number) {
+    const S = this.L.surf, x = this.x;
+    x.globalAlpha = 0.7;
+    line(x, X, S + 1, X, Y - 2, '#e8d8b0');
+    x.globalAlpha = 1;
+    blit(x, SPR.bobber, Math.round(X), S + this.wave(X) - 1);
+  }
   protected override drawLantern() {
     const X = this.L.X(5.4), y = this.L.surf - DECK;
     line(this.x, X, y - 3, X, y + 2, '#3a3a40'); blit(this.x, SPR.lantern, X, y - 5);
@@ -553,6 +560,10 @@ export class SideView extends View {
     super.leap(r, x, L.zs);
     const lp = this.leaps[this.leaps.length - 1];
     lp.x1 = ROD_SPOTS[0].x - 4.6; lp.z1 = L.zs;
+  }
+  override trapHaul(i: number, fish: CatchResult[]) {
+    super.trapHaul(i, fish);
+    for (const lp of this.leaps.slice(-fish.length)) { lp.x1 = ROD_SPOTS[0].x - 4.6; lp.z1 = this.L.zs; }
   }
   protected override drawParts(dt: number) {
     const x = this.x, S = this.L.surf;

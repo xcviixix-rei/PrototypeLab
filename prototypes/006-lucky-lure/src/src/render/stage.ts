@@ -28,6 +28,9 @@ export interface Renderer {
   sonar(): void;
   netThrow(x: number, z: number, r: number): void;
   perfectFlash(i: number): void;
+  trapFishIn(i: number, rarity: number): void;
+  /** A haul: the fish pop out one at a time and fly to the dock. */
+  trapHaul(i: number, fish: CatchResult[]): void;
   oneShot(name: string): void;
   punchIn(x: number, z: number, a: number): void;
   setLights(radius: number, extra: Light[], lift: number): void;
@@ -103,6 +106,8 @@ export class Stage {
   sonar() { this.cur.sonar(); }
   netThrow(x: number, z: number, r: number) { this.cur.netThrow(x, z, r); }
   perfectFlash(i: number) { this.cur.perfectFlash(i); }
+  trapFishIn(i: number, rarity: number) { this.cur.trapFishIn(i, rarity); }
+  trapHaul(i: number, fish: CatchResult[]) { this.cur.trapHaul(i, fish); }
   oneShot(n: string) { this.cur.oneShot(n); }
   punchIn(x: number, z: number, a: number) { this.cur.punchIn(x, z, a); }
   setLights(r: number, extra: Light[], lift: number) { this.cur.setLights(r, extra, lift); }

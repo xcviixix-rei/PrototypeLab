@@ -16,7 +16,8 @@ and pull it in on a breathing ring, and roll for rarity. Does that stay fun when
 ## What it does
 
 - Five zones from the Pond to the Abyss, with shadows to aim at, a breathing ring to hook and reel on, and a tug of war for the big ones.
-- Shop upgrades, bait, four rods, hired crew, an aquarium, orders and random events.
+- Shop upgrades, bait, rod gear, up to six **traps** (set, let them fill, haul and sell; upgrade catch time and
+  capacity), an aquarium, orders and random events.
 - **Return to the Sea** (prestige) pays Pearls for the **Tide Tree**: 58 skills with 146 ranks on a map you zoom and drag.
 - An ending (the Deepmaw), then Endless mode.
 
@@ -60,4 +61,6 @@ Scenery, people and UI: Ninja Adventure asset pack by Pixel-boy and AAA (CC0). F
 
 ## Next steps
 
-- Playtest two or three runs, then decide between fewer, longer runs and stronger crew.
+- v1.7 (2026-12-16): traps replaced extra rods and crew (GDD §4.8). Built and tuned in the sim (per-zone trap value,
+  rod gear applies; skilled ending 2.6–2.9 h, casual 4.6–4.9 h). Next: playtest whether one rod plus traps stays busy
+  enough, and check the Sea trap value (GDD §15).

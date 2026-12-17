@@ -9,7 +9,7 @@ import path from 'node:path';
 import { Game } from '../../src/sim/game';
 import { newSave } from '../../src/sim/state';
 import { TREE } from '../../src/data/tree';
-import { Bot, PROFILES } from './bot';
+import { Bot, PROFILES, applyOverrides } from './bot';
 
 const args = process.argv.slice(2);
 const arg = (k: string, d: string) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
@@ -19,6 +19,7 @@ const seeds = Number(arg('seeds', '3'));
 const profiles = arg('profile', 'casual,skilled').split(',');
 const stay = Number(arg('stay', '4')) * 60;
 const maxT = Number(arg('max', '90')) * 60;
+applyOverrides(arg('set', ''));
 const label = arg('label', 'campaign');
 /** --gaps N: print every no-affordable-purchase gap longer than N seconds, with what the run was saving for. */
 const gapReport = Number(arg('gaps', '0'));
@@ -27,10 +28,10 @@ fs.mkdirSync(outDir, { recursive: true });
 
 interface RunStat {
   run: number; river: number; sea: number; deep: number; abyss: number; maw: number; end: number; pearls: number; banked: number; fromCoins: number;
-  nodes: string[]; feats: number; buys: Record<string, number>; coinsAtEnd: number; longestGap: number;
+  nodes: string[]; trapShare: number; trapN: number; feats: number; buys: Record<string, number>; coinsAtEnd: number; longestGap: number;
 }
 
-const KEY_BUYS = ['slot', 'rod:fiberglass', 'travel:river', 'net', 'crew:nephew', 'almanac', 'rod:carbon', 'bait:glowjig', 'travel:sea', 'aquarium', 'crew:oldsalt', 'rod:deeprig', 'travel:deep', 'bait:squid', 'crew:diver', 'travel:abyss', 'rod:titan', 'bait:abysslure'];
+const KEY_BUYS = ['trap', 'rod:fiberglass', 'travel:river', 'net', 'almanac', 'rod:carbon', 'bait:glowjig', 'travel:sea', 'aquarium', 'winch', 'rod:deeprig', 'travel:deep', 'bait:squid', 'travel:abyss', 'rod:titan', 'bait:abysslure'];
 
 /** Tree shopping: cheapest available node first, preferring the economy branches for the profile. */
 function buyNodes(g: Game, profile: string): string[] {
@@ -51,13 +52,17 @@ function buyNodes(g: Game, profile: string): string[] {
   return bought;
 }
 
+/** Coins earned per second-of-play by zone, split into trap fish and the rest (to tune traps.valueByZone). */
+const tally: Record<string, Record<string, { all: number; trap: number }>> = {};
+
 function campaign(profile: string, seed: number): RunStat[] {
+  const tl = (tally[profile] ??= {});
   const g = new Game(newSave(seed));
   const out: RunStat[] = [];
   const dt = 1 / 60;
   for (let run = 1; run <= runs; run++) {
     const bot = new Bot(g, PROFILES[profile], seed * 7 + run);
-    const st: RunStat = { run, river: -1, sea: -1, deep: -1, abyss: -1, maw: -1, end: 0, pearls: 0, banked: 0, fromCoins: 0, nodes: [], feats: 0, buys: {}, coinsAtEnd: 0, longestGap: 0 };
+    const st: RunStat = { run, river: -1, sea: -1, deep: -1, abyss: -1, maw: -1, end: 0, pearls: 0, banked: 0, fromCoins: 0, nodes: [], trapShare: 0, trapN: 0, feats: 0, buys: {}, coinsAtEnd: 0, longestGap: 0 };
     let gapStart = 0;
     const featsBefore = g.meta.feats.length;
     if (g.run.maxZone >= 1) st.river = 0;
@@ -65,9 +70,16 @@ function campaign(profile: string, seed: number): RunStat[] {
     let lastAdvance = 0;
     const pearlHist: { t: number; p: number }[] = [];
     const earned: { t: number; c: number }[] = [];
+    let lastAll = g.run.runCoins, lastTrap = g.run.counters.trapCoins ?? 0;
     while (g.run.runTime < maxT) {
       bot.tick();
       g.step(dt);
+      if (Math.floor(g.run.runTime * 60) % 60 === 0) {
+        const z = (tl[g.run.zone] ??= { all: 0, trap: 0 });
+        const tc = g.run.counters.trapCoins ?? 0;
+        z.all += g.run.runCoins - lastAll; z.trap += tc - lastTrap;
+        lastAll = g.run.runCoins; lastTrap = tc;
+      }
       const t = g.run.runTime;
       for (const e of g.drainEvents()) {
         if (e.t === 'purchase') {
@@ -108,6 +120,8 @@ function campaign(profile: string, seed: number): RunStat[] {
     }
     st.end = g.run.runTime;
     st.coinsAtEnd = g.run.runCoins;
+    st.trapShare = (g.run.counters.trapCoins ?? 0) / Math.max(1, g.run.runCoins);
+    st.trapN = g.run.traps.length;
     st.feats = g.meta.feats.length - featsBefore;
     const pv = g.prestigePreview();
     st.banked = pv.banked; st.fromCoins = pv.fromCoins;
@@ -127,13 +141,13 @@ const fmt = (n: number) => n >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : n >= 1e6 ? (n
 const all: Record<string, RunStat[][]> = {};
 for (const profile of profiles) {
   all[profile] = [];
-  for (let s = 1; s <= seeds; s++) {
+  for (let s = Number(arg("from", "1")); s <= seeds; s++) {
     const t0 = Date.now();
     const res = campaign(profile, s);
     all[profile].push(res);
     console.log(`\n== ${profile} seed ${s} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
     for (const r of res) {
-      console.log(`  run ${r.run}: river ${mm(r.river)}  sea ${mm(r.sea)}  deep ${mm(r.deep)}  abyss ${mm(r.abyss)}${r.maw >= 0 ? `  DEEPMAW ${mm(r.maw)}` : ''}  end ${mm(r.end)}  earned ${fmt(r.coinsAtEnd)}  gap ${Math.round(r.longestGap)}s  pearls ${r.pearls} (banked ${r.banked} + coins ${r.fromCoins}, ${r.feats} feats)  nodes ${r.nodes.length}`);
+      console.log(`  run ${r.run}: river ${mm(r.river)}  sea ${mm(r.sea)}  deep ${mm(r.deep)}  abyss ${mm(r.abyss)}${r.maw >= 0 ? `  DEEPMAW ${mm(r.maw)}` : ''}  end ${mm(r.end)}  earned ${fmt(r.coinsAtEnd)}  traps ${r.trapN} (${Math.round(r.trapShare * 100)}% of income, ${Math.round(r.trapShare / Math.max(0.001, 1 - r.trapShare) * 100)}% of the rest)  gap ${Math.round(r.longestGap)}s  pearls ${r.pearls} (banked ${r.banked} + coins ${r.fromCoins}, ${r.feats} feats)  nodes ${r.nodes.length}`);
       console.log(`         buys ${Object.entries(r.buys).map(([k, v]) => `${k}@${mm(v)}`).join(' ')}`);
     }
     if (res.length >= 2 && res[0].river > 0 && res[1].river >= 0) {
@@ -143,6 +157,9 @@ for (const profile of profiles) {
     const ended = res.some(r => r.maw >= 0);
     console.log(`  ${ended ? 'ENDING reached' : 'no ending'} after ${res.length} runs, ${(total / 3600).toFixed(2)} h of play (target skilled 2.5–3.5 h, casual 4–5 h)`);
   }
+}
+for (const [p, zs] of Object.entries(tally)) {
+  console.log(`\ntrap income by zone, ${p}: ` + Object.entries(zs).map(([z, v]) => `${z} ${Math.round(100 * v.trap / Math.max(1, v.all - v.trap))}% of the rest`).join('  '));
 }
 fs.writeFileSync(path.join(outDir, 'campaign.json'), JSON.stringify(all, null, 1));
 console.log(`\nraw output: ${outDir}`);

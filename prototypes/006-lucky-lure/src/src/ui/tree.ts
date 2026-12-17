@@ -10,7 +10,7 @@ import { MAP_W, MAP_H, REACH, LINKS, nodeAt, paintSea, paintLink, badge, iconOf,
 export interface TreeCallbacks { bought(id: string): void; start(): void; close(): void; click(): void; respec(): void }
 
 const MAX_ZOOM = 5;
-const LEGEND: [Branch, string][] = [['angler', 'Angler'], ['merchant', 'Merchant'], ['naturalist', 'Naturalist'], ['crew', 'Crew'], ['gate', 'Gates']];
+const LEGEND: [Branch, string][] = [['angler', 'Angler'], ['merchant', 'Merchant'], ['naturalist', 'Naturalist'], ['crew', 'Trapper'], ['gate', 'Gates']];
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 export class TreeScreen {

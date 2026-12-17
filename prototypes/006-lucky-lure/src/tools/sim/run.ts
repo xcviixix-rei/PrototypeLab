@@ -4,13 +4,14 @@ import path from 'node:path';
 import { Game } from '../../src/sim/game';
 import { newSave } from '../../src/sim/state';
 import { RARITIES } from '../../src/data/rarity';
-import { Bot, PROFILES } from './bot';
+import { Bot, PROFILES, applyOverrides } from './bot';
 
 const args = process.argv.slice(2);
 const arg = (k: string, d: string) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
 const minutes = Number(arg('minutes', '30'));
 const seeds = Number(arg('seeds', '5'));
 const profiles = arg('profile', 'casual,skilled').split(',');
+applyOverrides(arg('set', ''));
 const label = arg('label', 'run');
 const outDir = path.join('tools/sim/out', `${new Date().toISOString().slice(0, 10)}-${label}`);
 fs.mkdirSync(outDir, { recursive: true });
@@ -110,7 +111,7 @@ for (const p of profiles) {
   const keys = new Set<string>(); rs.forEach(r => Object.keys(r.reveals).forEach(k => keys.add(k)));
   for (const k of keys) line('reveal ' + k, rs.map(r => r.reveals[k] ?? 99999));
   const firstBuy = (id: string) => rs.map(r => r.purchases.find(x => x.id === id)?.t ?? 99999);
-  for (const id of ['strongline', 'bait:cricket', 'slot', 'rod:fiberglass', 'bait:spinner', 'longcast', 'streakcap', 'travel:river']) line('buy ' + id, firstBuy(id));
+  for (const id of ['strongline', 'bait:cricket', 'trap', 'rod:fiberglass', 'bait:spinner', 'longcast', 'streakcap', 'travel:river']) line('buy ' + id, firstBuy(id));
 }
 
 function fmtN(n: number) { return n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : n.toFixed(0); }

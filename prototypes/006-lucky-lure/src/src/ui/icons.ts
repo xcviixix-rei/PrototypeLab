@@ -24,6 +24,9 @@ const GLYPH: Record<string, string> = {
   person: C(12, 7.5, 3) + P('M6 20c0-5 3-7 6-7s6 2 6 7') + P('M9 5h6'),
   stopwatch: C(12, 13.5, 7.5) + P('M12 13.5V9.5') + P('M10 3h4M12 3v3') + P('M18 6.5l1.5-1.5'),
   crank: C(12, 12, 6) + C(12, 12, 1.5) + P('M12 12l5 5') + C(18, 18, 1.8) + P('M12 6V3'),
+  pot: P('M6 9h12l-1.5 10h-9z') + P('M7 9a5 3 0 0 1 10 0') + P('M8 13h8M8 16h8') + P('M12 3v3') + C(12, 3, 1),
+  latch: P('M7 11V8a5 5 0 0 1 10 0v3') + P('M5 11h14v9H5z') + C(12, 15.5, 1.3),
+  winch: C(12, 10, 5) + C(12, 10, 1.5) + P('M12 15v6') + P('M8 21h8') + P('M17 7l3-2'),
   star: P('M12 3l2.6 5.6 6 .7-4.5 4 1.3 6L12 16.4 6.6 19.3l1.3-6-4.5-4 6-.7z'),
 };
 
@@ -39,7 +42,11 @@ const CAT: Record<string, { bg: string; glyph: string }> = {
   streakcap: { bg: '#ffb08a', glyph: 'flame' },
   lantern: { bg: '#ffe48a', glyph: 'lantern' },
   pressurereel: { bg: '#c8b8ff', glyph: 'gauge' },
-  slot: { bg: '#ffd27a', glyph: 'rodplus' },
+  trap: { bg: '#ffd27a', glyph: 'pot' },
+  soaktime: { bg: '#ffb3a6', glyph: 'stopwatch' },
+  biggerpots: { bg: '#c9e7a0', glyph: 'pot' },
+  scentedpots: { bg: '#b8f0b0', glyph: 'clover' },
+  winch: { bg: '#b9d8ff', glyph: 'winch' },
   almanac: { bg: '#e8c8ff', glyph: 'book' },
   net: { bg: '#a6ece3', glyph: 'net' },
   aquarium: { bg: '#a8dcff', glyph: 'bowl' },
@@ -79,13 +86,12 @@ function pixelGlyph(name: string): string {
   return url;
 }
 
-/** Badge HTML for a shop entry id (upgrade, bait:x, rod:x, travel:x, crew:x, specials). */
+/** Badge HTML for a shop entry id (upgrade, bait:x, rod:x, travel:x, trap, specials). */
 export function itemIcon(id: string): string {
   const [kind] = id.split(':');
   const c = CAT[id] ?? (kind === 'bait' ? { bg: id === 'bait:worm' || id === 'bait:cricket' ? '#e8d0a8' : '#ffc6e0', glyph: id === 'bait:worm' || id === 'bait:cricket' ? 'worm' : 'lure' }
     : kind === 'rod' ? { bg: '#ffd9a0', glyph: 'rod' }
     : kind === 'travel' ? { bg: '#9fd0ff', glyph: 'compass' }
-    : kind === 'crew' ? { bg: '#ffd0b0', glyph: 'person' }
     : { bg: '#eee4c8', glyph: 'star' });
   if (pixel) return `<span class="ic" style="background:${c.bg}"><img class="pxi" src="${pixelGlyph(c.glyph)}" alt=""></span>`;
   return `<span class="ic" style="background:${c.bg}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${GLYPH[c.glyph]}</svg></span>`;

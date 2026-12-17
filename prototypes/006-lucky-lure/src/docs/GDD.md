@@ -1,6 +1,6 @@
 # Lucky Lure — Game Design Document
 
-> Working title. Version 1.19 (the streak counts Perfects), 2026-12-17.
+> Working title. Version 1.21 (traps catch on their own), 2026-12-17.
 > The numbers live in `src/data/`; this document says what they mean and what they aim at, and lists the current
 > values. They are tuned with the economy simulator (`tools/sim`) and by playtests. If the two disagree, the code is what
 > players get: fix one of them.
@@ -12,7 +12,7 @@
 | | |
 |---|---|
 | **One-liner** | A fast, gambling-flavoured fishing incremental: tap the water to lure fish, hook them and pull them in on a breathing ring, roll for rarity, and dive from a backyard pond to the Abyss. |
-| **Genre** | Active incremental with prestige and a skill tree, light idle layer late |
+| **Genre** | Active incremental with prestige and a skill tree; a trap line is the light idle layer from minute 5 |
 | **Platform** | Web (2D canvas, with two optional 3D looks) first, Steam later. PC, **mouse only**: every action works with the mouse alone; keys are optional shortcuts. Touch / mobile is not planned. |
 | **Length** | 3–5 hours to the ending, plus completion (full Fish Log, all feats) |
 | **Price target** | $3–5 |
@@ -52,13 +52,13 @@ keeps going deeper because the next cast *might* be the one.
 
 **Emotional arc of a run:**
 - Minutes 0–2: instant tactile joy. Cast, tap, hook, coins. First purchase within 20 seconds.
-- Minutes 2–20: discovery. New baits, bigger shadows, first Rare glow, second rod, juggling.
+- Minutes 2–20: discovery. New baits, bigger shadows, first Rare glow, the first trap: juggling the rod and the trap line.
 - Minutes 20–35: mastery and expansion. New zone, new gimmick, tools that make you feel clever.
 - At the Sea (about 33 minutes in for a casual player): a soft wall, and the sea "calling you back". The prestige preview shows how much
   stronger you will be. Pressing it feels like cashing in, not losing.
 
 **Session shape:** designed for one long sitting (the whole game is beatable in a weekend) but saves
-continuously and supports short sessions. Offline progress exists only through the Crew (§7.6) and is capped.
+continuously and supports short sessions. No offline progress: traps fill only while the game is open, also in a background tab (§4.8); nothing fills while it is closed.
 
 ---
 
@@ -76,12 +76,12 @@ CAST (click water) → WAIT, shown by a countdown arc (tap near the bobber to sh
 **Design rule ("borrow the feel"):** the two most-repeated moments, the wait for a bite and the
 landing, are each tied to a headline upgrade the player watches shrink on every cast: **Bite Time**
 shortens the countdown, **Reel Strength** cuts the pull needed to land a fish. Every purchase is felt within a
-second. The wait is never dead time: it can always be cut by luring, and a second rod comes early
-(§7.4) so there is always another bobber to work.
+second. The wait is never dead time: it can always be cut by luring, and a first trap comes early
+(§4.8, §7.4) so there is always a trap to set or haul.
 
 ### 4.1 Rod states
 
-Each rod (the player gets up to 4) runs this state machine independently:
+The player fishes with **one rod** (v1.7: extra rods were replaced by traps, §4.8). It runs this state machine:
 
 | State | What the player sees | Player input | Exit |
 |---|---|---|---|
@@ -139,7 +139,6 @@ tightest in the middle of each breath, with a soft tick, and turns **gold** for 
 - The window grows with *Sharp Hook* (+0.005 s either side per level) and *Eagle Eye* (up to +35%). A Dead Calm slows
   the breath and widens the window by half.
 - Several chances per bite, so it can be read before it is clicked: waiting a breath costs a second, not the fish.
-- While a big-fish fight is running, the rings on other rods hold their breath.
 - *Fever* hooks every bite at once, as a Perfect.
 
 **How it got here:** v1.0–1.6 had a ring that closed once with a ±0.035 s Perfect and a miss on either side: "really
@@ -159,13 +158,13 @@ gold. One rule for hooking, reeling and fights.
 - **Pull needed:** 8, minus 1 per **Reel Strength** level (shop, max 3), minus 2 after a Perfect hook; +2 on a
   cursed rod, +1 in a Squall. So a fresh player needs 2 gold pulls after a Perfect, 3 without. *Steady Hands* makes
   a pull sometimes count twice.
-- Clicks count near the bobber **or where the fish was hooked**, so the mouse never has to chase it. When no rod is
-  ready to cast, a click anywhere pulls. Each rod has its own ring. *Tandem Reel* also pulls every other hooked fish by 1.
+- Clicks count near the bobber **or where the fish was hooked**, so the mouse never has to chase it. When the rod is
+  not ready to cast, a click anywhere pulls. *Tandem Reel* is kept for now but has no second rod to help (§15).
 - Each pull moves the bobber toward the dock (45% of the way over the whole reel), splashes, plays a rising bloop,
   and grows a glow in the fish's **rarity colour**: the player reads the jackpot before the card.
-- **Never lost:** an untouched line pulls itself by 1 every 1.2 s (0.4 s with the Ripple Drone keystone), so
-  juggling other rods costs time, never the fish. It earns no Flawless on its own.
-- Crew rods, Fever and the Double Hook's extra fish land at once.
+- **Never lost:** an untouched line pulls itself by 1 every 1.2 s, so
+  hauling a trap mid-reel costs time, never the fish. It earns no Flawless on its own.
+- Fever and the Double Hook's extra fish land at once.
 - In the Abyss, Rare fish keep their reel fight (§6.5).
 
 ### 4.5 Reel fight: the tug of war (Epic and above)
@@ -179,7 +178,7 @@ big is on the line. Then a short tug of war on the same ring:
   Perfect takes about 2–3 s; fast clicking with no gold takes about three times as long, and still wins.
 - The fish only gets away after the bar has been **empty for 3 s**: in practice, when the player stops.
 - Flawless works here too, and is worth the most. *Iron Grip* makes each pull stronger; so does *Steady Hands*.
-- While a fight is running, other rods keep going: bites wait for it to end and are never lost.
+- While a fight is running, traps keep filling but cannot be set or hauled (the click is busy pulling).
 
 ### 4.6 Reveal
 
@@ -195,8 +194,8 @@ its value, plays its rarity's stinger and throws coins at the counter; each tier
 | Legendary | 0.5 s of slow motion, a gold flash, a stronger camera punch-in, a bigger cheer |
 | Mythic | Everything pauses for 1.2 s, a full-screen colour flash |
 
-New species, trophies, mutations and junk get a card at any rarity. A Flawless catch adds its own pop and tag. Other rods
-keep running through a reveal, except during the Legendary slow motion and the Mythic pause, which hold the whole game.
+New species, trophies, mutations and junk get a card at any rarity. A Flawless catch adds its own pop and tag. Hauling
+traps stays possible through a reveal, except during the Legendary slow motion and the Mythic pause, which hold the whole game.
 
 ### 4.7 Streak
 
@@ -211,17 +210,59 @@ keep running through a reveal, except during the Legendary slow motion and the M
 - **Tiers:** 3 / 8 / 15 / 30 change the meter's colour, add a music layer each, and from 8 the water
   gets a subtle glow. The game sounds and looks better the better you are playing.
 
-### 4.8 Multiple rods
+### 4.8 Traps (the second loop, v1.7)
 
-- Rods 2–4 are bought in the run (§7.4). Each rod is a separate bobber; the player clicks whichever needs attention.
-- The skill ceiling is reading several breathing rings at once, and choosing which shadow, bobber and fish comes first.
-- With the Crew (§7.6) a rod can be assigned to an auto-angler instead.
+Traps replace extra rods and the crew. The rod is the skill loop; traps are a slower **set → soak → haul**
+loop beside it, clicked in the gaps of the rod's rhythm (while a bite timer runs, during a reveal). Hauling is
+a small jackpot moment of its own: several rolls at once, best last.
+
+**Trap spots.** Every zone board has **6 trap spots**: buoy positions near the edges of the water, clear of
+the cast lanes and of ambient life. An owned trap sits on its spot (#1 nearest the dock). Unowned spots show
+nothing, except the next one to buy, which shows a faint dotted buoy once the Gear tab lists it.
+
+| State | What the player sees | Player input | Exit |
+|---|---|---|---|
+| **Soaking** | From the moment the trap is owned. The buoy bobs; a pip row above it shows fish / capacity (●●○); a **fill arc** runs to the next fish. Hover: a list of the fish inside (rarity colour + name), count / capacity and seconds to the next fish | Click (1+ fish) → open it and sell | Fish = capacity → Full; click → Hauling |
+| **Full** | The buoy bounces, gold outline, "!" over it; the arc stops (no more fish) | Click → haul | Hauling |
+| **Hauling** | The rope goes taut, the pot is pulled up, fish pop out one at a time (0.12 s each, best last), coins fly to the counter | — (click skips) | Soaking again at once (empty) |
+
+- **Catch time:** one fish enters a soaking trap every **15 s** (*Soak Time* shortens it). A fish entering
+  splashes once at the buoy and fills a pip.
+- **Capacity:** **3** fish to start (*Bigger Pots* raises it). A full trap stops filling: the reason to come back.
+- **Full Pot bonus:** hauling a *full* trap pays **+25%** on that haul. Hauling early is always allowed (1+ fish).
+- **The roll:** each fish entering a trap is rolled at that moment like a catch in the current zone, with
+  **trap luck** = the player's luck (bait, charm, tree) − 0.2 + trap luck upgrades. Sizes S and M only (L and XL
+  need the rod). Any rarity can come up, Mythic included, but there is no reel fight. Mutations apply once
+  unlocked. The pip shows the fish's rarity colour as it enters, so a gold pip is a reason to haul now.
+- **Value:** fish value × a **trap value per zone** (Pond 5, River 4.5, Sea 8, Deep 3, Abyss 8; `TUNING.traps.value`),
+  tuned in the sim so that a full trap line earns about 30–40% of a skilled player's active income (§9). No
+  hook-quality bonus, no streak. **Rod gear (§7.3) applies** (v1.20 sim result: without it a trap line fell to 1–5% of
+  active income by the Sea, because S and M fish are worth little next to the L and XL fish the rod chases and the rod's
+  gear climbs to ×16). *Strong Line*, events, Haggler, Fresh Catch and the tree's value skills apply too.
+- **What counts:** trap fish fill Fish Log marks (Caught, Rare+, Legendary+; Trophy needs the rod) and bank
+  their Pearls. They do not count for orders, streak, catch-based feats or the Rare+ pity counter.
+- **Haul reveal:** Common–Uncommon just pop and fly; a Rare+ fish flashes its rarity colour; an Epic+ fish
+  shows its catch card (0.8 s, skippable) and the jingle of its rarity.
+  **One click sells every fish inside** at once (the coins are credited at the click; skipping or cutting the
+  reveal never loses a fish; no Keep prompt). A fish that is new to the Fish Log (species or mark) still gets its
+  "NEW!" catch card, queued one after another when a haul has several (Winch and Clockwork Pots too), a "NEW" tag
+  on its pop-out, and a "NEW!" line in the hover list while it waits in the trap.
+- **Travel:** traps move with the player. Travelling hauls every trap with fish in it automatically (no Full
+  Pot bonus) and leaves them soaking, empty, on the new board.
+- **No set step (v1.21):** a trap is an auto-catcher. It fishes by itself from the moment it is owned (bought,
+  Spare Pots, a new run) and is always out on the water at its spot. The player only checks (hover) and sells (click).
+- **Time:** traps only fill while the game is open, **also in a background tab** (the game catches up by the real time
+  that passed, up to 12 h, when the tab is shown again; the rod just idles). Nothing fills while it is closed.
+- **Automation, step by step:** the *Winch* (shop, one-off, Sea) adds a "Haul all" button; the keystone
+  *Clockwork Pots* (tree) hauls full traps by itself. Until then selling is a click, on purpose: it fills the rod's waits.
 
 ### 4.9 Controls
 
 | Input | Action |
 |---|---|
 | Left click on water | Cast (Ready rod), ripple (near a Waiting bobber), hook (near a biting bobber), pull (a hooked fish) |
+| Hover a trap spot | Shows what is inside: fish (rarity colour, name), count / capacity, time to the next fish |
+| Left click on a trap spot, or keys 1–6 | Open a trap with fish in it and sell them (H: haul all, with the Winch) |
 | Left click anywhere | Pull, in a reel fight |
 | Mouse wheel over a panel | Scroll the panel |
 | Tide Tree: mouse wheel | Zoom at the cursor |
@@ -229,7 +270,7 @@ keep running through a reveal, except during the Legendary slow motion and the M
 | Click the tab bar | Open / close panels; a pause button in the corner opens settings |
 
 **Optional keyboard shortcuts** (never required): **Space** hooks the bobber whose ring is
-tightest, or else pulls the hooked fish whose ring is (one-hand play), **1–4** select a rod to cast with, **Esc** pauses.
+tightest, or else pulls the hooked fish whose ring is (one-hand play), **1–6** set or haul trap 1–6, **H** hauls all traps (with the Winch), **Esc** pauses.
 The game is designed and tested mouse-only; touch input is not supported.
 
 Click targets are generous: the lure radius counts anywhere within 1.5 m of the bobber, not only on the model.
@@ -399,7 +440,7 @@ that changes how the core loop plays. Travelling is a coin purchase (the boat) d
 | Pond | Start | None (teaches the loop) | Sunny backyard, lily pads, reeds, frogs |
 | River | 5,000 | **Current** | Autumn gorge: a waterfall, red maples, a water mill and white water, from a log raft |
 | Sea | 1.5M | **Waves and gulls** | A palm lagoon from a small boat, midday |
-| Deep Sea | 50M + tree node *Diving Bell* | **Darkness** | A frozen fjord at night: the crew fish off the ice by lantern light, under an aurora |
+| Deep Sea | 50M + tree node *Diving Bell* | **Darkness** | A frozen fjord at night: you fish off the ice by lantern light, under an aurora |
 | Abyss | 800M + tree node *Pressure Hull* | **Pressure and the boss** | A drowned temple: a stone terrace among columns and glowing crystals |
 
 Previous zones stay available (a zone selector appears after the first travel) for Fish Log hunting.
@@ -435,7 +476,7 @@ of the Sea's gulls: one more thing worth a click, never something to wait for.
 
 ### 6.4 Deep Sea — Darkness
 
-- Fish shadows are invisible outside the **lantern cone** (a circle around the crew's lamp that upgrades widen).
+- Fish shadows are invisible outside the **lantern cone** (a circle around the angler's lamp that upgrades widen).
 - **Sonar ping** (active ability, 20 s cooldown): reveals every shadow on screen for 3 s, including
   the glow of lucky ones if the tree's *Sharp Eye* is owned.
 - Anglerfish show fake bobber lights; touching one halves the streak.
@@ -451,7 +492,7 @@ of the Sea's gulls: one more thing worth a click, never something to wait for.
 - Requirements: the Abyss, the *Titan Line* (an Abyss shop item) and the tree keystone *Leviathan Hook*.
 - Cast at the Deepmaw shadow when it surfaces → a **three-phase reel fight** (~30 s total):
   1. *The Pull:* one long tug of war on the ring (48 pull against a slow 2% drag).
-  2. *The Dive:* all your other rods are dragged in; tap up 4 bobbers one after another (5 taps each, 3.5 s each).
+  2. *The Dive:* the beast drags at your trap lines; 4 bobbers surface on trap spots (owned or not), and you tap each one back up, one after another (5 taps each, 3.5 s each).
   3. *The Surface:* 8 surges, 4 taps each, with 2.4 s shrinking to 1.6 s; 7 pull wins. Finishing a target with
      half its time left is a Perfect and counts 1.5.
 - Failing a phase sends you back to phase 1 with nothing lost except time.
@@ -507,13 +548,38 @@ cost (so the list grows over time and each appearance is a small reveal). What c
 | Deep-Sea Rig | 20M | ×8 | Sea |
 | Titan Line | 6B | ×16, required for the Deepmaw | Abyss |
 
-### 7.4 Extra rods
+### 7.4 Traps (buy and upgrade)
 
-| Rod slot | Cost | Typically bought in run 1 (casual / skilled) |
+Trap slots are bought in the **Gear** tab; trap upgrades are in the **Shop**, appearing once Trap #1 is owned.
+How traps play: §4.8.
+
+| Trap | Cost | Typical reveal (run 1) |
 |---|---|---|
-| Rod #2 | 700 | 9 min / 3.5 min |
-| Rod #3 | 60,000 | 27 min / 13 min |
-| Rod #4 | 3M | 34 min / 16 min, in the Sea |
+| Trap #1 | 600 | ~5:00 (the first "second thing to click") |
+| Trap #2 | 5,000 | ~10:00 |
+| Trap #3 | 50,000 | River, ~28:00 |
+| Trap #4 | 2M | Sea / run 2 |
+| Trap #5 | 150M | Deep Sea |
+| Trap #6 | 8B | Abyss |
+
+| Upgrade | Effect per level | Base cost | Cost growth | Max | Appears |
+|---|---|---|---|---|---|
+| Soak Time | Trap catch time ×0.92 (15 s → ~6.5 s at max) | 150 | ×1.9 | 10 | Trap #1 owned |
+| Bigger Pots | Trap capacity +1 (3 → 11) | 300 | ×2.2 | 8 | Trap #1 owned |
+| Scented Pots | Trap luck +0.05 | 2,000 | ×1.8 | 8 | Trap #2 owned |
+| Winch | "Haul all" button over the trap row (one-off) | 5M | — | 1 | Sea |
+
+All trap prices go through *Sponsor Deal* like rods and baits.
+
+Trap value by zone (v1.20 sim; the multiplier on a trap fish's value, rod gear included, before Fresh Catch):
+
+| Zone | Pond | River | Sea | Deep Sea | Abyss |
+|---|---|---|---|---|---|
+| Trap value | ×5 | ×4.5 | ×8 | ×3 | ×8 |
+
+A flat ×0.4 (the first v1.20 guess) left a full line at 0–5% of skilled income in every zone and a casual run-1 Sea at
+about 63 min; the bot needs these per-zone values because the small fish a trap catches fall further behind the rod's
+catch from zone to zone. Soak Time, Bigger Pots, Scented Pots and the one-offs are unchanged.
 
 ### 7.5 The Net (active ability, River)
 
@@ -522,19 +588,11 @@ cost (so the list grows over time and each appearance is a small reveal). What c
   luck −0.2. In the Sea, sardine schools make it shine.
 - Netted fish do not add streak but do not break it.
 
-### 7.6 Crew (auto-anglers, River onward)
+### 7.6 Crew (removed in v1.20)
 
-| Crew | Cost | Behaviour |
-|---|---|---|
-| The Nephew | 25,000 | Takes a rod. Casts at a random shadow, never ripples, hooks 70% of bites, never Perfect, adds no streak |
-| Old Salt | 2M | As Nephew, but ripples at 2 clicks/s and hooks 90% of bites |
-| The Diver | 300M | Reaches XL shadows and wins reel fights 60% of the time |
-
-Crew are deliberately **much weaker than active play**. Their job is to remove the boring part on rods you are
-not watching, and to give offline progress: while the game is closed, crew fish at 25% of their rate for up to 8 hours.
-Measured at v1.6 (same upgrades, 15 min, 6 seeds): with a full Crew branch, crew alone earn about 1% of a skilled
-player in the Sea, 10% in the Deep Sea and 3% in the Abyss. That is far inside the ≥ 2.5× active target (§9), and far
-below the 30–40% this section first aimed for (open: §15).
+The Nephew, Old Salt and the Diver were removed: traps (§4.8, §7.4) are the idle layer now. Crew earned only
+1–10% of a skilled player (v1.6), and a rod run by a bot took the one thing worth clicking away from the
+player. Traps give back a small, rewarding job instead (sell what they caught); their capacity caps what they hold.
 
 ### 7.7 Mutations
 
@@ -573,7 +631,7 @@ Rainstorm and Squall show falling rain, raindrop rings on the water and dimmed l
 
 ### 7.10 Run 1 reveal schedule
 
-Measured in the sim at v1.10 (median of 10 seeds; m:ss). "Opens" = the tab or item first shows.
+Measured in the sim (median; m:ss). "Opens" = the tab or item first shows. Times up to the Fish Log are v1.10 (10 seeds); Trap #1, the River, the Net, the Almanac and the Sea are v1.20 (4 seeds; v1.21 removed Spring Latch and did not re-measure).
 
 | Reveal | Casual | Skilled |
 |---|---|---|
@@ -581,21 +639,19 @@ Measured in the sim at v1.10 (median of 10 seeds; m:ss). "Opens" = the tab or it
 | Shop opens (Strong Line) | 0:10 | 0:05 |
 | First Rare | 0:40 | 0:20 |
 | Bait opens (Cricket) | 2:35 | 1:10 |
-| Gear opens (Rod #2 in sight) | 2:55 | 1:25 |
+| Gear opens (Trap #1 in sight) | 2:55 | 1:25 |
 | Orders board (40 catches) | 3:10 | 2:25 |
 | First Epic, so the first fight | 3:50 | 2:40 |
 | Fish Log opens (6 species) | 7:55 | 1:30 |
-| **Rod #2** | 9:05 | 3:30 |
+| **Trap #1** (the first "second thing to click") | 5:25 | 2:10 |
 | Travel opens | 9:40 | 3:50 |
 | First event (always Feeding Frenzy) | 11:00 | 11:00 |
 | First Legendary | 12:05 | 3:55 |
 | Fiberglass Rod | 13:40 | 5:55 |
-| **The River**; Net, Almanac and the Nephew come into view | 16:40 | 6:55 |
-| Almanac → mutations | 19:05 | 7:50 |
-| Net | 20:50 | 8:20 |
-| The Nephew (crew) | 21:55 | 9:50 |
-| Rod #3 | 27:00 | 13:10 |
-| **The Sea**: gulls, Aquarium, and Return to the Sea becomes available | 32:00 | 15:25 |
+| **The River**; Net and Almanac come into view | 22:40 | 9:15 |
+| Almanac → mutations | 24:20 | 10:05 |
+| Net | 25:25 | 10:55 |
+| **The Sea**: gulls, Aquarium, and Return to the Sea becomes available | 36:50 | 16:20 |
 
 The first three minutes are dense: seven shop upgrades appear in the first two. The tips (§10.5) are spaced so they do
 not add to that.
@@ -629,9 +685,9 @@ glowing conch shell with a live preview: "Return to the Sea: +37 Pearls".
 
 | Resets | Stays |
 |---|---|
-| Coins, shop upgrades, bait, rod gear, extra rods | Pearls and the Tide Tree |
+| Coins, shop upgrades, bait, rod gear, traps and trap upgrades | Pearls and the Tide Tree |
 | Zone progress (back to the Pond) | **Fish Log** (all marks), feats, records |
-| Crew, Net, Aquarium, Almanac | Settings, statistics, cosmetics |
+| Net, Aquarium, Almanac | Settings, statistics, cosmetics |
 
 ### 8.3 Where Pearls come from: deeds, not just money
 
@@ -660,7 +716,7 @@ counter shows "+N banked"). This makes a lucky Legendary mid-run feel like money
 | Catch a Pond King | 3 |
 | Catch 3 Epic+ within 60 s | 5 |
 | Catch a Cursed fish and grow the streak during the curse | 5 |
-| Land a fish on all 4 rods within 2 s | 6 |
+| Haul 4 full traps within 5 s (*Full House*) | 6 |
 | Net 10+ fish in one throw | 3 |
 | Fish up the Rubber Duck | 5 |
 | Reach the Sea in under 15 min | 8 |
@@ -724,7 +780,7 @@ with its total and price, the next one highlighted. Frames are the wood theme (�
 | Iron Grip | 3 | 12/24/40 | Each pull is stronger in big-fish fights: +20% / +45% / +80% | Tandem Reel |
 | Showtime | 3 | 12/24/44 | Perfect catches are worth more: +15% / +30% / +50% | Eagle Eye 2 |
 | Double Hook | 3 | 20/36/60 | Perfects can land a second fish: 20% chance / 30% chance / 45% chance | Eagle Eye 2 |
-| **Chain Reaction** (keystone) | 1 | 60 | A Perfect cuts every other rod's bite timer by 50% | Double Hook |
+| **Chain Reaction** (keystone) | 1 | 60 | A Perfect drops one extra fish into every soaking trap with room | Double Hook |
 | Hot Streak | 3 | 8/16/32 | Higher streak multiplier cap: +0.5 / +1.0 / +1.5 | Steady Hands 2 |
 | Momentum | 3 | 8/16/28 | Hooks off the gold that a streak forgives: 1 / 2 / 3 | Hot Streak |
 | Second Wind | 3 | 12/24/40 | When a streak ends, the next one starts with part of it: 25% / 40% / 60% | Hot Streak |
@@ -737,12 +793,12 @@ with its total and price, the next one highlighted. Frames are the wood theme (�
 |---|---|---|---|---|
 | Haggler | 5 | 2/4/8/16/32 | Every catch is worth more: +25% / +50% / +75% / +100% / +130% | Sea's Blessing |
 | Head Start | 3 | 6/16/40 | Start each run with coins: 1K coins / 20K coins / 1M coins | Haggler |
-| Second Rod | 1 | 10 | Start every run with Rod #2 | Head Start |
+| Spare Pots | 1 | 10 | Start every run with Traps #1 and #2 | Head Start |
 | Skip the Pond | 1 | 30 | Start runs in the River with its travel paid | Head Start 2 |
 | **Sea Legs** (keystone) | 1 | 80 | Start runs in the Sea | Skip the Pond |
 | Regular Customers | 3 | 8/16/28 | Orders pay more: +30% / +65% / +120% | Head Start |
 | Bulk Deals | 3 | 16/32/56 | Shop upgrades grow in price more slowly: growth −0.03 / growth −0.04 / growth −0.05 | Haggler 2 |
-| Sponsor Deal | 3 | 12/24/40 | Rods, baits and crew cost less: −10% / −20% / −35% | Bulk Deals |
+| Sponsor Deal | 3 | 12/24/40 | Rods, baits and traps cost less: −10% / −20% / −35% | Bulk Deals |
 | Pawn Shop | 2 | 24/40 | Junk is worth a lot more: ×20 / ×60 | Haggler 3 |
 | Beachcomber | 3 | 8/16/28 | Crates and gull pouches hold more coins: +50% / +100% / +200% | Pawn Shop |
 | Gourmet Market | 3 | 16/32/56 | Rare and better fish are worth more: +15% / +30% / +50% | Pawn Shop |
@@ -765,21 +821,25 @@ with its total and price, the next one highlighted. Frames are the wood theme (�
 | Patience | 3 | 10/20/32 | A Rare is certain after a dry spell of catches (normally 45): 38 catches / 30 catches / 22 catches | Second Opinion |
 | **Collector** (keystone) | 1 | 60 | Every finished Log page (a zone, all marks) gives luck +0.1 | Second Opinion |
 
-**Crew (blue) — automation and idle**
+**Trapper (blue) — traps and idle** (v1.20; was Crew)
 
 | Skill | Ranks | Cost per rank | Total effect at each rank | Requires |
 |---|---|---|---|---|
-| Early Hire | 1 | 8 | The Nephew can be hired in the Pond for 500 coins | Sea's Blessing |
-| Trained Crew | 3 | 12/24/40 | Crew ripple at 2/s and hook more often: +10% / +20% / +28% | Early Hire |
-| Overtime | 3 | 12/24/40 | Crew catches are worth more: +20% / +40% / +70% | Trained Crew |
-| Lucky Hats | 3 | 12/24/40 | Crew fish with more luck: +0.10 / +0.20 / +0.35 | Overtime |
-| Net Memory | 1 | 10 | Start every run with the Net | Early Hire |
+| Trapper's Knot | 1 | 8 | Traps fill 20% faster | Sea's Blessing |
+| Deep Pots | 3 | 12/24/40 | Traps hold more: +1 / +2 / +4 | Trapper's Knot |
+| Fresh Catch | 3 | 12/24/40 | Trap fish are worth more: +20% / +40% / +70% | Deep Pots |
+| Lucky Pots | 3 | 12/24/40 | Traps fish with more luck: +0.10 / +0.20 / +0.35 | Fresh Catch |
+| Net Memory | 1 | 10 | Start every run with the Net | Trapper's Knot |
 | Quick Net | 3 | 10/20/36 | The Net is ready again sooner: −15% / −30% / −50% | Net Memory |
-| Bigger Tank | 3 | 8/16/32 | More aquarium slots: +2 slots / +4 slots / +6 slots | Trained Crew |
+| Bigger Tank | 3 | 8/16/32 | More aquarium slots: +2 slots / +4 slots / +6 slots | Deep Pots |
 | Polished Glass | 3 | 12/24/40 | Aquarium fish earn more: +50% / +100% / +200% | Bigger Tank |
 | Kept Fish | 2 | 20/36 | Keep aquarium fish through prestige: 3 fish / 5 fish | Bigger Tank 2 |
-| Night Shift | 1 | 16 | Offline crew rate 25% → 60%, cap 8 h → 16 h | Trained Crew 2 |
-| **Ripple Drone** (keystone) | 1 | 50 | Every waiting bobber gets 3 automatic ripples per second | Night Shift |
+| Quiet Waters (was Overnight Soak) | 1 | 16 | Traps fill 25% faster | Deep Pots 2 |
+| **Clockwork Pots** (keystone) | 1 | 50 | A full trap hauls itself (with the Full Pot bonus) and keeps fishing | Quiet Waters |
+
+The seven reworked skills keep their map cells (Spare Pots takes Second Rod's; Trapper's Knot, Deep Pots, Fresh
+Catch, Lucky Pots, Quiet Waters and Clockwork Pots take Early Hire's, Trained Crew's, Overtime's, Lucky Hats',
+Night Shift's and Ripple Drone's). Ranks owned in the old skills are refunded as Pearls on load (save v4).
 
 **Gates (purple) and deep-water skills**
 
@@ -795,12 +855,13 @@ with its total and price, the next one highlighted. Frames are the wood theme (�
 | **Tide Mastery** (keystone) | 10 | 40/50/60/70/80/100/120/140/170/200 | The sea itself pays you: every catch is worth more: +20% / +40% / +60% / +80% / +100% / +125% / +150% / +180% / +220% / +300% | Leviathan Hook |
 
 Respec: free at any time on the Tree screen before the run's first cast; costs 10 Pearls afterwards.
-Encourages build experimentation (an active Angler run vs an idle Crew run).
+Encourages build experimentation (an active Angler run vs a Trapper run).
 
 ### 8.5 Run structure across the game
 
-Measured with `tools/sim/campaign.ts` at v1.9 (24 seeds per profile; full range). Times are when the run reaches its
-furthest zone; a run then goes on for about 4 minutes or more.
+Measured with `tools/sim/campaign.ts` at v1.20 (4 seeds per profile, `--runs 14`). Times are when the run reaches its
+furthest zone; a run then goes on for about 4 minutes or more. (v1.9 figures, without traps: casual 4.3–5.0 h,
+skilled 2.6–3.0 h.)
 
 | Run | Casual | Skilled | Pearls at end | Feel |
 |---|---|---|---|---|
@@ -812,33 +873,51 @@ furthest zone; a run then goes on for about 4 minutes or more.
 | 8 and on | Abyss, 1–22 min | Abyss, 1–9 min | 55–165 | Skip the early zones, save for the Hook |
 | The Deepmaw | Run 14–15 | Run 11–13 | — | The ending: a 2–15 min victory lap |
 
-Target to the ending: **2.5–3.5 hours** for a skilled player, 4–5 for a casual one. Measured: casual
-4.3–5.0 h and skilled 2.6–3.0 h. A visit to the Tree buys 11–18 ranks after run 1, 7–14 after run 2 and usually 2–8
+Target to the ending: **2.5–3.5 hours** for a skilled player, 4–5 for a casual one. Measured at v1.9 (no traps,
+24 seeds): casual 4.3–5.0 h and skilled 2.6–3.0 h. A visit to the Tree buys 11–18 ranks after run 1, 7–14 after run 2 and usually 2–8
 later on. Two visits are thin: after run 3, and the last one or two while saving for the Leviathan Hook (open: §15).
-A second prestige layer (e.g. "Tides" resetting Pearls for a meta currency) is **out of scope** unless playtests
+
+**Measured at v1.20 (traps on the v1.8–1.9 breathing ring and pull; 4 seeds per profile, `tools/sim/campaign.ts --runs 14`;
+the per-run rows above are the v1.9 figures without traps):** skilled **3.14–3.22 h**, 12–13 runs (on target); casual
+**5.12–5.77 h**, 13–14 runs (**over target**: 3 of 4 seeds reached the Deepmaw within 14 runs). The same four seeds on
+`main` without traps (rods 2–4 and crew): skilled 2.67–3.02 h, casual about 4.6–4.9 h (one seed with no ending in 14 runs). So the one-rod game
+is slower than the four-rod one by about 0.4 h (skilled) and 0.5–0.9 h (casual). Raising every trap value by 40% moved a casual
+seed from 5.77 h to 5.25 h and left the other three without an ending in 14 runs, so trap value is not the lever; the one rod's own
+throughput on the ring is (§15). Run 1 reaches the River at 8–10 min (skilled) and 21–25 min (casual) and the Sea at 15–21 and 33–41 min. Run 2 reaches the River in ≤ 40%
+of run 1's time in 2 of 4 skilled and 3 of 4 casual seeds. The longest no-purchase gap in run 1 is 14–31 s (skilled) and
+36–75 s (casual); the worst gap anywhere is 121 s (a skilled run 8). Trap #1 is bought at 0:40–2:37 (skilled bot) and 4:51–5:52
+(casual bot). Trap income as a share of all income, averaged over runs: 23–33% (skilled), 38–45% (casual). The
+earlier v1.20 pass on the v1.6 hook (6 seeds per profile) had skilled 2.62–2.91 h and casual 4.55–4.94 h, with the Sea
+trap value 15 → 8 keeping the casual bot's Sea trap share near 67% of its rod income and a trap-caught chest no longer
+taking the trap value on top of its 300 s of income. A trap-only player (the `idle` profile: it fishes with the rod only
+until Trap #1, then only sets and hauls) had 7.8 K coins at 45 min against 5.4 M (casual) and 3.0 B (skilled) in that pass:
+traps are a second loop, not an idle game. Visits to the Tree buy several ranks nearly every time. A second
+prestige layer (e.g. "Tides" resetting Pearls for a meta currency) is **out of scope** unless playtests
 show the game ends too soon.
 
 ---
 
 ## 9. Pacing targets (the economy simulator checks these)
 
-| Metric | Target | Measured (casual / skilled, v1.9–1.10) |
+| Metric | Target | Measured (casual / skilled, v1.9–1.10; ending and traps v1.20) |
 |---|---|---|
 | First catch | ≤ 5 s from load | 4.6 s / 3.4 s |
 | First purchase | ≤ 20 s | 24 s / 12 s: casual just over |
-| Longest gap with no affordable purchase (run 1) | ≤ 120 s; flag if > 180 s | 77 s / 45 s at worst |
-| Gap between reveals (run 1) | 3–10 min | ≤ 5 min (§7.10) |
-| Run 1 to Sea / prestige unlock | 45 min (±10) | 24–37 min / 10–18 min: faster than this aim (open: §15) |
-| Run 2 time to reach the River | ≤ 40% of run 1's | Met in 18 of 24 / 19 of 24 seeds; median about a third |
-| Active vs crew-only income | Active (skilled) ≥ 2.5× crew-only at equal progress | Far above (§7.6, v1.6) |
+| Longest gap with no affordable purchase (run 1) | ≤ 120 s; flag if > 180 s | 75 s / 31 s at worst (v1.20) |
+| Gap between reveals (run 1) | 3–10 min | ≤ 6 min (§7.10) |
+| Run 1 to Sea / prestige unlock | 45 min (±10) | 33–41 min / 15–21 min (v1.20; run 1 is slower with one rod, so casual is back near the aim) |
+| Run 2 time to reach the River | ≤ 40% of run 1's | Met in 3 of 4 casual / 2 of 4 skilled seeds (v1.20) |
+| Active vs trap-only income | Active (skilled) ≥ 2.5× trap-only at equal progress; a full trap line, hauled on time, earns 30–40% of skilled active income | Trap share of all income 23–33% (skilled), 38–45% (casual), v1.20 (§8.5) |
+| Trap #1 | Bought by ~5:00 in run 1; first haul within 60 s of buying it | 5:25 / 2:10 median (casual a little late) |
 | Perfect rate | — | ~50% / ~85%, from an assumed aim error of 0.1 s / 0.05 s: check against real play |
 | Flawless rate | — | ~10% / ~65% of catches, same assumption |
 | Time between Rare+ catches (run 1, active) | ~20–40 s early, ~10 s late | Not measured since v1.6 |
-| First Legendary | Run 1 | 12 min / 4 min |
-| First Mythic | Run 1 or 2 | 27 min / 15 min |
-| Ending | 4–5 h casual, 2.5–3.5 h skilled | 4.3–5.0 h / 2.6–3.0 h |
+| First Legendary | Run 1 | 12 min / 4 min (v1.10, before traps) |
+| First Mythic | Run 1 or 2 | 27 min / 15 min (v1.10, before traps) |
+| Ending | 4–5 h casual, 2.5–3.5 h skilled | 5.1–5.8 h / 3.1–3.2 h (v1.20; casual over, see §8.5) |
 
-Simulator profiles: `casual` and `skilled` (`tools/sim/bot.ts`; see the `economy-sim` agent).
+Simulator profiles: `casual`, `skilled`, `idle` (`tools/sim/bot.ts`; see the `economy-sim` agent). `idle` only sets and
+hauls traps once it owns one; `casual` hauls a full trap after 3–15 s, `skilled` within 1–3 s.
 
 ---
 
@@ -855,7 +934,7 @@ Simulator profiles: `casual` and `skilled` (`tools/sim/bot.ts`; see the `economy
 │ R                                                             │
 │ E                                                             │
 │ A                                                             │
-│ K              [dock / boat, rods, cooler]                    │
+│ K   ◍ trap      [dock / boat, rod, cooler]       trap ◍       │
 │ [Shop] [Bait] [Gear] [Log] [Travel] [Tree]                    │
 └───────────────────────────────────────────────────────────────┘
 ```
@@ -892,7 +971,7 @@ Simulator profiles: `casual` and `skilled` (`tools/sim/bot.ts`; see the `economy
 - Timing is a bonus, never a gate: a mistimed click still hooks or pulls, and there are four breaths to click in.
 - Colour-blind safe rarity: each rarity also has a distinct shape/icon and sound. Icons: Common ●, Uncommon ◆, Rare ▲, Epic ★, Legendary ✹, Mythic ❖ (beside every rarity name); the catch stinger rises with rarity.
 - Screen shake and flash intensity sliders.
-- A click-rate cap (8/s per bobber) plus Ripple Drone late game, so the game never demands sustained spam.
+- A click-rate cap (8/s per bobber), the reel's auto-pull and trap automation (Winch, Clockwork Pots), so the game never demands sustained spam.
 
 ### 10.4 Pixel-art UI (board theme)
 
@@ -956,7 +1035,8 @@ their triggers in `src/ui/coach.ts`; which have been shown is saved in `meta.tip
 | Streak 2 | What the Streak does (shown once to old saves too, because the rule changed in v1.19) |
 | Each new tab (Shop, Bait, Gear, Fish Log, Travel, Tide Tree) | Points at the tab until it is opened |
 | Shop first opened | Points at an affordable upgrade: buy one |
-| Rod #2 bought | Click the water again for the second bobber |
+| Trap #1 bought | It catches fish by itself; click it to sell what it caught (points at the trap) |
+| First trap full | Click it to haul: fish sell as they come up; a full trap pays +25% |
 | Fish Log open + Pearls banked | What banked Pearls are |
 | Orders card appears | Fill it for coins, ↻ swaps it |
 | First crate, gull, big-fish fight, aquarium offer, event, bonus, Net, Sonar | One tip each, on its first appearance |
@@ -983,9 +1063,9 @@ Saves from before v1.3 mark what the player has already seen, so returning playe
   colours, pattern, tail, snout, fins, whiskers, teeth, lure, eyes), with a 4-frame swim (tail wag).
   Octopus, squid, jelly, turtle, manta and the junk items are hand grids with 2 frames. `artsheet.html`
   (dev only) shows every species animating, to check the set together.
-- **Angler and crew** are pack characters (16 × 16, 4 facings × 7 animation rows): the angler is the
-  straw-hatted fisher (OldMan3), the Nephew is Boy, the Old Salt is Hunter, the Diver is Eskimo.
-- Small props the pack lacks (bobber, gull, rod holder, bucket, crate, tank, lantern, buoys) stay
+- **The angler** is a pack character (16 × 16, 4 facings × 7 animation rows): the straw-hatted fisher (OldMan3).
+  The crew figures (Boy, Hunter, Eskimo) left with the crew in v1.20.
+- Small props the pack lacks (bobber, gull, rod holder, bucket, crate, tank, lantern, buoys, the trap pot) stay
   hand-pixelled in `src/r2d/sprites.ts`; the rod and line are drawn as pixel lines.
 - Silhouette first: every fish must be identifiable from its shadow plus its leap at a glance.
 
@@ -1004,18 +1084,19 @@ Saves from before v1.3 mark what the player has already seen, so returning playe
   is the pack's plank tile with a dark outline and posts.
 - **The River is an autumn gorge** (v1.15), so it never reads as a second pond: grey crags and a waterfall behind the far bank,
   the pack's trees turned red, orange and gold, amber ground, a gate and a turning mill wheel, boulders in the current, and long
-  white streaks and leaves that move with the drift (§6.2). The crew stand on a log raft; only the Pond has the pier.
+  white streaks and leaves that move with the drift (§6.2). The angler stands on a log raft; only the Pond has the pier.
 - **The three open-water zones are three places**, told apart by shape and footing, not only colour (v1.14, `src/r2d/places.ts`).
-  *Sea:* sandy islands with palms and a beach stall, coral in turquoise shallows that drop off in steps; the crew sit in
-  the pack's boat. *Deep:* snowy shores, pines, floes and a tent; the crew stand on an ice ledge and the aurora is mirrored
-  in the water. *Abyss:* paved terraces, colonnades, statues and crystals; the crew stand on a stone terrace. The outline is one
+  *Sea:* sandy islands with palms and a beach stall, coral in turquoise shallows that drop off in steps; the angler sits in
+  the pack's boat. *Deep:* snowy shores, pines, floes and a tent; the angler stands on an ice ledge and the aurora is mirrored
+  in the water. *Abyss:* paved terraces, colonnades, statues and crystals; the angler stands on a stone terrace. The outline is one
   function shared by every art style. In the dark zones the land is painted in night colours above the darkness, so only
   the water is dark. Nothing may stand over water the player can fish (x ±13, z −19 to −1.5 m).
 - **Every frame** (`src/r2d/view.ts`, a 2D canvas): the pack's animated ripples popping up across the
   water, fish shadows rasterized pixel by
   pixel at any heading with a tail wiggle (glow rim for lucky fish), ripples as pixel rings, bobbers,
   the lure ring and the bite countdown arc, the breathing ring with its pips, the reel glow and boss targets, rod lines that sag when
-  slack and go taut when hooked, angler and crew poses by rod state, the catch leaping to the dock as
+  slack and go taut when hooked, the angler's pose by rod state, trap buoys with pip rows and fill arcs
+  (the pot rising on its rope when hauled, fish popping out; drawn in every art style), the catch leaping to the dock as
   its own sprite with a rarity aura, particles, gulls, rain, net, sonar wave, and the ending's rise;
   foam lapping along the shore in travelling waves, foam churning around the boat hull, wave crests
   drifting across open water, soft shadows under every figure, and the flotsam crates (§6.1b).
@@ -1030,7 +1111,7 @@ Saves from before v1.3 mark what the player has already seen, so returning playe
   Landing on the pier gives a thump ring, star sparks, a coin fountain, wood dust and a small shake.
   The `+value` pop grows with rarity, and from Rare up it lands with an overshoot wobble.
 - **Angler animation (v1.2, pack frames):** fishing figures face away (back view) and breathe (the
-  upper body settles a pixel) on their own clocks, so the crew never move in step. Idle: they glance
+  upper body settles a pixel) on its own clock. Idle: they glance
   left and right now and then. A cast plays the attack frame with the rod swung back, then forward. A
   bite makes the rod hand tremble; reeling walks on the spot. A cheer turns to face the camera,
   jumping and holding the catch up; a miss shakes the head (left/right facings).
@@ -1164,7 +1245,7 @@ the history.
 - **Check:** a first-time player plays 10+ minutes unprompted; the sim hits the §9 Pond targets.
 
 ### Phase 2 — River, Sea and prestige
-River and Sea with their gimmicks, Net, Crew, mutations (Almanac), gulls, Aquarium, the remaining
+River and Sea with their gimmicks, Net, Crew (traps since v1.20), mutations (Almanac), gulls, Aquarium, the remaining
 shallow-zone events, **Return to the Sea**, all Pearl sources and feats, and the **full Tide Tree**.
 **Check:** run 1 ≈ 45 min to the Sea; run 2 reaches the River in ≤ 40% of run 1's time.
 
@@ -1187,9 +1268,10 @@ capture mode (hides the UI, forces a Mythic).
 
 | Risk | Mitigation |
 |---|---|
-| Click fatigue / strain | Lure clicks count at most 8 per second per bobber, Space hooks and pulls, a gold pull saves two clicks, an untouched line reels itself, Ripple Drone and Crew later. **Watch this in playtests** |
+| Click fatigue / strain | Lure clicks count at most 8 per second per bobber, Space hooks and pulls, a gold pull saves two clicks, an untouched line reels itself, Winch / Clockwork Pots later. **Watch this in playtests** |
 | Autoclickers trivialise lure | The rate caps (8/s luring, 12/s reeling). An autoclicker catches fish but almost never a Perfect |
-| Multi-rod play becomes unreadable | Rods are colour-coded; each hooked fish has its own ring and shows the pull it still needs; a fight holds the other rings; max 4 rods |
+| Traps turn into a chore (click, wait, click) | Hauls are reward moments (several rolls, best last, Full Pot bonus); traps catch by themselves, so there is nothing to set and the only click is a pleasant one (sell); Winch → Clockwork Pots automate even that; at most 6 traps |
+| Traps out-earn the rod and the game turns idle | A per-zone trap value, no streak or hook bonus, S/M sizes only; sim target: a full trap line is 30–40% of skilled active income (§9) |
 | Reel fights feel like a tax | Short, generous, Epic+ only (Abyss excepted), and the rarity glow makes them exciting |
 | Timing puts players off, as the one-chance ring of v1.0–1.6 did | Any click hooks and pulls, four breaths per bite, gold is only ever a bonus (§4.4) |
 | Theme reads as "cozy fishing" | Loud, fast trailer and capsule art; rarity colours and numbers on screen in every shot |
@@ -1205,8 +1287,15 @@ capture mode (hides the UI, forces a Mythic).
 
 - **Run 1 is quicker than planned.** With few misses, casual players reach the Sea in 24–37 min, not 45. Kept for now:
   a brisk first run fits "never wait", and the campaign length is on target.
-- **Crew may be too weak.** They earn 1–10% of a skilled player, not the intended 30–40% (§7.6). Raising them helps idle
-  play and casual players, and would shorten the campaign, so it needs its own sim pass.
+
+- **Trap strength.** v1.20 tuned the per-zone trap value (§7.4) to put a full trap line at about 30–40% of skilled
+  active income. Too weak and traps are a chore; too strong and the rod becomes optional. The Sea value went 15 → 8
+  (§8.5); per-zone shares are noisy because later runs pass through the Sea in seconds. The casual bot still earns
+  more from traps than the rod in the Abyss. Check both in the first hand playtest.
+- **Juggling skill ceiling.** Multiple rods were the skill ceiling (§4.8 before v1.20). With one rod, the ceiling is
+  now timing hauls around bites. Playtests should say whether late runs still feel busy enough.
+- **The one rod is slower than four.** On the breathing ring and pull, the same seeds take about 0.4 h (skilled) to 0.5–0.9 h (casual) longer than the four-rod game, and the casual ending is over target (§8.5). Raising trap value did not fix it. Candidates: more value per rod catch (Strong Line growth, a shorter ring), a shorter pull, or cheaper late Tree ranks. Needs a design call before more tuning.
+- **Tandem Reel has no second rod to help.** It still pulls any other hooked line, but with one rod that never happens. It needs a new effect (for example, a pull also advancing the trap fill arcs).
 
 ### Review decisions (2026-12-15)
 
@@ -1254,3 +1343,6 @@ capture mode (hides the UI, forces a Mythic).
 | 2026-12-16 | 1.17 | **The interface scales with the window** (§10.4; feedback: it was too small on big screens), with a UI size setting (Small, Normal, Large, Huge). Clearer pixel numbers: 2, 3, 5 and 8 no longer look alike, nor do B and 8. Game rules and numbers unchanged |
 | 2026-12-16 | 1.18 | **Four more art styles** (§11.6): Cartoon sea, Retro 3D, Felt and wool and Toy bricks in Settings → Art style, in all five zones with matching menus. Game rules and numbers unchanged |
 | 2026-12-17 | 1.19 | **The streak counts Perfects, not time** (§4.7): +1 per Perfect in a row, +10% value each; a hook off the gold ends it; no decay, and it is saved with the run. *Momentum* forgives slips and *Second Wind* keeps part of a lost streak. Tiers 3 / 8 / 15 / 30, Fever at 8, streak feats 5 / 15 / 30, the streak order is now 3–5 Perfects in a row. Player fish ×1.35 to hold the pacing (sim, 16 seeds: casual River 17:28, was 16:54; skilled 5:20, was 6:54) |
+| 2026-12-17 | 1.20 | **Traps replace extra rods and crew** (§4.8, §7.4, §7.6), on top of the breathing ring and pull of v1.8–1.9: one rod only; up to 6 traps on fixed spots per board that are set, fill with one rolled fish per catch time (15 s, capacity 3) and are hauled for a +25% Full Pot bonus when full. Trap luck −0.2, sizes S/M, a per-zone value, no streak; offline filling at 50% (capacity is the cap). New shop items Soak Time, Bigger Pots, Scented Pots, Spring Latch, Winch; Trap #1–#6 in Gear (600 … 8B). Crew branch → Trapper branch (Trapper's Knot, Deep Pots, Fresh Catch, Lucky Pots, Overnight Soak, Clockwork Pots keystone); Second Rod → Spare Pots; Chain Reaction now feeds traps; Ripple Drone removed (the reel's auto-pull stays at 1.2 s). Feats: Four on the Floor → Full House (4 full traps hauled in 5 s), Family Business → Trap Line (own 4 traps). The Deepmaw's Dive surfaces its bobbers on trap spots. Tips for setting and hauling replace the second-rod tip. Traps are drawn in all six art styles. Save v4 refunds Pearls for reworked skills and coins for rods/crew. Sim pass: a flat trap value ×0.4 earned 0–5% of skilled income, so the value is per zone (Pond 5, River 4.5, Sea 15, Deep 3, Abyss 8) and **rod gear applies to trap fish** (`traps.rodGear`). Soak Time, Bigger Pots and the other trap numbers are unchanged |
+| 2026-12-17 | 1.20.1 | Sea trap value 15 → 8 (casual bot's Sea trap share 127% → 67% of its rod income); a chest caught in a trap no longer takes the trap value on top of its 300 s of income (§8.5, §15). **Re-measured after merging with v1.17** (4 seeds per profile): skilled 3.14–3.22 h (on target), casual 5.12–5.77 h (over target; main without traps: skilled 2.67–3.02 h, casual about 4.6–4.9 h). A 40% higher trap value did not close the casual gap, so the numbers are left as they are and the one rod's throughput is an open question (§15) |
+| 2026-12-17 | 1.21 | **Traps catch on their own** (§4.8, §4.9, §7.4, §10.5, §15): no set step (Empty and Setting states gone); a trap fishes from the moment it is owned, always out on the water. Hover shows its fish (rarity colour, name, NEW!), count and time to the next fish; one click (or keys 1–6) sells every fish inside, coins credited at the click, new species and marks still get their NEW! card (queued). Spring Latch removed (old saves ignore it). **No offline progress**: nothing fills while the game is closed; it keeps running in a background tab by catching up real elapsed time (cap 12 h). Overnight Soak became Quiet Waters (traps fill 25% faster). Tip: Trap #1 says it catches by itself and to click it to sell. Sim (4 seeds, 14 runs): skilled ending at 3.18–3.22 h (v1.20: 3.14–3.22), casual no ending in 14 runs, 5.40–5.83 h played (v1.20: 5.12–5.77); balance not retuned |
