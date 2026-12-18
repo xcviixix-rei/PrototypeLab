@@ -6,7 +6,7 @@ import { LEVELS, levelById } from './data/levels';
 import { MOVES } from './data/moves';
 import type { TechId } from './data/techniques';
 import { HZ } from './data/tuning';
-import type { Level } from './data/types';
+import type { EnemyId, Level } from './data/types';
 import { storyFor } from './data/story';
 import { HINTS } from './data/hints';
 import { MEDALS } from './data/medals';
@@ -18,13 +18,15 @@ import type { Theme } from './render/theme';
 import { IN, Sim, replay, rleDecode, rleEncode, type SimOpts } from './sim/sim';
 import type { OrderTok, SimEvent } from './sim/types';
 import { HINT_AFTER, addDeeds, activeTech, checkUnlocks, districtOpen, hasGold, levelOpen, levelsOf, masterTime } from './ui/progress';
-import { hideAll, showBoostPick, showDead, showGauntletMenu, showGauntletOver, showPause, showResults, showEnding, showSelect, showStory, showTechniques } from './ui/screens';
+import { hideAll, setUiSound, showBoostPick, showDead, showDistrictIntro, showEnemyIntro, showGauntletMenu, showGauntletOver, showPause, showResults, showEnding, showSelect, showStory, showTechniques, showTitle, wipe } from './ui/screens';
+import { ENEMIES } from './data/enemies';
+import { ENEMY_INTRO } from './data/intro';
 import { ACTIONS, actionOfKey, keyName, keysOf, moveFocus, noteKey, pollPad, promptKey, rebind, resetKeys, usingPad, bindings, type Action, type PadFrame } from './ui/input';
 import { clearRoom, endRun, gauntletOpen, makeLap, newRun, roomId, runOpts, takeBoost, type GauntletRun } from './ui/gauntlet';
 import type { BoostId } from './data/boosts';
 import { SAVE_ENABLED, clearAll, commit, logAttempt, markSeen, medalFor, save, type StageRec } from './ui/save';
 
-type Mode = 'select' | 'techniques' | 'play' | 'pause' | 'results' | 'dead' | 'frozen' | 'story' | 'gmenu' | 'pick' | 'gover';
+type Mode = 'title' | 'select' | 'techniques' | 'play' | 'pause' | 'results' | 'dead' | 'frozen' | 'story' | 'gmenu' | 'pick' | 'gover';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const stage = document.getElementById('stage') as HTMLElement;
@@ -33,6 +35,7 @@ const CAPTURING = new URLSearchParams(location.search).has('capture');
 const renderer = new Renderer(canvas, new SixTheme(null));
 const sfx = new Sfx();
 sfx.enabled = save.settings.sound; sfx.musicOn = save.settings.music && !location.search.includes('capture');
+setUiSound(n => sfx.play(n, { gain: 0.8 }));
 /** ?speed=0.2 runs the fight in slow motion (a testing aid; the 80% assist is separate). */
 const SPEED = Math.min(1, Math.max(0.05, Number(new URLSearchParams(location.search).get('speed')) || 1));
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -75,7 +78,7 @@ async function applyTheme(id: ThemeId, persist: boolean): Promise<boolean> {
 const bootTheme: ThemeId = CAPTURING ? DEFAULT_THEME : isThemeId(urlTheme) ? urlTheme : save.settings.theme;
 const themeReady = applyTheme(bootTheme, false).then(ok => (ok || bootTheme === DEFAULT_THEME ? ok : applyTheme(DEFAULT_THEME, false)));
 
-let mode: Mode = 'select';
+let mode: Mode = 'title';
 let level: Level = LEVELS[0];
 let sim = new Sim(level);
 let acc = 0;
@@ -178,6 +181,12 @@ addEventListener('keydown', (e) => {
   sfx.unlock(); noteKey();
   const code = e.code;
   const act = actionOfKey(code);
+  if (mode !== 'play' && !rebinding) {
+    // arrow keys move between buttons on every screen (Tab works too); Enter or Space presses
+    const dir = code === 'ArrowLeft' ? [-1, 0] : code === 'ArrowRight' ? [1, 0] : code === 'ArrowUp' ? [0, -1] : code === 'ArrowDown' ? [0, 1] : null;
+    if (dir && mode !== 'story' && document.querySelector('#ui .screen:not([hidden])')) { e.preventDefault(); navAt = performance.now(); moveFocus(menuRoot(), dir[0], dir[1], []); return; }
+    if (code === 'Tab') navAt = performance.now();
+  }
   if (mode === 'play') {
     if (act || code === 'Escape') e.preventDefault();
     if (e.repeat) return;
@@ -193,7 +202,7 @@ addEventListener('keydown', (e) => {
   if (mode === 'techniques') { if (code === 'Escape') { e.preventDefault(); toSelect(); } return; }
   if (mode === 'pause') { if (code === 'Escape') { e.preventDefault(); resume(); } else if (act === 'restart') { e.preventDefault(); restart(); } return; }
   if (mode === 'results' || mode === 'dead') {
-    if (act === 'restart') { e.preventDefault(); startRoom(level.id); }
+    if (act === 'restart') { e.preventDefault(); startRoom(level.id, true); }
     else if (code === 'KeyN' && mode === 'results') { const n = nextLevel(); if (n) { e.preventDefault(); startRoom(n.id); } }
     else if (code === 'Escape') { e.preventDefault(); leaveResults(); }
     return;
@@ -215,15 +224,22 @@ function refreshKeysLine(): void {
 }
 
 /** Menus with a gamepad: d-pad or stick moves between buttons, A presses, B goes back (Esc), Start resumes. */
+function menuRoot(): ParentNode {
+  const open = [...document.querySelectorAll<HTMLElement>('#ui .screen')].filter(x => !x.hidden);
+  return open[open.length - 1] ?? document;
+}
+/** The last time the player moved through a menu (keys or pad): a focus change they did not cause stays silent. */
+let navAt = 0;
 function padMenu(f: PadFrame): void {
   const dlg = document.querySelector<HTMLDialogElement>('dialog[open]');
-  const root: ParentNode = dlg ?? ((): HTMLElement | null => { const open = [...document.querySelectorAll<HTMLElement>('#ui .screen')].filter(x => !x.hidden); return open[open.length - 1] ?? null; })() ?? document;
+  const root: ParentNode = dlg ?? menuRoot();
+  if (f.nLeft || f.nRight || f.nUp || f.nDown || f.a) navAt = performance.now();
   const extra = dlg ? [] : [document.getElementById('settings-open')!];
   if (f.nLeft) moveFocus(root, -1, 0, extra); else if (f.nRight) moveFocus(root, 1, 0, extra);
   else if (f.nUp) moveFocus(root, 0, -1, extra); else if (f.nDown) moveFocus(root, 0, 1, extra);
   if (f.a) { const el = document.activeElement as HTMLElement | null; if (el && el !== document.body && (root === document || (root as Node).contains(el) || el === extra[0])) el.click(); }
   if (f.b) { if (dlg) dlg.close(); else window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true, cancelable: true })); }
-  if (f.back && (mode === 'results' || mode === 'dead' || mode === 'pause')) { if (mode === 'pause') restart(); else startRoom(level.id); }
+  if (f.back && (mode === 'results' || mode === 'dead' || mode === 'pause')) { if (mode === 'pause') restart(); else startRoom(level.id, true); }
   if (f.start && mode === 'pause' && !dlg) resume();
 }
 
@@ -241,7 +257,7 @@ function pollInput(now: number): void {
     padL = padR = false;
     if (mode !== 'frozen') padMenu(f);
   }
-  if (usingPad() !== before) refreshKeysLine();
+  if (usingPad() !== before) { refreshKeysLine(); document.documentElement.dataset.pad = usingPad() ? '1' : '0'; }
 }
 
 // ---------------------------------------------------------------------------- flow
@@ -274,6 +290,8 @@ function beginAttempt(l: Level, run: GauntletRun | null): void {
   attemptAssist = assistOn();
   sim = new Sim(level, attemptTech, attemptOpts(run));
   ghost = run ? null : makeGhost(level);
+  tip = null;
+  if (ghost) tipOnce('tip:ghost', 'The see-through fighter is your best run. Beat it.');
   deedsDone = !!run; unlockedNow = [];
   renderer.setLevel(level); renderer.snapCamera(sim);
   held.clear(); holdUntil.clear(); sticky = 0; latch = 0; acc = 0; hitStopUntil = 0; padL = padR = false;
@@ -282,22 +300,43 @@ function beginAttempt(l: Level, run: GauntletRun | null): void {
   if (hintFor && hintFor !== level.id) hintFor = null;
 }
 
-function startRoom(id: string): void {
+/** The cards shown once before a room: a district's first room, each new (non-boss) fighter, a boss's story. Players who have already cleared the room are not shown what they know. */
+function preRoomCards(l: Level): ((next: () => void) => void)[] {
+  if (CAPTURING) return [];
+  const steps: ((next: () => void) => void)[] = [];
+  const known = !!save.stages[l.id];
+  const districtKey = `district:${l.district}`;
+  if (l.index === 1 && !save.seen.includes(districtKey)) {
+    markSeen(districtKey);
+    if (!levelsOf(l.district).some(x => save.stages[x.id])) steps.push(next => showDistrictIntro(l.district, next));
+  }
+  const kinds: EnemyId[] = [];
+  for (const sp of l.enemies) if (!kinds.includes(sp.kind)) kinds.push(sp.kind);
+  for (const k of kinds) {
+    const key = `enemy:${k}`;
+    if (save.seen.includes(key) || ENEMIES[k].boss || !ENEMY_INTRO[k]) continue;
+    markSeen(key);
+    if (!known) steps.push(next => showEnemyIntro(k, cv => renderer.portrait(k, cv), next));
+  }
+  const story = storyFor(l.id);
+  if (story && !save.seen.includes(`story:${l.id}`)) { markSeen(`story:${l.id}`); steps.push(next => showStory(story, next)); }
+  commit();
+  return steps;
+}
+
+function startRoom(id: string, soft = false): void {
   const want = levelById(id);
   if (!levelOpen(want)) return;
   beginAttempt(want, null);
-  const story = storyFor(level.id);
-  if (story && !CAPTURING && !save.seen.includes(`story:${level.id}`)) {
-    // the first visit to a boss: the room waits behind the panel, the timer has not started
-    mode = 'story'; held.clear();
-    markSeen(`story:${level.id}`); commit();
-    showStory(story, () => { hideAll(); mode = 'play'; held.clear(); acc = 0; (document.activeElement as HTMLElement | null)?.blur(); });
-    return;
-  }
-  mode = 'play';
-  (document.activeElement as HTMLElement | null)?.blur();
+  const steps = preRoomCards(level);
+  const begin = () => { hideAll(); mode = 'play'; held.clear(); holdUntil.clear(); acc = 0; wipe(soft ? 0.5 : 0.9, soft ? 0.16 : 0.34); (document.activeElement as HTMLElement | null)?.blur(); };
+  if (!steps.length) { begin(); return; }
+  // the room waits behind the cards; the timer has not started
+  mode = 'story'; held.clear();
+  const next = (): void => { const st = steps.shift(); if (st) st(next); else begin(); };
+  next();
 }
-const restart = () => (gRun ? startGauntletRoom(gRun) : startRoom(level.id));
+const restart = () => (gRun ? startGauntletRoom(gRun) : startRoom(level.id, true));
 
 function logIfUnfinished(r: 'restart'): void {
   if (attemptLogged || sim.startTick < 0 || sim.status !== 'running') return;
@@ -321,10 +360,26 @@ function playEnding(): void {
   mode = 'story';
   showStory(panel, () => { showEnding(() => toSelect()); });
 }
-const selectCbs = { play: startRoom, techniques: openTechniques, district: pickDistrict, story: replayStory, gauntlet: openGauntlet };
+const selectCbs = { play: (id: string) => startRoom(id), techniques: openTechniques, district: pickDistrict, story: replayStory, gauntlet: openGauntlet, title: toTitle };
+const stagesCleared = (): number => Object.keys(save.stages).length;
+/** The title screen: the last district's first room idles behind it. */
+function toTitle(): void {
+  logIfUnfinished('restart');
+  mode = 'title'; ghost = null; gRun = null; hintFor = null;
+  if (!districtOpen(save.district)) save.district = DISTRICTS[0].id;
+  level = levelsOf(save.district)[0]; sim = new Sim(level); renderer.setLevel(level); renderer.snapCamera(sim);
+  const hasProgress = stagesCleared() > 0;
+  showTitle({
+    start: () => { if (hasProgress) toSelect(); else startRoom(LEVELS[0].id); },
+    erase: () => { clearAll(); location.reload(); },
+    settings: () => document.getElementById('settings-open')!.click(),
+  }, { hasProgress, cleared: stagesCleared(), total: LEVELS.length, gold: Object.values(save.stages).filter(r => r.medal === 3 && !r.assistOnly).length });
+}
 function toSelect(): void {
+  const fromRoom = mode === 'play' || mode === 'pause' || mode === 'results' || mode === 'dead' || mode === 'frozen';
   logIfUnfinished('restart');
   mode = 'select'; ghost = null; gRun = null; hintFor = null;
+  if (fromRoom) wipe(0.7, 0.26);
   if (!districtOpen(save.district)) save.district = DISTRICTS[0].id;
   level = levelsOf(save.district)[0]; sim = new Sim(level); renderer.setLevel(level); renderer.snapCamera(sim);
   showSelect(selectCbs, ghostIds());
@@ -405,7 +460,9 @@ function finishDead(): void {
   countTry(level.id, false);
   countDeeds(false);
   commit();
-  showDead(level, sim.time, order, unlockedNow, { retry: restart, next: () => {}, rooms: toSelect, hint: showHint }, hintOffered(level.id));
+  const firstDeath = !save.seen.includes('tip:restart');
+  if (firstDeath) { markSeen('tip:restart'); commit(); }
+  showDead(level, sim.time, order, unlockedNow, { retry: restart, next: () => {}, rooms: toSelect, hint: showHint }, hintOffered(level.id), firstDeath ? `Retrying is instant: ${promptKey('restart')} restarts the room at any moment.` : null);
   mode = 'dead';
 }
 
@@ -432,7 +489,7 @@ function playRun(run: GauntletRun): void {
 function startGauntletRoom(run: GauntletRun): void {
   beginAttempt(levelById(roomId(run)), run);
   commit(); // the run is saved at the start of every room: leaving or reloading resumes here
-  mode = 'play';
+  mode = 'play'; wipe(0.6, 0.2);
   (document.activeElement as HTMLElement | null)?.blur();
 }
 function showPick(run: GauntletRun): void {
@@ -463,15 +520,23 @@ function abandonRun(): void {
 }
 
 // ---------------------------------------------------------------------------- events
+/** A one-off tip (saved as seen) shown in the prompt box for a few seconds, using the player's own keys. */
+let tip: { text: string; until: number } | null = null;
+function tipOnce(key: string, text: string, secs = 5): void {
+  if (CAPTURING || gRun || save.seen.includes(key)) return;
+  markSeen(key); commit(); tip = { text, until: clock + secs };
+}
+
 function audioFor(ev: SimEvent): void {
   const play = (n: SoundName) => sfx.play(n);
+  const hit = (g = 0.55) => sfx.play('subHit', { gain: g, vary: 0.12 });
   switch (ev.t) {
     case 'block': play('block'); blockHint = clock + 4; break;
     case 'boom': play('boom'); break;
     case 'charge': play('charge'); break;
     case 'returned': play('bounce'); break;
     case 'swing': play(ev.move === 'whip' ? 'whip' : ev.move === 'knife' ? 'knifeThrow' : 'whoosh'); break;
-    case 'hit': if (ev.dmg > 0 || ev.move === 'throw') play(ev.move === 'jab' ? 'jab' : ev.move === 'kick' ? 'kick' : ev.move === 'throw' ? 'throw' : ev.move === 'whip' ? 'whipHit' : ev.move === 'knife' ? 'stab' : 'thud'); break;
+    case 'hit': if (ev.dmg > 0) hit(ev.move === 'throw' || ev.move === 'kick' ? 0.8 : 0.5); if (ev.dmg > 0 || ev.move === 'throw') play(ev.move === 'jab' ? 'jab' : ev.move === 'kick' ? 'kick' : ev.move === 'throw' ? 'throw' : ev.move === 'whip' ? 'whipHit' : ev.move === 'knife' ? 'stab' : 'thud'); break;
     case 'strike': if (ev.kind === 'knifer' || ev.kind === 'twink' || ev.copy === 'knife') play('knifeThrow'); else if (ev.kind === 'chain' || ev.kind === 'twinc' || ev.copy === 'whip') play('whip'); else if (ev.copy === 'palm' || ev.kind === 'monk') play('palmWave'); break;
     case 'wave': play('palmWave'); break;
     case 'parry': play('block'); break;
@@ -482,15 +547,19 @@ function audioFor(ev: SimEvent): void {
     case 'swapPlaces': play('burnSwap'); break;
     case 'refuse': play('refuse'); break;
     case 'throwHit': play('throw'); break;
-    case 'burn': if (ev.move === 'jab') play('burnDash'); else if (ev.move === 'kick' || ev.move === 'bomb') play('burnJump'); else if (ev.move === 'throw') play('burnSlam'); else if (ev.move === 'palm') play('stillness'); break;
-    case 'steal': play(ev.drop ? 'drop' : ev.refill ? 'refill' : 'steal'); break;
-    case 'kill': play('kill'); break;
-    case 'playerHurt': play('hurt'); break;
+    case 'burn': sfx.play('burnRoar', { gain: 0.7, vary: 0.08 }); if (ev.move === 'jab') play('burnDash'); else if (ev.move === 'kick' || ev.move === 'bomb') play('burnJump'); else if (ev.move === 'throw') play('burnSlam'); else if (ev.move === 'palm') play('stillness'); break;
+    case 'steal':
+      play(ev.drop ? 'drop' : ev.refill ? 'refill' : 'steal');
+      if (!ev.drop) { sfx.play('glint', { delay: 0.04, gain: 0.8 }); sfx.play('stealLand', { delay: reduceMotion ? 0.2 : 0.5, gain: 0.9, vary: 0.02 }); if (markSeen('steal')) commit(); }
+      break;
+    case 'kill': play('kill'); hit(0.9); break;
+    case 'lose': tipOnce('tip:lose', 'A hit costs you your active move. Keep out of the red zones to keep it.'); break;
+    case 'playerHurt': play('hurt'); hit(0.8); tipOnce('tip:hurt', 'Each hit costs a heart. After one you are safe for a moment: hit back or step away.'); break;
     case 'swap': play('swap'); break;
     case 'jump': play('jump'); break;
     case 'land': play('land'); break;
-    case 'warn': play('warn'); break;
-    case 'pit': play('pit'); break;
+    case 'warn': play('warn'); tipOnce('tip:warn', 'The ! over an enemy means a strike is coming. Step out of the red zone, or hit first.'); break;
+    case 'pit': play('pit'); if (ev.who === 'player') tipOnce('tip:pit', 'Falling costs a heart. You come back on the last safe ground.'); break;
     case 'slam': play('slam'); break;
     case 'win': play('win'); break;
     case 'dead': play('lose'); break;
@@ -503,9 +572,13 @@ function promptText(): string | null {
   const seen = (k: string) => save.seen.includes(k);
   const p = sim.p;
   if (clock < blockHint) return 'A shield blocks the front: get behind it or hit it from above';
+  // the basics come first, in order, until each has been done once
   if (!seen('move')) return usingPad() ? 'Stick or d-pad to move' : `${promptKey('left')} / ${promptKey('right')} to move`;
   if (!seen('jump')) return `${promptKey('jump')} to jump`;
   if (!seen('hit')) return `${promptKey('hit')} to hit (shove, with empty hands)`;
+  const empty = !p.slots[0] && !p.slots[1];
+  if (empty && !seen('steal') && !stagesCleared()) return 'Shove an enemy until it falls: finishing it takes its move';
+  if (tip && clock < tip.until) return tip.text;
   const a = p.slots[0];
   if (a && !seen('burn')) return `${promptKey('burn')} burns your ${MOVES[a.move].name}: ${MOVES[a.move].burnName}`;
   if (p.slots[0] && p.slots[1] && !seen('swap')) return `${promptKey('swap')} swaps active and held moves`;
@@ -529,9 +602,15 @@ function hintMarks(): number[] | null {
   if (!h) return null;
   return sim.order.filter(o => o.k === 'k' && !o.optional).length >= 2 ? null : h;
 }
-const viewOpts = (): ViewOpts => ({ prompt: promptText(), shake: save.settings.shake, reduceMotion, levelName: `${level.district} · ${level.name}`, ghost: mode === 'play' || mode === 'frozen' || mode === 'pause' ? ghost?.sim ?? null : null, ghostTime: ghost?.time ?? null, keys: hudKeys(), tags: hudTags(), hint: hintMarks() });
+const viewOpts = (): ViewOpts => ({ prompt: promptText(), shake: save.settings.shake, reduceMotion, levelName: `${level.district} · ${level.name}`, hud: mode === 'play' || mode === 'frozen' || mode === 'pause' || mode === 'dead', ghost: mode === 'play' || mode === 'frozen' || mode === 'pause' ? ghost?.sim ?? null : null, ghostTime: ghost?.time ?? null, keys: hudKeys(), tags: hudTags(), hint: hintMarks() });
 function frame(now: number): void {
-  const dt = Math.min(0.1, (now - last) / 1000); last = now; clock += dt;
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  advance(dt, now);
+  requestAnimationFrame(frame);
+}
+/** One frame of `dt` seconds: input, the fixed-step sim, effects, drawing. (?debug can call this directly with any dt.) */
+function advance(dt: number, now: number): void {
+  clock += dt;
   pollInput(now);
   let drawDt = dt;
   if (mode === 'play' && clock < hitStopUntil) { drawDt = 0; acc = 0; } // trailer hit-stop: the picture holds, the sim simply is not stepped (real time only)
@@ -554,9 +633,13 @@ function frame(now: number): void {
   const t0 = performance.now();
   renderer.frame(sim, mode === 'frozen' && CAPTURING ? 0 : drawDt, viewOpts());
   frameMs += (performance.now() - t0 - frameMs) * 0.05;
-  requestAnimationFrame(frame);
 }
 
+// menu sounds: a tick as focus moves (only when the player moved it) and a chime on a press
+const uiRoot = document.getElementById('ui')!;
+uiRoot.addEventListener('focusin', (e) => { if ((e.target as HTMLElement).closest('button') && performance.now() - navAt < 300) sfx.play('tick', { gain: 0.8 }); });
+uiRoot.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('button')) sfx.play('confirm', { gain: 0.7 }); });
+uiRoot.addEventListener('focusin', (e) => { (e.target as HTMLElement).scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' }); });
 function fit(): void { renderer.resize(stage.clientWidth); }
 new ResizeObserver(fit).observe(stage);
 fit();
@@ -669,7 +752,7 @@ async function prepareCapture(): Promise<void> {
 // ---------------------------------------------------------------------------- boot
 renderer.setLevel(level); renderer.snapCamera(sim);
 refreshKeysLine();
-if (!CAPTURING) { if (checkUnlocks().length) commit(); toSelect(); }
+if (!CAPTURING) { if (checkUnlocks().length) commit(); toTitle(); }
 requestAnimationFrame(frame);
 
 const MEDALS_BEST = (id: string): number => MEDALS[id]?.gold ?? 10;
@@ -683,5 +766,6 @@ if (new URLSearchParams(location.search).has('debug')) {
     fillStages() { for (const l of LEVELS) save.stages[l.id] ??= { best: MEDALS_BEST(l.id), medal: 3, order: [], rle: [], clears: 1 }; commit(); },
     /** Start a Gauntlet run with a fixed seed. */
     gauntlet(seed = 1) { startRun(seed); }, openGauntlet, resumeRun, abandonRun,
-    frame, setHint(id: string | null) { hintFor = id; }, get attemptAssist() { return attemptAssist; } } });
+    /** Advance n frames of dt seconds each, whatever the display is doing. */
+    step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) advance(dt, performance.now()); }, frame, setHint(id: string | null) { hintFor = id; }, get attemptAssist() { return attemptAssist; } } });
 }

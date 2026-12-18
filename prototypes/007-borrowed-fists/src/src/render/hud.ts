@@ -16,8 +16,10 @@ export function fmtTime(s: number): string {
 
 /** What the key chips and prompts say: the current binding (or pad button) of each action. */
 export interface HudKeys { hit: string; burn: string; swap: string }
-export interface HudOpts { prompt: string | null; levelName: string; ghostTime: number | null; keys: HudKeys; /** extra lines under the hearts: Gauntlet progress, the Assist tag */ tags: string[] }
-export interface Orb { x: number; y: number; t: number; life: number; color: string; slot?: number }
+/** Look-only animation state for the HUD: a card that pulses when a move lands in it, hearts just lost, the enemy counter's pop. */
+export interface HudFx { pulse: number[]; heartT: number[]; popT: number; clock: number; /** Reduce motion: no pulsing or popping */ still: boolean }
+export interface HudOpts { prompt: string | null; levelName: string; ghostTime: number | null; keys: HudKeys; /** extra lines under the hearts: Gauntlet progress, the Assist tag */ tags: string[]; fx?: HudFx }
+export interface Orb { x: number; y: number; t: number; life: number; color: string; slot?: number; move?: string }
 
 /** Text in the theme's font, shrunk to fit `maxW` (fonts differ a lot in width, nothing may overflow its box). */
 function text(c: Ctx, st: HudStyle, s: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'left', maxW = 0): void {
@@ -71,15 +73,31 @@ export function drawHud(c: Ctx, scale: number, sim: Sim, o: HudOpts, st: HudStyl
   const hn = Math.max(3, sim.p.maxHp ?? 3);
   const nw = Math.min(330, Math.max(hn > 3 ? 168 : 134, Math.ceil(c.measureText(st.upper ? o.levelName.toUpperCase() : o.levelName).width) + 26));
   st.box(c, 10, 8, nw, 62, 's');
-  for (let i = 0; i < hn; i++) drawHeart(c, 31 + i * 34, 30, 11, i < sim.p.hp, heart);
+  const fx = o.fx, calm = !fx || fx.still;
+  for (let i = 0; i < hn; i++) {
+    const lost = fx && !calm ? fx.heartT[i] ?? -1 : -1;
+    // the last heart beats; a heart just lost bursts outwards while the empty one settles in
+    const beat = !calm && sim.p.hp === 1 && i === 0 ? 1 + 0.14 * Math.max(0, Math.sin(fx!.clock * 7)) : 1;
+    drawHeart(c, 31 + i * 34, 30, 11 * beat, i < sim.p.hp, heart);
+    if (lost >= 0) { const k = lost / 0.7; c.save(); c.globalAlpha = 1 - k; drawHeart(c, 31 + i * 34 + Math.sin(lost * 60) * 3 * (1 - k), 30 - 14 * k, 11 * (1 + 0.9 * k), true, heart); c.restore(); }
+  }
   text(c, st, o.levelName, 19, 56, 11, st.text, 'left', nw - 18);
   // timer, gold time and the ghost's time
   const med = MEDALS[sim.level.id];
   const rows = 1 + (med ? 1 : 0) + (o.ghostTime !== null ? 1 : 0), th = 24 + 34 + (rows - 1) * 18;
   st.box(c, W / 2 - 92, 8, 184, th, 'm');
-  text(c, st, fmtTime(sim.time), W / 2, 36, 30, st.text, 'center', 160);
+  // the clock shifts colour as gold gets close and once it has gone: amber inside the last 15%, red after
+  const late = med ? sim.time - med.gold : -1, near = med ? sim.time > med.gold * 0.85 : false;
+  const tcol = med && late > 0 ? st.heart : near ? st.gold : st.text;
+  text(c, st, fmtTime(sim.time), W / 2, 36, 30, tcol, 'center', 160);
   let ry = 60;
-  if (med) { text(c, st, `gold ${fmtTime(med.gold)}`, W / 2, ry, 12, st.gold, 'center', 160); ry += 18; }
+  if (med) {
+    text(c, st, late > 0 ? `gold ${fmtTime(med.gold)} (+${late.toFixed(1)})` : `gold ${fmtTime(med.gold)}`, W / 2, ry, 12, late > 0 ? st.heart : st.gold, 'center', 160); ry += 18;
+    // a thin bar: how much of the gold time is used
+    const bw = 160, bx = W / 2 - bw / 2, by2 = 51;
+    c.fillStyle = st.barBack; c.fillRect(bx, by2, bw, 2);
+    c.fillStyle = tcol; c.fillRect(bx, by2, bw * Math.min(1, sim.time / med.gold), 2);
+  }
   if (o.ghostTime !== null) text(c, st, `ghost ${fmtTime(o.ghostTime)}`, W / 2, ry, 12, st.ghost, 'center', 160);
   // bosses, or the enemy count
   const bosses = sim.enemies.filter(e => ENEMIES[e.kind].boss && e.state !== 'dead');
@@ -108,7 +126,10 @@ export function drawHud(c: Ctx, scale: number, sim: Sim, o: HudOpts, st: HudStyl
     c.font = `${st.weight} ${(15 * st.k).toFixed(1)}px ${st.family}`;
     const w = Math.min(300, Math.ceil(c.measureText(st.upper ? label.toUpperCase() : label).width) + 28);
     st.box(c, W - 14 - w, 8, w, 40, 's');
-    text(c, st, label, W - 14 - w / 2, 29, 15, st.text, 'center', w - 20);
+    const pk = fx && !calm ? Math.max(0, 1 - fx.popT / 0.35) : 0, ps = 1 + 0.32 * pk * pk;
+    c.save(); c.translate(W - 14 - w / 2, 29); c.scale(ps, ps);
+    text(c, st, label, 0, 0, 15, pk > 0.2 ? st.hl : st.text, 'center', w - 20);
+    c.restore();
   }
   // Gauntlet progress and the Assist tag
   if (o.tags.length) {
@@ -120,8 +141,11 @@ export function drawHud(c: Ctx, scale: number, sim: Sim, o: HudOpts, st: HudStyl
   // the move cards (a third one with the Third slot boost)
   const nCards = sim.opts.third ? 3 : 2;
   for (let i = 0; i < nCards; i++) {
-    if (i === 2) { drawThird(c, st, sim, o); continue; }
-    const r = slotRect(i), s = sim.p.slots[i], mv = s ? MOVES[s.move] : null;
+    const pl = fx && !calm ? fx.pulse[i] ?? 0 : 0, rr0 = slotRect(i);
+    c.save();
+    if (pl > 0) { const sc = 1 + 0.09 * pl; c.translate(rr0.x + rr0.w / 2, rr0.y + rr0.h / 2); c.scale(sc, sc); c.translate(-rr0.x - rr0.w / 2, -rr0.y - rr0.h / 2); }
+    if (i === 2) { drawThird(c, st, sim, o); c.restore(); continue; }
+    const r = rr0, s = sim.p.slots[i], mv = s ? MOVES[s.move] : null;
     st.box(c, r.x, r.y, r.w, r.h, i === 0 ? 'a' : 'h');
     const fg = i === 0 ? st.atext : st.dim, hl = i === 0 ? st.hl : st.dim;
     text(c, st, i === 0 ? 'ACTIVE' : 'HELD', r.x + 12, r.y + 15, 10, fg);
@@ -148,6 +172,8 @@ export function drawHud(c: Ctx, scale: number, sim: Sim, o: HudOpts, st: HudStyl
     } else {
       text(c, st, 'empty', r.x + r.w / 2, r.y + 46, 12, fg, 'center');
     }
+    if (pl > 0) { c.globalAlpha = 0.6 * pl; c.strokeStyle = '#ffffff'; c.lineWidth = 3; c.strokeRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4); c.globalAlpha = 1; }
+    c.restore();
   }
   // key prompt
   if (o.prompt) {
@@ -161,8 +187,13 @@ export function drawHud(c: Ctx, scale: number, sim: Sim, o: HudOpts, st: HudStyl
   for (const f of orbs) {
     const k = f.t / f.life, r = slotRect(f.slot ?? 0);
     const sx = f.x - cam, sy = f.y, tx = r.x + 34, ty = r.y + 40;
-    const x = sx + (tx - sx) * k, y = sy + (ty - sy) * k - Math.sin(k * Math.PI) * 40;
-    c.fillStyle = f.color; c.globalAlpha = 0.9; c.beginPath(); c.arc(x, y, 9 * (1 - k * 0.3), 0, 7); c.fill();
-    c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); c.globalAlpha = 1;
+    // the move's icon in a ball of its colour, with a short tail, eased so it lingers at the enemy and snaps into the card
+    const at = (kk: number) => { const e = kk * kk * (3 - 2 * kk); return { x: sx + (tx - sx) * e, y: sy + (ty - sy) * e - Math.sin(e * Math.PI) * 60 }; };
+    for (let j = 4; j >= 1; j--) { const q = at(Math.max(0, k - j * 0.045)); c.globalAlpha = 0.5 * (1 - j / 5); c.fillStyle = f.color; c.beginPath(); c.arc(q.x, q.y, 9 * (1 - j * 0.12), 0, 7); c.fill(); }
+    const q = at(k), rad = 13 * (1 - k * 0.25);
+    c.globalAlpha = 1; c.fillStyle = f.color; c.beginPath(); c.arc(q.x, q.y, rad, 0, 7); c.fill();
+    c.strokeStyle = '#fff'; c.lineWidth = 2.5; c.stroke();
+    if (f.move && f.move in MOVES) drawHitIcon(c, f.move as keyof typeof MOVES, q.x, q.y, rad * 0.62, '#14101f');
+    c.globalAlpha = 1;
   }
 }

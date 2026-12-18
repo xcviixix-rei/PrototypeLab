@@ -16,7 +16,7 @@ A side-view speedrun brawler. You start with only a weak shove. Finishing an ene
 - Ten enemies, eight stealable moves, and 12 techniques that change how you fight.
 - Medals, ghosts of your best runs, and a Gauntlet mode for endless replay.
 
-Built (Phases 1 to 4): all five districts, 40 stages with five bosses and an ending, all ten enemies, eight stealable moves, 12 techniques and ghosts. Phase 4 added the **Gauntlet** (opens after The Twins: 8 random cleared rooms then a boss on one health bar, 15 boosts, endless laps), hidden **Master times** (shown once a stage has gold), **hints** after 8 attempts without gold, **assist options** (5 hearts, 80% speed, no medal gates; capped at bronze), **key remapping**, **gamepad** support and render-only trailer effects (kill hit-stop, last-kill zoom, bigger steal and burn bursts; off with Reduce motion). **Settings → Art theme** switches between six looks: Six colours (default), 8-bit console, Beach cartoon, Office rage, 90s digitised and Samurai duel. All art is CC0. Full design: [DESIGN.md](DESIGN.md). Sources and licences: [src/ASSETS.md](src/ASSETS.md).
+Built (Phases 1 to 4): all five districts, 40 stages with five bosses and an ending, all ten enemies, eight stealable moves, 12 techniques and ghosts. Phase 4 added the **Gauntlet** (opens after The Twins: 8 random cleared rooms then a boss on one health bar, 15 boosts, endless laps), hidden **Master times** (shown once a stage has gold), **hints** after 8 attempts without gold, **assist options** (5 hearts, 80% speed, no medal gates; capped at bronze), **key remapping**, **gamepad** support and render-only trailer effects (kill hit-stop, last-kill zoom, bigger steal and burn bursts; off with Reduce motion). **Settings → Art theme** switches between six looks: Six colours (default), 8-bit console, Beach cartoon, Office rage, 90s digitised and Samurai duel. All art is CC0. **Polish pass (2026-12-18)** added a title screen (Continue, New game, Settings), a card before each district and the first time each fighter appears, one-off tips, clearer room cards with a highlighted next room, animated results (time counting up, medal stamp), fades between screens, and a heavier feel in the fight: impact flashes, shake, squash and stretch, dust, a steal that flies to its card, burn afterimages, per-district light and drifting specks with foreground silhouettes, and layered sound. Nothing about the rules, rooms or times changed. Full design: [DESIGN.md](DESIGN.md). Sources and licences: [src/ASSETS.md](src/ASSETS.md).
 
 ## Success criteria
 
@@ -88,6 +88,8 @@ Once built: start the `lab` server and open <http://localhost:8000/prototypes/00
   bare-handed, not that people will do it; but gold on bosses needs retuning after real play.
 - `npm.cmd run routes -- --write` no longer changes published medal times (a better bot had moved The Conductor's gold from
   32 s to 38 s). Use `--retime=<id> --write` to change one stage on purpose.
+
+- Polish pass (2026-12-18, see `src/docs/polish-notes.md`): `simHash` of all 40 stages is identical before and after; the heaviest theme (`six`, room d3-3) went from 2.59 to 2.92 ms per frame and `nineties` from 0.18 to 0.20 ms. Not yet played by people: the title, cards and tips are untested on first-time players, and the foreground silhouettes are one ink colour in every theme. `?debug` now has `__bf.step(n, dt)` to advance frames when the page is in the background.
 
 ## Next steps
 

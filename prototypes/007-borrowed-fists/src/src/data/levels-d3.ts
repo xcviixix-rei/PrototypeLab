@@ -8,7 +8,7 @@ const deck = (id: string, x0: number, x1: number, y: number, move?: Mover): Plat
 /** District 3: Night Train. Shield Cop (bash, charge) and Bomber (bomb, blast jump), moving floors, low signal gantries. */
 export const D3: Level[] = [
   {
-    id: 'd3-1', district: 'D3', index: 1, look: 'roof', name: 'Get Behind a Shield', teaches: 'A Shield Cop blocks hits from the front. Run through it, or jump over it, and hit it from behind.',
+    id: 'd3-1', district: 'D3', index: 1, look: 'roof', name: 'Get Behind a Shield', teaches: 'A Shield Cop blocks the front. Get behind it, or hit it from above.',
     width: 1440,
     platforms: [car('a', 0, 1440)],
     start: { x: 330, plat: 'a' },
@@ -23,7 +23,7 @@ export const D3: Level[] = [
     routeBurns: ['bash', 'bomb'],
   },
   {
-    id: 'd3-2', district: 'D3', index: 2, look: 'inside', name: 'Return a Bomb', teaches: 'Bombs hurt everyone. Bash a Bomber\'s bomb back and it goes off among them. The far carriage slides.',
+    id: 'd3-2', district: 'D3', index: 2, look: 'inside', name: 'Return a Bomb', teaches: 'Bombs hurt everyone. Bash one back and it goes off among them. The far carriage slides.',
     width: 1680,
     platforms: [car('a', 0, 760), car('b', 920, 1680, { amp: 60, period: 4.5 })],
     start: { x: 400, plat: 'a' },
@@ -38,7 +38,7 @@ export const D3: Level[] = [
     routeBurns: ['bash', 'bomb'],
   },
   {
-    id: 'd3-3', district: 'D3', index: 3, look: 'roof', name: 'Blast Jump Between Cars', teaches: 'The gaps are too wide to jump: burn a Bomb ({burn}) for a Blast Jump that carries you across.',
+    id: 'd3-3', district: 'D3', index: 3, look: 'roof', name: 'Blast Jump Between Cars', teaches: 'Too wide to jump. Burn a Bomb ({burn}) for a Blast Jump across.',
     width: 2200,
     platforms: [car('a', 0, 600), car('b', 900, 1340, { amp: 80, period: 5 }), car('c', 1660, 2200)],
     start: { x: 420, plat: 'a' },
@@ -54,7 +54,7 @@ export const D3: Level[] = [
     routeBurns: ['bomb', 'bash'],
   },
   {
-    id: 'd3-4', district: 'D3', index: 4, look: 'roof', name: 'Charge a Crowd Off the Roof', teaches: 'Burn a Bash ({burn}) to Charge: everyone in front of you is carried off the end of the roof.',
+    id: 'd3-4', district: 'D3', index: 4, look: 'roof', name: 'Charge a Crowd Off the Roof', teaches: 'Burn a Bash ({burn}) to Charge: everyone in front goes off the roof.',
     width: 1440,
     platforms: [car('a', 0, 1100)],
     start: { x: 560, plat: 'a' },
@@ -69,7 +69,7 @@ export const D3: Level[] = [
     routeBurns: ['bash', 'bomb'],
   },
   {
-    id: 'd3-5', district: 'D3', index: 5, look: 'inside', name: 'Signals You Must Duck Under', teaches: 'Low signal gantries: you cannot jump under them. No hopping over a shield there; get behind it on foot.',
+    id: 'd3-5', district: 'D3', index: 5, look: 'inside', name: 'Signals You Must Duck Under', teaches: 'Low gantries: no jumping under them. Get behind shields on foot.',
     width: 1920,
     platforms: [car('a', 0, 1920)],
     lows: [{ x0: 470, x1: 760, y: 322 }, { x0: 1200, x1: 1490, y: 322 }],
@@ -86,7 +86,7 @@ export const D3: Level[] = [
     routeBurns: ['bash', 'bomb'],
   },
   {
-    id: 'd3-6', district: 'D3', index: 6, look: 'inside', name: 'Shields on Both Sides', teaches: 'A Shield Cop on each side of you, and the one you pass is behind you again in a moment.',
+    id: 'd3-6', district: 'D3', index: 6, look: 'inside', name: 'Shields on Both Sides', teaches: 'A shield on each side. The one you pass is soon behind you again.',
     width: 1440,
     platforms: [car('a', 0, 1440)],
     start: { x: 720, plat: 'a' },
@@ -102,7 +102,7 @@ export const D3: Level[] = [
     routeBurns: ['bash', 'bomb'],
   },
   {
-    id: 'd3-7', district: 'D3', index: 7, look: 'roof', name: 'District Exam', teaches: 'Everything: moving cars, a blast jump, shields, bombs and a crowd at the end of the train.',
+    id: 'd3-7', district: 'D3', index: 7, look: 'roof', name: 'District Exam', teaches: 'Everything: moving cars, a blast jump, shields, bombs and a crowd.',
     width: 2500,
     platforms: [car('a', 0, 640), car('b', 940, 1560, { amp: 70, period: 5 }), car('c', 1880, 2500)],
     start: { x: 400, plat: 'a' },
@@ -118,7 +118,7 @@ export const D3: Level[] = [
     routeBurns: ['bomb', 'bash'],
   },
   {
-    id: 'd3-boss', district: 'D3', index: 8, look: 'roof', name: 'The Conductor', teaches: 'Boss. Shielded from the front. Hit him twice from behind, then get clear: he spins round and charges. Or use the catwalks and his own bombs.',
+    id: 'd3-boss', district: 'D3', index: 8, look: 'roof', name: 'The Conductor', teaches: 'Boss. Shielded in front. Hit him twice from behind, then get clear: he charges. Or use his own bombs.',
     width: 1440,
     platforms: [car('g', 0, 1440), deck('l', 230, 530, 350, { amp: 110, period: 6 }), deck('r', 910, 1210, 350, { amp: -110, period: 6 })],
     start: { x: 640, plat: 'g' },

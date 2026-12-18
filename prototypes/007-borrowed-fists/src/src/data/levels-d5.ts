@@ -12,7 +12,7 @@ const optBoxer = (x: number, plat: string) => ({ kind: 'boxer' as const, x, plat
 /** District 5: The Tower. Elite (a fixed pair of moves), lifts, laser fences, The Collector. */
 export const D5: Level[] = [
   {
-    id: 'd5-1', district: 'D5', index: 1, name: 'Two Moves at Once', teaches: 'Hold two moves and swap ({swap}) between them: use each one where it is best.',
+    id: 'd5-1', district: 'D5', index: 1, name: 'Two Moves at Once', teaches: 'Hold two moves and swap ({swap}) between them. Use each where it is best.',
     width: 1440,
     platforms: [ground('g', 0, 1440)],
     start: { x: 620, plat: 'g' },
@@ -41,7 +41,7 @@ export const D5: Level[] = [
     routeBurns: ['jab', 'throw', 'kick'],
   },
   {
-    id: 'd5-3', district: 'D5', index: 3, name: 'The Floor Rises', teaches: 'The lift starts with your first key and carries everyone on it up to the ledge. Fight on it, or wait for the top.',
+    id: 'd5-3', district: 'D5', index: 3, name: 'The Floor Rises', teaches: 'The lift starts with your first key and carries everyone up. Fight on it, or wait for the top.',
     width: 2200,
     platforms: [ground('a', 0, 940), lift('l', 940, 1260, 9), ground('u', 1260, 2200, GROUND - 140)],
     start: { x: 480, plat: 'a' },
@@ -56,7 +56,7 @@ export const D5: Level[] = [
     routeBurns: ['jab', 'throw'],
   },
   {
-    id: 'd5-4', district: 'D5', index: 4, name: 'Beams That Only a Dash Passes', teaches: 'A laser fence costs a heart and your move. Only Dash (burn a Jab) and Swap (burn a Knife) pass. A boxer on each side comes back if you lose yours.',
+    id: 'd5-4', district: 'D5', index: 4, name: 'Beams That Only a Dash Passes', teaches: 'A laser fence costs a heart and your move. Only a Dash (Jab) or a Swap (Knife) passes. A boxer on each side returns if you lose yours.',
     width: 2100,
     platforms: [ground('a', 0, 700), ground('b', 700, 1400), ground('c', 1400, 2100)],
     start: { x: 560, plat: 'a' },
@@ -73,7 +73,7 @@ export const D5: Level[] = [
     routeBurns: ['jab'],
   },
   {
-    id: 'd5-5', district: 'D5', index: 5, name: 'Every Enemy Once', teaches: 'One of everyone, in one long hall. Take the move each one carries and spend it on the next.',
+    id: 'd5-5', district: 'D5', index: 5, name: 'Every Enemy Once', teaches: 'One of everyone, in one long hall. Take each move and spend it on the next.',
     width: 3000,
     platforms: [ground('g', 0, 3000)],
     start: { x: 1000, plat: 'g' },
@@ -93,7 +93,7 @@ export const D5: Level[] = [
     routeBurns: ['jab', 'throw', 'kick', 'palm'],
   },
   {
-    id: 'd5-6', district: 'D5', index: 6, name: 'Two Elites, Opposite Moves', teaches: 'One Elite is slow and heavy, the other quick and long. Finish one to hold its pair, and answer the other with it.',
+    id: 'd5-6', district: 'D5', index: 6, name: 'Two Elites, Opposite Moves', teaches: 'One Elite is slow and heavy, the other quick and long. Finish one and answer the other with its pair.',
     width: 1800,
     platforms: [ground('g', 0, 1800)],
     start: { x: 800, plat: 'g' },
@@ -129,7 +129,7 @@ export const D5: Level[] = [
     routeBurns: ['jab', 'throw'],
   },
   {
-    id: 'd5-boss', district: 'D5', index: 8, name: 'The Collector', teaches: 'His hit takes your active move and he fights with it; hit him once to take it back. The beams change as he is hurt.',
+    id: 'd5-boss', district: 'D5', index: 8, name: 'The Collector', teaches: 'Boss. His hit takes your active move and he fights with it; hit him once to take it back. The beams change as he is hurt.',
     width: 1800,
     platforms: [ground('g', 0, 1800), ledge('l', 330, 630, 350), ledge('r', 1170, 1470, 350)],
     start: { x: 900, plat: 'g' },

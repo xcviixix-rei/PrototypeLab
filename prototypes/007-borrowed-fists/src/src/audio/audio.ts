@@ -3,12 +3,16 @@ export type SoundName =
   | 'whoosh' | 'thud' | 'jab' | 'kick' | 'throw' | 'burnDash' | 'burnJump' | 'burnSlam' | 'steal' | 'refill' | 'drop'
   | 'hurt' | 'kill' | 'swap' | 'jump' | 'land' | 'warn' | 'pit' | 'slam' | 'win' | 'lose' | 'ui'
   | 'whip' | 'whipHit' | 'knifeThrow' | 'stab' | 'burnPull' | 'burnSwap' | 'refuse' | 'block' | 'boom' | 'charge' | 'bounce'
-  | 'palmWave' | 'stillness' | 'creak' | 'crumbleFall' | 'fenceWarn' | 'fenceHit' | 'fenceOn';
+  | 'palmWave' | 'stillness' | 'creak' | 'crumbleFall' | 'fenceWarn' | 'fenceHit' | 'fenceOn'
+  | 'subHit' | 'glint' | 'stealLand' | 'burnRoar' | 'gold' | 'tick' | 'stamp' | 'confirm';
 
 type Fn = (a: AudioContext, t: number, out: AudioNode) => void;
 
+/** Pitch multiplier of the sound being made right now: a few percent either way, so repeated hits do not sound copied. */
+let pitch = 1;
 function tone(a: AudioContext, out: AudioNode, t: number, type: OscillatorType, f0: number, f1: number, dur: number, gain: number) {
   const o = a.createOscillator(), g = a.createGain();
+  f0 *= pitch; f1 *= pitch;
   o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
   g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.02);
@@ -17,6 +21,7 @@ let noiseBuf: AudioBuffer | null = null;
 function noise(a: AudioContext, out: AudioNode, t: number, dur: number, f0: number, f1: number, gain: number, q = 1) {
   if (!noiseBuf) { noiseBuf = a.createBuffer(1, a.sampleRate, a.sampleRate); const d = noiseBuf.getChannelData(0); let s = 1; for (let i = 0; i < d.length; i++) { s = (s * 16807) % 2147483647; d[i] = s / 1073741823 - 1; } }
   const src = a.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+  f0 *= pitch; f1 *= pitch;
   const f = a.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t + dur);
   const g = a.createGain(); g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   src.connect(f); f.connect(g); g.connect(out); src.start(t); src.stop(t + dur + 0.02);
@@ -63,6 +68,15 @@ export const SOUNDS: Record<SoundName, Fn> = {
   fenceOn: (a, t, o) => { tone(a, o, t, 'sawtooth', 120, 240, 0.25, 0.1); noise(a, o, t, 0.2, 2500, 5000, 0.12, 2); },
   fenceHit: (a, t, o) => { noise(a, o, t, 0.25, 3000, 600, 0.45, 1.5); tone(a, o, t, 'sawtooth', 700, 90, 0.25, 0.3); },
   creak: (a, t, o) => { tone(a, o, t, 'sawtooth', 110, 150, 0.2, 0.08); noise(a, o, t, 0.25, 300, 700, 0.12, 3); },
+  // layers and stings (added in the polish pass)
+  subHit: (a, t, o) => { tone(a, o, t, 'sine', 95, 38, 0.2, 0.5); },
+  glint: (a, t, o) => { tone(a, o, t, 'triangle', 1568, 2093, 0.12, 0.1); tone(a, o, t + 0.05, 'sine', 2349, 2637, 0.16, 0.08); },
+  stealLand: (a, t, o) => { tone(a, o, t, 'square', 660, 990, 0.06, 0.13); tone(a, o, t + 0.05, 'square', 990, 1320, 0.1, 0.13); tone(a, o, t, 'sine', 1320, 1320, 0.18, 0.08); },
+  burnRoar: (a, t, o) => { tone(a, o, t, 'sawtooth', 70, 190, 0.3, 0.2); noise(a, o, t, 0.32, 200, 1600, 0.2, 0.7); },
+  gold: (a, t, o) => { [523, 659, 784, 1047, 1319].forEach((f, i) => { tone(a, o, t + i * 0.075, 'square', f, f, 0.2, 0.1); tone(a, o, t + i * 0.075, 'triangle', f * 2, f * 2, 0.26, 0.06); }); tone(a, o, t + 0.4, 'sine', 2093, 2093, 0.5, 0.07); },
+  tick: (a, t, o) => tone(a, o, t, 'square', 1200, 1200, 0.025, 0.05),
+  stamp: (a, t, o) => { tone(a, o, t, 'sine', 130, 45, 0.22, 0.6); noise(a, o, t, 0.1, 1400, 200, 0.4); },
+  confirm: (a, t, o) => { tone(a, o, t, 'triangle', 520, 780, 0.07, 0.12); tone(a, o, t + 0.06, 'triangle', 780, 1040, 0.09, 0.12); },
   crumbleFall: (a, t, o) => { noise(a, o, t, 0.45, 1200, 80, 0.4, 0.6); tone(a, o, t, 'sine', 90, 30, 0.4, 0.4); },
 };
 
@@ -139,23 +153,32 @@ export class Sfx {
     }
   }
 
-  private sample(name: SoundName, now: number): boolean {
+  private sample(name: SoundName, now: number, out: AudioNode): boolean {
     const d = SAMPLES[name]; if (!d || !this.ctx || !this.master) return false;
     const i = (this.rot[name] = ((this.rot[name] ?? -1) + 1) % d.files.length);
     const b = this.bufs[d.files[i]]; if (!b) return false;
-    const s = this.ctx.createBufferSource(); s.buffer = b; if (d.rate) s.playbackRate.value = d.rate;
+    const s = this.ctx.createBufferSource(); s.buffer = b; s.playbackRate.value = (d.rate ?? 1) * pitch;
     const g = this.ctx.createGain(); g.gain.value = d.gain;
     if (d.cut) { g.gain.setValueAtTime(d.gain, now + d.cut * 0.6); g.gain.linearRampToValueAtTime(0, now + d.cut); }
-    s.connect(g); g.connect(this.master); s.start(now); if (d.cut) s.stop(now + d.cut + 0.02);
+    s.connect(g); g.connect(out); s.start(now); if (d.cut) s.stop(now + d.cut + 0.02);
     return true;
   }
 
-  play(name: SoundName): void {
+  /** Plays a sound. `gain` scales it, `delay` waits (seconds), `vary` is the random pitch spread (0.06 = up to 6% either way). */
+  play(name: SoundName, opts: { gain?: number; delay?: number; vary?: number } = {}): void {
     if (!this.enabled || !this.ctx || !this.master || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     if (now - (this.last[name] ?? -1) < 0.04) return;
     this.last[name] = now;
+    const at = now + (opts.delay ?? 0);
+    let out: AudioNode = this.master;
+    if (opts.gain !== undefined && opts.gain !== 1) { const g = this.ctx.createGain(); g.gain.value = opts.gain; g.connect(this.master); out = g; }
+    pitch = 1 + (Math.random() * 2 - 1) * (opts.vary ?? 0.05);
     // A sound that fails must never stop the game loop.
-    try { if (!this.sample(name, now)) SOUNDS[name](this.ctx, now, this.master); } catch (e) { console.warn('sound failed:', name, e); }
+    try { if (!this.sample(name, at, out)) SOUNDS[name](this.ctx, at, out); } catch (e) { console.warn('sound failed:', name, e); }
+    pitch = 1;
   }
+
+  /** Two or more sounds at once (a hit with a low thump under it, a steal with its glint and the card chime when the move lands). */
+  layer(names: [SoundName, { gain?: number; delay?: number; vary?: number }?][]): void { for (const [n, o] of names) this.play(n, o); }
 }

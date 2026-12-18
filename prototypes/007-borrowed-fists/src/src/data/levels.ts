@@ -11,7 +11,7 @@ const ledge = (id: string, x0: number, x1: number, y: number): Platform => ({ id
 /** District 1: Back Alleys. Boxer, Kicker, Wrestler. Layout numbers are in logical pixels (960 x 540 per screen). */
 export const D1: Level[] = [
   {
-    id: 'd1-1', district: 'D1', index: 1, name: 'Shove, Steal, Jab', teaches: 'Shove a Boxer down, take its Jab. Left or right first?',
+    id: 'd1-1', district: 'D1', index: 1, name: 'Shove, Steal, Jab', teaches: 'Shove a Boxer down and take its Jab. Left or right first?',
     width: 960,
     platforms: [ground('g', 0, 960)],
     start: { x: 480, plat: 'g' },
@@ -23,7 +23,7 @@ export const D1: Level[] = [
     links: [],
   },
   {
-    id: 'd1-2', district: 'D1', index: 2, name: 'Burn the Dash', teaches: 'The gap is wider than a jump: burn the Jab ({burn}) to dash across.',
+    id: 'd1-2', district: 'D1', index: 2, name: 'Burn the Dash', teaches: 'The gap is too wide to jump. Burn the Jab ({burn}) to dash across.',
     width: 1440,
     platforms: [ground('gl', 0, 540), ground('gr', 740, 1440)],
     start: { x: 330, plat: 'gl' },
@@ -38,7 +38,7 @@ export const D1: Level[] = [
     links: [{ from: 'gl', to: 'gr', kind: 'dash', standX: 534, dir: 1 }],
   },
   {
-    id: 'd1-3', district: 'D1', index: 3, name: 'Kick, Then Jump Higher', teaches: 'Two ledges are out of reach: burn a Launch Kick for a high jump.',
+    id: 'd1-3', district: 'D1', index: 3, name: 'Kick, Then Jump Higher', teaches: 'Two ledges, out of reach. Burn a Launch Kick for a high jump.',
     width: 1920,
     platforms: [ground('g', 0, 1920), ledge('u1', 900, 1300, 250), ledge('u2', 1560, 1900, 250)],
     start: { x: 740, plat: 'g' },
@@ -57,7 +57,7 @@ export const D1: Level[] = [
     ],
   },
   {
-    id: 'd1-4', district: 'D1', index: 4, name: 'Throw One Into Another', teaches: 'Take the Wrestler\'s Throw, then fling one enemy into its packed friends.',
+    id: 'd1-4', district: 'D1', index: 4, name: 'Throw One Into Another', teaches: 'Take the Wrestler\'s Throw, then fling one enemy into its friends.',
     width: 1440,
     platforms: [ground('g', 0, 1440)],
     // the near Boxer pulls you left; the Throw is further left still, and leaving it for later means a long walk back
@@ -73,7 +73,7 @@ export const D1: Level[] = [
     links: [],
   },
   {
-    id: 'd1-5', district: 'D1', index: 5, name: 'Slam a Crowd', teaches: 'Burn a Throw to slam and stun a packed crowd, then finish them.',
+    id: 'd1-5', district: 'D1', index: 5, name: 'Slam a Crowd', teaches: 'Burn a Throw to slam and stun a crowd, then finish them.',
     width: 1920,
     platforms: [ground('g', 0, 1920)],
     start: { x: 1150, plat: 'g' },
@@ -108,7 +108,7 @@ export const D1: Level[] = [
     ],
   },
   {
-    id: 'd1-7', district: 'D1', index: 7, name: 'District Exam', teaches: 'Everything: a long alley, a gap with a stepping crate, two ledges.',
+    id: 'd1-7', district: 'D1', index: 7, name: 'District Exam', teaches: 'Everything so far: a long alley, a gap, two ledges.',
     width: 1920,
     platforms: [
       ground('gl', 0, 760), ledge('s', 830, 930, 410), ground('gr', 1000, 1920),
@@ -134,7 +134,7 @@ export const D1: Level[] = [
     ],
   },
   {
-    id: 'd1-boss', district: 'D1', index: 8, name: 'Big Tuan', teaches: 'Boss. He drops a move at each third of health; throw his helpers at him.',
+    id: 'd1-boss', district: 'D1', index: 8, name: 'Big Tuan', teaches: 'Boss. He drops a move at each third of health. Throw his crew at him.',
     width: 1440,
     platforms: [ground('g', 0, 1440)],
     start: { x: 420, plat: 'g' },

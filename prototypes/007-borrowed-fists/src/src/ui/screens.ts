@@ -2,7 +2,7 @@ import { DISTRICTS } from '../data/campaign';
 import { MEDALS } from '../data/medals';
 import { MOVES } from '../data/moves';
 import type { Level, MoveId } from '../data/types';
-import { drawBurnIcon, drawEnemyBadge, drawFlame } from '../render/icons';
+import { drawBurnIcon, drawEnemyBadge, drawFlame, drawHitIcon } from '../render/icons';
 import { fmtTime } from '../render/draw';
 import type { EnemyId } from '../data/types';
 import { TECHS, TECH_BY_ID, type TechId } from '../data/techniques';
@@ -15,6 +15,9 @@ import { promptKey } from './input';
 import { save } from './save';
 import type { StoryPanel } from '../data/story';
 import { storyFor } from '../data/story';
+import { DISTRICT_INTRO, ENEMY_INTRO } from '../data/intro';
+import { ENEMIES } from '../data/enemies';
+import type { SoundName } from '../audio/audio';
 const MEDAL_NAME = ['', 'Bronze', 'Silver', 'Gold'];
 
 const root = () => document.getElementById('ui')!;
@@ -23,6 +26,28 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
   if (cls) e.className = cls;
   if (text !== undefined) e.textContent = text;
   return e;
+}
+
+/** Set by main: plays a menu sound (ticks while the time counts up, the medal stamp, the gold sting). */
+let uiSound: ((n: SoundName) => void) | null = null;
+export function setUiSound(fn: (n: SoundName) => void): void { uiSound = fn; }
+const calmMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Still on screen? (an animation or a timer must stop once the screen has been closed) */
+const alive = (n: HTMLElement): boolean => n.isConnected && !n.closest('[hidden]');
+
+/** A short fade of the stage to dark and back: between a menu and a room, or after a restart (a light one, so control is never hidden). */
+export function wipe(strength = 0.9, seconds = 0.34): void {
+  let w = document.getElementById('wipe');
+  if (!w) { w = el('div'); w.id = 'wipe'; w.setAttribute('aria-hidden', 'true'); root().appendChild(w); }
+  w.style.setProperty('--wipe-a', String(strength)); w.style.setProperty('--wipe-s', `${seconds}s`);
+  w.classList.remove('go'); void w.offsetWidth; w.classList.add('go');
+}
+
+/** A button with its key beside the label. */
+function kbdBtn(cls: string, label: string, hint: string): HTMLButtonElement {
+  const b = el('button', cls, label); b.type = 'button';
+  if (hint) { b.appendChild(el('kbd', '', hint)); b.setAttribute('aria-keyshortcuts', hint); }
+  return b;
 }
 
 /** Opens one screen and closes any other. */
@@ -58,14 +83,105 @@ function orderRow(label: string, order: string[]): HTMLElement {
   return row;
 }
 
-export interface SelectCbs { play(id: string): void; techniques(): void; district(id: string): void; story?(id: string): void; gauntlet?(): void }
+export interface SelectCbs { play(id: string): void; techniques(): void; district(id: string): void; story?(id: string): void; gauntlet?(): void; title?(): void }
 
 const techNames = (ids: readonly string[]): string => ids.map(t => TECH_BY_ID[t as TechId]?.name ?? t).join(', ');
+
+export interface TitleInfo { hasProgress: boolean; cleared: number; total: number; gold: number }
+export interface TitleCbs { start(): void; erase(): void; settings(): void }
+
+/** The first screen: the logo, Continue (or Start), New game and Settings. Any other key also continues. */
+export function showTitle(cb: TitleCbs, info: TitleInfo): void {
+  const s = screen('title');
+  s.classList.add('title');
+  const logo = el('h1', 'logo'); logo.setAttribute('aria-label', 'Borrowed Fists');
+  logo.append(el('span', 'l1', 'Borrowed'), el('span', 'l2', 'Fists'));
+  s.appendChild(logo);
+  s.appendChild(el('p', 'tagline', 'Every punch is stolen.'));
+  const col = el('div', 'titlebtns');
+  const go = el('button', 'primary big', info.hasProgress ? 'Continue' : 'Start'); go.type = 'button'; go.addEventListener('click', cb.start);
+  col.appendChild(go);
+  if (info.hasProgress) {
+    const nb = el('button', '', 'New game'); nb.type = 'button';
+    let armed = false;
+    nb.addEventListener('click', () => { if (!armed) { armed = true; nb.textContent = 'Erase all progress? Click again'; return; } cb.erase(); });
+    nb.addEventListener('blur', () => { armed = false; nb.textContent = 'New game'; });
+    col.appendChild(nb);
+  }
+  const sb = el('button', '', 'Settings'); sb.type = 'button'; sb.addEventListener('click', cb.settings); col.appendChild(sb);
+  s.appendChild(col);
+  s.appendChild(el('p', 'sub', info.hasProgress ? `${info.cleared} of ${info.total} rooms cleared  ·  ${info.gold} gold` : 'Five districts, forty rooms, ten fighters to borrow from.'));
+  s.appendChild(el('p', 'sub pulse', usingPadNow() ? 'Press A' : 'Press Enter or any key'));
+  go.focus({ preventScroll: true });
+  if (titleKey) removeEventListener('keydown', titleKey);
+  const skip = new Set(['Tab', 'Enter', 'NumpadEnter', 'Space', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+  titleKey = (e: KeyboardEvent) => {
+    if (s.hidden || !s.isConnected) return;
+    if (document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey || e.repeat || skip.has(e.code) || e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') return;
+    e.preventDefault(); go.click();
+  };
+  addEventListener('keydown', titleKey);
+}
+let titleKey: ((e: KeyboardEvent) => void) | null = null;
+const usingPadNow = (): boolean => (document.documentElement.dataset.pad === '1');
+
+/** A card before a room: the first time you enter a district. Any key continues, Esc skips. */
+export function showDistrictIntro(id: string, done: () => void): void {
+  const d = DISTRICTS.find(x => x.id === id), t = DISTRICT_INTRO[id];
+  if (!d || !t) { done(); return; }
+  const s = screen('intro');
+  s.classList.add('story', 'card');
+  s.appendChild(el('p', 'kicker', `District ${id.slice(1)} of ${DISTRICTS.length}`));
+  s.appendChild(el('h2', '', d.name));
+  s.appendChild(el('p', 'storyline', t.line));
+  const idea = el('div', 'idea'); idea.append(el('span', 'k', 'New here'), el('span', '', t.idea)); s.appendChild(idea);
+  closeOnKey(s, kbdBtn('primary', 'Go', 'Enter'), done);
+}
+
+/** A card the first time an enemy type shows up: who it is, what finishing it gives you, and one line of advice. */
+export function showEnemyIntro(kind: EnemyId, portrait: (cv: HTMLCanvasElement) => void, done: () => void): void {
+  const d = ENEMIES[kind], t = ENEMY_INTRO[kind];
+  if (!d || !t) { done(); return; }
+  const s = screen('intro');
+  s.classList.add('story', 'card');
+  s.appendChild(el('p', 'kicker', 'New fighter'));
+  const row = el('div', 'enemycard');
+  const cv = el('canvas', 'portrait'); cv.width = 200; cv.height = 240; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', d.name);
+  portrait(cv);
+  const txt = el('div', 'enemytext');
+  txt.appendChild(el('h2', '', d.name));
+  txt.appendChild(el('p', 'storyline', t.line));
+  const gives = el('div', 'gives');
+  if (d.move) {
+    const mc = el('canvas'); mc.width = 48; mc.height = 48;
+    drawHitIcon(mc.getContext('2d')!, d.move, 24, 24, 15, '#fff1cf'); mc.setAttribute('aria-hidden', 'true');
+    gives.append(mc, el('span', '', `Finish it to take ${MOVES[d.move].name}. Burn it for ${MOVES[d.move].burnName}.`));
+  } else gives.appendChild(el('span', '', t.gives ? `Finish it to take: ${t.gives}.` : ''));
+  txt.appendChild(gives);
+  const adv = el('div', 'idea'); adv.append(el('span', 'k', 'Tip'), el('span', '', t.advice)); txt.appendChild(adv);
+  row.append(cv, txt); s.appendChild(row);
+  closeOnKey(s, kbdBtn('primary', 'Got it', 'Enter'), done);
+}
+
+/** The shared behaviour of the cards: a button, any key or a click moves on, Esc skips; `done` runs once. */
+function closeOnKey(s: HTMLElement, b: HTMLButtonElement, done: () => void): void {
+  let closed = false;
+  const close = () => { if (closed) return; closed = true; removeEventListener('keydown', onKey, true); done(); };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.repeat || ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.querySelector('dialog[open]')) return;
+    e.preventDefault(); e.stopPropagation(); close();
+  };
+  addEventListener('keydown', onKey, true);
+  b.addEventListener('click', close);
+  s.append(el('p', 'sub', 'Any key to continue'), b);
+  b.focus({ preventScroll: true });
+}
 
 export function showSelect(cb: SelectCbs, ghostIds: ReadonlySet<string> = new Set()): void {
   const s = screen('select');
   const dist = DISTRICTS.find(d => d.id === save.district && districtOpen(d.id)) ?? DISTRICTS[0];
-  s.appendChild(el('h1', '', 'Borrowed Fists'));
+  s.appendChild(el('h1', 'small', 'Borrowed Fists'));
   const tabs = el('div', 'btnrow tabs'); tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', 'Districts');
   for (const d of DISTRICTS) {
     const open = districtOpen(d.id);
@@ -75,15 +191,22 @@ export function showSelect(cb: SelectCbs, ghostIds: ReadonlySet<string> = new Se
     b.addEventListener('click', () => cb.district(d.id));
     tabs.appendChild(b);
   }
+  s.appendChild(tabs);
+  const extra = el('div', 'btnrow tabs2');
   const tb = el('button', '', save.tech.fresh.length ? `Techniques (${save.tech.fresh.length} new)` : 'Techniques'); tb.type = 'button';
-  tb.addEventListener('click', cb.techniques); tabs.appendChild(tb);
+  tb.addEventListener('click', cb.techniques); extra.appendChild(tb);
   const gb = el('button', '', gauntletOpen() ? (save.gauntlet.run ? 'Gauntlet (run in progress)' : 'Gauntlet') : 'Gauntlet (locked)'); gb.type = 'button';
   gb.disabled = !gauntletOpen(); if (!gauntletOpen()) gb.title = GAUNTLET_LOCK;
-  gb.addEventListener('click', () => cb.gauntlet?.()); tabs.appendChild(gb);
-  s.appendChild(tabs);
+  gb.addEventListener('click', () => cb.gauntlet?.()); extra.appendChild(gb);
+  if (cb.title) { const tt = el('button', '', 'Title'); tt.type = 'button'; tt.addEventListener('click', cb.title); extra.appendChild(tt); }
+  s.appendChild(extra);
   s.appendChild(el('p', 'sub', dist.blurb));
   const g = gate(dist.id);
-  s.appendChild(el('p', 'sub', `Medal points ${g.have}  ·  the boss opens at ${g.need}${save.settings.assist.gates ? ' (assist: no medal gates)' : ''}  ·  Master badges ${masterCount()} of ${LEVELS.length}`));
+  const gatebox = el('div', 'gate');
+  const bar = el('span', 'gatebar'); bar.setAttribute('role', 'img'); bar.setAttribute('aria-label', `Medal points ${g.have} of ${g.need}`);
+  const fill = el('span', 'fill'); fill.style.setProperty('--p', `${Math.min(100, Math.round((100 * g.have) / Math.max(1, g.need)))}%`); bar.appendChild(fill);
+  gatebox.append(el('span', '', `Medal points ${g.have}  /  ${g.need} opens the boss${save.settings.assist.gates ? ' (assist: no gates)' : ''}`), bar, el('span', '', `Master ${masterCount()} of ${LEVELS.length}`));
+  s.appendChild(gatebox);
   if (!gauntletOpen()) s.appendChild(el('p', 'sub', GAUNTLET_LOCK));
   const grid = el('div', 'rooms');
   let focus: HTMLButtonElement | null = null;
@@ -93,6 +216,7 @@ export function showSelect(cb: SelectCbs, ghostIds: ReadonlySet<string> = new Se
     b.type = 'button';
     const locked = !levelOpen(l);
     b.disabled = locked;
+    b.dataset.m = String(rec?.medal ?? 0);
     b.appendChild(el('span', 'n', l.index === 8 ? 'BOSS' : `Room ${l.index}`));
     b.appendChild(el('span', 'name', l.name));
     const tt = locked ? lockReason(l) : l.teaches.replace('{burn}', promptKey('burn')).replace('{swap}', promptKey('swap'));
@@ -105,6 +229,10 @@ export function showSelect(cb: SelectCbs, ghostIds: ReadonlySet<string> = new Se
     meta.append(m, el('span', '', bits));
     b.appendChild(meta);
     if (rec?.tech?.length) b.appendChild(el('span', 'techs', `with ${techNames(rec.tech)}`));
+    const isNext = !locked && !rec && !focus;
+    if (locked) { b.classList.add('locked'); b.appendChild(el('span', 'tag', 'Locked')); }
+    else if (isNext) { b.classList.add('next'); b.appendChild(el('span', 'tag', 'Next')); }
+    else if (rec?.medal === 3) b.appendChild(el('span', 'tag', rec.master ? 'Master' : 'Gold'));
     b.addEventListener('click', () => cb.play(l.id));
     const story = storyFor(l.id);
     if (story) {
@@ -123,7 +251,9 @@ export function showSelect(cb: SelectCbs, ghostIds: ReadonlySet<string> = new Se
     if (!focus && !locked && !rec) focus = b;
   }
   s.appendChild(grid);
-  (focus ?? (grid.querySelector('button:not(:disabled)') as HTMLButtonElement | null))?.focus({ preventScroll: true });
+  const target = focus ?? (grid.querySelector('button:not(:disabled)') as HTMLButtonElement | null);
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block: 'nearest', behavior: calmMotion() ? 'auto' : 'smooth' });
 }
 
 /** A story panel: one line at a time. Any key or click moves on, Esc skips. `done` runs once, when it closes. */
@@ -227,15 +357,34 @@ export interface ResultCbs { retry(): void; next(): void; rooms(): void; hint?()
 export function showResults(r: ResultInfo, cb: ResultCbs): void {
   const s = screen('results');
   s.appendChild(el('h2', '', `${r.level.name}: cleared`));
-  s.appendChild(el('div', 'timebig', fmtTime(r.time)));
+  const tbig = el('div', 'timebig', fmtTime(r.time));
+  tbig.setAttribute('aria-label', `Time ${fmtTime(r.time)}`);
+  s.appendChild(tbig);
   const mb = el('div', 'medalbig'); const m = el('span', 'medal'); m.dataset.m = String(r.medal); m.setAttribute('aria-hidden', 'true');
   mb.append(m, el('span', '', `${MEDAL_NAME[r.medal]} medal`)); s.appendChild(mb);
+  if (!calmMotion()) {
+    // the time counts up, then the medal is stamped on (with a sting for gold)
+    const dur = 900;
+    mb.classList.add('stamp');
+    let last = 0; const t0 = performance.now();
+    const step = (now: number) => {
+      if (!alive(tbig)) return;
+      const k = Math.min(1, (now - t0) / dur);
+      tbig.textContent = fmtTime(r.time * (1 - (1 - k) ** 3));
+      if (k < 1 && now - last > 60) { last = now; uiSound?.('tick'); }
+      if (k < 1) requestAnimationFrame(step);
+    };
+    tbig.textContent = fmtTime(0);
+    requestAnimationFrame(step);
+    setTimeout(() => { if (alive(tbig)) tbig.textContent = fmtTime(r.time); }, dur + 150);
+    setTimeout(() => { if (!alive(mb)) return; uiSound?.('stamp'); if (r.medal === 3 && !r.assisted) uiSound?.('gold'); }, dur + 40);
+  }
   const med = MEDALS[r.level.id];
   if (med) s.appendChild(el('p', 'sub', `Gold under ${fmtTime(med.gold)} · Silver under ${fmtTime(med.silver)} (bot-derived estimates)`));
   if (r.assisted) s.appendChild(el('p', 'sub', 'Assist on: capped at bronze, and this time and run are not saved.'));
   else {
     const bp = el('p', 'sub');
-    if (r.newBest) bp.appendChild(el('span', 'newbest', 'New best!'));
+    if (r.newBest) bp.appendChild(el('span', 'newbest flash', 'New best!'));
     else bp.textContent = `Best ${fmtTime(r.best)}`;
     s.appendChild(bp);
   }
@@ -246,18 +395,18 @@ export function showResults(r: ResultInfo, cb: ResultCbs): void {
   s.appendChild(orderRow('This run', r.order));
   s.appendChild(orderRow(r.newBest ? 'Best (now)' : 'Best run', r.bestOrder));
   const row = el('div', 'btnrow');
-  const retry = el('button', r.ending ? '' : 'primary', `Retry (${promptKey('restart')})`); retry.type = 'button'; retry.addEventListener('click', cb.retry);
-  const rooms = el('button', r.ending ? 'primary' : '', r.ending ? 'See the ending (Esc)' : 'Rooms (Esc)'); rooms.type = 'button'; rooms.addEventListener('click', cb.rooms);
+  const retry = kbdBtn(r.ending ? '' : 'primary', 'Retry', promptKey('restart')); retry.addEventListener('click', cb.retry);
+  const rooms = kbdBtn(r.ending ? 'primary' : '', r.ending ? 'See the ending' : 'Rooms', 'Esc'); rooms.addEventListener('click', cb.rooms);
   if (r.ending) row.appendChild(rooms);
   row.appendChild(retry);
-  if (r.hasNext) { const n = el('button', '', 'Next room (N)'); n.type = 'button'; n.addEventListener('click', cb.next); row.appendChild(n); }
+  if (r.hasNext) { const n = kbdBtn('', 'Next room', 'N'); n.addEventListener('click', cb.next); row.appendChild(n); }
   if (!r.ending) row.appendChild(rooms);
   s.appendChild(row);
   if (r.hint && cb.hint) { const hb = el('button', '', 'Show a hint'); hb.type = 'button'; hb.addEventListener('click', cb.hint); const hr = el('div', 'btnrow'); hr.appendChild(hb); s.appendChild(hr); s.appendChild(el('p', 'sub', 'You have tried this room 8 times without gold. The next attempt marks the first two kills of a gold route.')); }
   (r.ending ? rooms : retry).focus({ preventScroll: true });
 }
 
-export function showDead(level: Level, time: number, order: string[], unlocked: TechId[], cb: ResultCbs, hint = false): void {
+export function showDead(level: Level, time: number, order: string[], unlocked: TechId[], cb: ResultCbs, hint = false, tip: string | null = null): void {
   const s = screen('dead');
   s.classList.add('dead');
   s.appendChild(el('h2', '', 'Knocked out'));
@@ -265,11 +414,12 @@ export function showDead(level: Level, time: number, order: string[], unlocked: 
   s.appendChild(orderRow('So far', order));
   if (unlocked.length) s.appendChild(el('p', 'newbest', `Technique unlocked: ${techNames(unlocked)}.`));
   const row = el('div', 'btnrow');
-  const retry = el('button', 'primary', `Retry (${promptKey('restart')})`); retry.type = 'button'; retry.addEventListener('click', cb.retry);
-  const rooms = el('button', '', 'Rooms (Esc)'); rooms.type = 'button'; rooms.addEventListener('click', cb.rooms);
+  const retry = kbdBtn('primary', 'Retry', promptKey('restart')); retry.addEventListener('click', cb.retry);
+  const rooms = kbdBtn('', 'Rooms', 'Esc'); rooms.addEventListener('click', cb.rooms);
   row.append(retry, rooms);
   if (hint && cb.hint) { const hb = el('button', '', 'Show a hint'); hb.type = 'button'; hb.addEventListener('click', cb.hint); row.appendChild(hb); }
   s.appendChild(row);
+  if (tip) s.appendChild(el('p', 'sub', tip));
   retry.focus({ preventScroll: true });
 }
 
@@ -278,8 +428,8 @@ export function showPause(cb: PauseCbs, gauntlet = false): void {
   const s = screen('pause');
   s.appendChild(el('h2', '', 'Paused'));
   const row = el('div', 'btnrow');
-  const a = el('button', 'primary', 'Resume (Esc)'); a.type = 'button'; a.addEventListener('click', cb.resume);
-  const b = el('button', '', `Restart (${promptKey('restart')})`); b.type = 'button'; b.addEventListener('click', cb.restart);
+  const a = kbdBtn('primary', 'Resume', 'Esc'); a.addEventListener('click', cb.resume);
+  const b = kbdBtn('', 'Restart', promptKey('restart')); b.addEventListener('click', cb.restart);
   const c = el('button', '', gauntlet ? 'Leave the run (saved)' : 'Rooms'); c.type = 'button'; c.addEventListener('click', cb.rooms);
   row.append(a, b, c); s.appendChild(row);
   s.appendChild(el('p', 'sub', 'Settings (sound, controls, assists, delete save) are under the gear at the top.'));

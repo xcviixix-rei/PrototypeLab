@@ -1,20 +1,28 @@
 import { ENEMIES, type EnemyDef } from '../data/enemies';
 import { MOVES } from '../data/moves';
 import { H, HZ, TUNING as T, W } from '../data/tuning';
-import type { Level, MoveId } from '../data/types';
+import type { EnemyId, Level, MoveId } from '../data/types';
 import type { Bomb, Enemy, Player, Proj, SimEvent } from '../sim/types';
 import type { Sim } from '../sim/sim';
 import { type Anim, type FighterPose } from './art';
 import { drawEnemyBadge, drawFlame, drawHitIcon } from './icons';
 import { drawHud, fmtTime, type HudKeys, type Orb } from './hud';
 import { drawCrumbles, drawFences, drawLifts, drawSlab, drawStillness } from './hazards';
+import { drawAtmosphere, drawForeground } from './atmos';
 import type { Ctx, Theme } from './theme';
 
-interface Fx { type: 'spark' | 'ring' | 'dust' | 'text' | 'orb' | 'streak' | 'lash' | 'boom' | 'wave' | 'slab'; x: number; y: number; t: number; life: number; color: string; n?: number; text?: string; x2?: number; y2?: number; slot?: number }
+interface Fx { type: 'spark' | 'ring' | 'dust' | 'text' | 'orb' | 'streak' | 'lash' | 'boom' | 'wave' | 'slab' | 'puff' | 'flare'; x: number; y: number; t: number; life: number; color: string; n?: number; text?: string; x2?: number; y2?: number; slot?: number; move?: MoveId }
+/** A drawn-only squash, stretch and offset around one fighter (feet at pose.x, pose.y). The sim never sees it. */
+interface Body { sx: number; sy: number; dx: number; dy: number; rot: number }
+const NO_BODY: Body = { sx: 1, sy: 1, dx: 0, dy: 0, rot: 0 };
+/** One afterimage of the player during a burn. */
+interface Ghosting { pose: FighterPose; body: Body; t: number }
+const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 export interface ViewOpts { prompt: string | null; shake: boolean; reduceMotion: boolean; levelName: string; /** a see-through replay of your best run */ ghost: Sim | null; ghostTime: number | null;
   /** what the key chips and prompts say, and extra HUD lines (Gauntlet, Assist) */ keys: HudKeys; tags: string[];
-  /** spawn indexes of the enemies a hint marks 1 and 2, or null */ hint: number[] | null }
+  /** spawn indexes of the enemies a hint marks 1 and 2, or null */ hint: number[] | null;
+  /** false behind full-screen menus (title, room list): the room is drawn without its HUD */ hud?: boolean }
 
 export { fmtTime };
 
@@ -32,6 +40,20 @@ export class Renderer {
   private winT = -1;
   private lastKill = { x: 0, y: 0 };
   private scale = 1;
+  // ---- look-only feel state (never read by the sim)
+  /** Seconds left of the landing squash and of the take-off stretch. */
+  private landT = 0; private jumpT = 0;
+  private runAcc = 0;
+  /** Burn afterimages, a kill's white flash, and the clock second the room was won (-1 while not won). */
+  private trail: Ghosting[] = []; private trailAcc = 0;
+  private flashT = 0;
+  private wonAt = -1;
+  /** Per move card: seconds until (negative) or since a stolen move arrived (the card pulses). */
+  private pulse: number[] = [-9, -9, -9];
+  /** Per heart: seconds since it was lost (-1 = not lost just now). */
+  private heartT: number[] = [];
+  private lastHp = -1;
+  private lastLeft = -1; private popT = 9;
   /** Drawing a low-res theme postpones text, badges and bubbles until after the scale-up, so they stay sharp. */
   private overlay: ((c: Ctx) => void)[] = [];
 
@@ -57,6 +79,18 @@ export class Renderer {
     this.level = level;
     this.theme.setLevel(level);
     this.fx = []; this.cam = 0; this.shake = 0; this.hurtFlash = 0; this.deadAt = -1; this.winT = -1;
+    this.landT = 0; this.jumpT = 0; this.trail = []; this.flashT = 0; this.wonAt = -1; this.pulse = [-9, -9, -9]; this.heartT = []; this.lastHp = -1; this.lastLeft = -1; this.popT = 9;
+  }
+
+  /** A big picture of one enemy type (the "new fighter" card), drawn with the current theme's art. */
+  portrait(kind: EnemyId, cv: HTMLCanvasElement): void {
+    const c = cv.getContext('2d')!, d = ENEMIES[kind];
+    c.clearRect(0, 0, cv.width, cv.height);
+    c.fillStyle = 'rgba(255,255,255,0.1)'; c.beginPath(); c.ellipse(cv.width / 2, cv.height - 26, 74, 13, 0, 0, 7); c.fill();
+    const k = Math.min(2.3, Math.max(1.2, 170 / d.height));
+    c.save(); c.translate(cv.width / 2, cv.height - 28); c.scale(k, k);
+    this.theme.art.drawFighter(c, { kind, x: 0, y: 0, facing: 1, anim: 'idle', t: 0.4, progress: 0, move: null, flash: 0, fist: '#ffffff', alpha: 1 });
+    c.restore();
   }
 
   snapCamera(sim: Sim): void { this.cam = this.camTarget(sim); }
@@ -88,14 +122,20 @@ export class Renderer {
       switch (ev.t) {
         case 'hit': {
           const col = MOVES[(ev.move as MoveId) in MOVES ? (ev.move as MoveId) : 'shove']?.color ?? '#ffffff';
-          if (ev.dmg > 0) this.fx.push({ type: 'spark', x: ev.x, y: ev.y, t: 0, life: 0.24, color: col, n: Math.round(8 * k) + 2 });
-          else this.fx.push({ type: 'ring', x: ev.x, y: ev.y, t: 0, life: 0.2, color: col });
+          if (ev.dmg > 0) {
+            const heavy = ev.move === 'throw' || ev.move === 'kick' || ev.move === 'bash';
+            this.fx.push({ type: 'spark', x: ev.x, y: ev.y, t: 0, life: 0.24, color: col, n: Math.round(8 * k) + 2 });
+            this.fx.push({ type: 'flare', x: ev.x, y: ev.y, t: 0, life: 0.16, color: '#ffffff', n: heavy ? 58 : 38, x2: sim.p.facing });
+            if (!reduce) this.shake = Math.max(this.shake, heavy ? 3.4 : 2.2);
+          } else this.fx.push({ type: 'ring', x: ev.x, y: ev.y, t: 0, life: 0.2, color: col });
           break;
         }
         case 'throwHit': this.fx.push({ type: 'spark', x: ev.x, y: ev.y, t: 0, life: 0.32, color: '#cfe0ff', n: 14 }); this.shake = Math.max(this.shake, 7); break;
         case 'swing': if (ev.move === 'throw') this.shake = Math.max(this.shake, 3); break;
         case 'kill': {
           this.lastKill = { x: ev.x, y: ev.y - 50 };
+          if (!reduce) { this.flashT = 0.16; this.shake = Math.max(this.shake, 4); }
+          this.fx.push({ type: 'flare', x: ev.x, y: ev.y - 40, t: 0, life: 0.22, color: ENEMIES[ev.kind].color, n: 82, x2: sim.p.facing });
           this.fx.push({ type: 'ring', x: ev.x, y: ev.y - 30, t: 0, life: 0.35, color: ENEMIES[ev.kind].color });
           if (!reduce) this.fx.push({ type: 'spark', x: ev.x, y: ev.y - 40, t: 0, life: 0.3, color: ENEMIES[ev.kind].color, n: 10 });
           for (let i = 0; i < 5 * k + 1; i++) this.fx.push({ type: 'dust', x: ev.x + (i - 2) * 6, y: ev.y - 6, t: 0, life: 0.5, color: ENEMIES[ev.kind].trim, n: i });
@@ -104,7 +144,10 @@ export class Renderer {
         case 'steal': {
           const idx = [sim.p.slots[0], sim.p.slots[1], sim.p.third].findIndex(s => s && s.move === ev.move);
           const mv = MOVES[ev.move];
-          this.fx.push({ type: 'orb', x: ev.x, y: ev.y, t: 0, life: 0.2, color: mv.color, slot: Math.max(0, idx), n: 0 });
+          // the stolen move's icon leaves the body and flies to its card (slower than before, so it reads); the card pulses when it lands
+          const orbLife = reduce ? 0.2 : 0.5;
+          this.fx.push({ type: 'orb', x: ev.x, y: ev.y, t: 0, life: orbLife, color: mv.color, slot: Math.max(0, idx), n: 0, move: ev.move });
+          this.pulse[Math.max(0, idx)] = -orbLife;
           // trailer bursts (off with Reduce motion): a stolen move leaves in a flash of its colour
           if (!reduce && !ev.drop) {
             this.fx.push({ type: 'ring', x: ev.x, y: ev.y, t: 0, life: 0.45, color: mv.color });
@@ -131,7 +174,14 @@ export class Renderer {
         }
         case 'slam': this.fx.push({ type: 'ring', x: ev.x, y: ev.y - 4, t: 0, life: 0.45, color: MOVES.throw.color, n: 140 }); this.shake = Math.max(this.shake, 9);
           for (let i = 0; i < 8 * k; i++) this.fx.push({ type: 'dust', x: ev.x + (i - 4) * 28, y: ev.y - 4, t: 0, life: 0.55, color: '#cfc7dd', n: i }); break;
-        case 'jump': case 'land': this.fx.push({ type: 'dust', x: sim.p.x, y: sim.p.y - 2, t: 0, life: 0.35, color: '#b9b0cc', n: 0 }); break;
+        case 'jump':
+          this.fx.push({ type: 'dust', x: sim.p.x, y: sim.p.y - 2, t: 0, life: 0.35, color: '#b9b0cc', n: 0 });
+          if (!reduce) { this.jumpT = 0.16; for (const d of [-1, 1]) this.fx.push({ type: 'puff', x: sim.p.x + d * 6, y: sim.p.y - 3, t: 0, life: 0.3, color: '#b9b0cc', x2: d, n: 0 }); }
+          break;
+        case 'land':
+          this.fx.push({ type: 'dust', x: sim.p.x, y: sim.p.y - 2, t: 0, life: 0.35, color: '#b9b0cc', n: 0 });
+          if (!reduce) { this.landT = 0.2; for (const d of [-1, 1]) for (let i = 0; i < 2; i++) this.fx.push({ type: 'puff', x: sim.p.x + d * (8 + i * 6), y: sim.p.y - 3, t: 0, life: 0.38 + i * 0.08, color: '#b9b0cc', x2: d, n: i + 1 }); }
+          break;
         case 'lose':
           this.fx = this.fx.filter(f => !(f.type === 'text' && f.t < 0.6));
           this.fx.push({ type: 'text', x: ev.x, y: ev.y - 24, t: 0, life: 0.9, color: '#ff8a8a', text: `${MOVES[ev.move].name.toUpperCase()} LOST` });
@@ -179,8 +229,8 @@ export class Renderer {
           this.fx = this.fx.filter(f => !(f.type === 'text' && f.t < 0.6));
           this.fx.push({ type: 'text', x: sim.p.x, y: sim.p.y - 125, t: 0, life: 1.1, color: '#9cf0b0', text: ev.text });
           break;
-        case 'win': if (!reduce) this.winT = 0; break;
-        case 'playerHurt': this.hurtFlash = reduce ? 0.2 : 0.5; break;
+        case 'win': this.wonAt = this.clock; if (!reduce) this.winT = 0; break;
+        case 'playerHurt': this.hurtFlash = reduce ? 0.2 : 0.5; if (!reduce) this.shake = Math.max(this.shake, 6); break;
         case 'dead': this.deadAt = this.clock; break;
         default: break;
       }
@@ -198,6 +248,7 @@ export class Renderer {
     if (this.hurtFlash > 0) this.hurtFlash = Math.max(0, this.hurtFlash - dt * 1.4);
     for (const f of this.fx) f.t += dt;
     this.fx = this.fx.filter(f => f.t < f.life);
+    this.feel(sim, dt, o);
 
     const cw = this.canvas.width, ch = this.canvas.height;
     const c = T_.beginWorld(c0, this.scale, cw, ch);
@@ -207,7 +258,9 @@ export class Renderer {
     c.save(); c.translate(ox, oy);
     // crumbling floors are drawn here, the same in every theme; the theme draws the rest of the scenery
     const solid = lv.platforms.some(q => q.crumble) ? sim.plats.filter(q => !q.crumble) : sim.plats;
-    T_.drawScene(c, { level: lv, plats: solid, cam: this.cam, clock: this.clock, motion: o.reduceMotion ? 0 : 1 });
+    const motion = o.reduceMotion ? 0 : 1;
+    T_.drawScene(c, { level: lv, plats: solid, cam: this.cam, clock: this.clock, motion });
+    drawAtmosphere(c, lv, this.cam, this.clock, motion);
     c.save(); c.translate(-this.cam, 0);
     if (solid !== sim.plats) drawCrumbles(c, sim.plats, this.clock, T_.world, o.reduceMotion ? 0 : 1);
     if (lv.platforms.some(q => q.lift)) drawLifts(c, sim.plats, lv.platforms, T_.world, this.clock);
@@ -215,6 +268,7 @@ export class Renderer {
     this.fighters(c, sim, o);
     this.worldFx(c);
     c.restore();
+    drawForeground(c, lv, this.cam, this.clock, motion);
     c.restore();
 
     if (this.hurtFlash > 0) {
@@ -222,6 +276,13 @@ export class Renderer {
       g.addColorStop(0, `rgba(${T_.world.hurt},0)`); g.addColorStop(1, `rgba(${T_.world.hurt},${this.hurtFlash})`);
       c.fillStyle = g; c.fillRect(0, 0, W, H);
     }
+    if (sim.p.hp === 1 && sim.status === 'running' && !o.reduceMotion) {
+      const a = 0.1 + 0.07 * Math.sin(this.clock * 6);
+      const g = c.createRadialGradient(W / 2, H / 2, H * 0.4, W / 2, H / 2, H * 0.9);
+      g.addColorStop(0, `rgba(${T_.world.hurt},0)`); g.addColorStop(1, `rgba(${T_.world.hurt},${a})`);
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+    }
+    if (this.flashT > 0) { c.fillStyle = `rgba(255,255,255,${(0.3 * this.flashT / 0.16).toFixed(3)})`; c.fillRect(0, 0, W, H); }
     if (sim.stillT > 0) drawStillness(c, W, H, T_.world, sim.stillT / (T.still.dur * HZ), sim.p.x - this.cam, sim.p.y - 45);
     T_.endWorld(c0, cw, ch);
     const top = T_.overlayCtx ? T_.overlayCtx(c0) : c0;
@@ -239,9 +300,86 @@ export class Renderer {
       c0.imageSmoothingEnabled = !T_.lowRes;
       c0.drawImage(c0.canvas, sx, sy, sw, sh, 0, 0, cw2, ch2);
     }
+    if (o.hud === false) return;
     const orbs: Orb[] = [];
-    for (const f of this.fx) if (f.type === 'orb') orbs.push({ x: f.x, y: f.y, t: f.t, life: f.life, color: T_.hud.moveColors ? f.color : T_.hud.hl, slot: f.slot });
-    drawHud(top, this.scale, sim, { prompt: o.prompt, levelName: o.levelName, ghostTime: o.ghostTime, keys: o.keys, tags: o.tags }, T_.hud, orbs, this.cam);
+    for (const f of this.fx) if (f.type === 'orb') orbs.push({ x: f.x, y: f.y, t: f.t, life: f.life, color: T_.hud.moveColors ? f.color : T_.hud.hl, slot: f.slot, move: f.move });
+    const pulse = this.pulse.map(v => (v >= 0 && v < 0.35 ? 1 - v / 0.35 : 0));
+    drawHud(top, this.scale, sim, { prompt: o.prompt, levelName: o.levelName, ghostTime: o.ghostTime, keys: o.keys, tags: o.tags, fx: { pulse, heartT: this.heartT, popT: this.popT, clock: this.clock, still: o.reduceMotion } }, T_.hud, orbs, this.cam);
+  }
+
+  // ------------------------------------------------------------------ feel (drawing only)
+
+  /** Timers for squash, flashes, pulses, run dust and burn afterimages. */
+  private feel(sim: Sim, dt: number, o: ViewOpts): void {
+    this.landT = Math.max(0, this.landT - dt); this.jumpT = Math.max(0, this.jumpT - dt); this.flashT = Math.max(0, this.flashT - dt);
+    for (let i = 0; i < 3; i++) this.pulse[i] = Math.min(1, this.pulse[i] + dt);
+    const p = sim.p, hp = p.hp;
+    if (this.lastHp >= 0 && hp < this.lastHp) for (let i = hp; i < this.lastHp; i++) this.heartT[i] = 0;
+    this.lastHp = hp;
+    for (let i = 0; i < this.heartT.length; i++) if (this.heartT[i] >= 0) { this.heartT[i] += dt; if (this.heartT[i] > 0.7) this.heartT[i] = -1; }
+    const left = Math.max(0, sim.required);
+    if (this.lastLeft >= 0 && left < this.lastLeft) this.popT = 0;
+    this.lastLeft = left; this.popT += dt;
+    if (o.reduceMotion || sim.status !== 'running') { this.trail.length = 0; this.trailAcc = 0; return; }
+    // run dust: a small puff behind the heels while running on the ground
+    if (p.onGround && !p.act && Math.abs(p.vx) > 140) {
+      this.runAcc += dt;
+      if (this.runAcc > 0.08) { this.runAcc = 0; this.fx.push({ type: 'puff', x: p.x - p.facing * 12, y: p.y - 2, t: 0, life: 0.3, color: '#b9b0cc', x2: -p.facing, n: 0 }); }
+    } else this.runAcc = 0.06;
+    // burn trail: afterimages of the body while a burn carries it
+    const burning = (p.act && (p.act.type === 'dash' || p.act.type === 'pull')) || p.burnFx > 0;
+    if (burning) {
+      this.trailAcc += dt;
+      while (this.trailAcc > 0.022) { this.trailAcc -= 0.022; this.trail.push({ pose: this.playerPose(p, sim, -1, 1), body: this.playerBody(p, sim, false, true), t: 0 }); }
+      if (this.trail.length > 16) this.trail.splice(0, this.trail.length - 16);
+    } else this.trailAcc = 0;
+    for (const g of this.trail) g.t += dt;
+    this.trail = this.trail.filter(g => g.t < 0.26);
+  }
+
+  /** Squash, stretch and offsets of the player's body: breathing, wind-up and follow-through, take-off and landing, a hop when the room is won. */
+  private playerBody(p: Player, who: Sim, reduce: boolean, live: boolean): Body {
+    if (reduce || who.status === 'dead') return NO_BODY;
+    let sx = 1, sy = 1, dx = 0, dy = 0;
+    const a = p.act, f = p.facing;
+    if (who.status === 'won') {
+      if (live && this.wonAt >= 0) { const w = this.clock - this.wonAt; dy = -Math.abs(Math.sin(w * 8)) * 12 * Math.max(0, 1 - w / 1.1); }
+    } else if (a && a.type === 'attack') {
+      // anticipation (a small pull back), then the lunge and a stretch that settles
+      const pr = Math.min(1, a.t / a.dur), wind = pr < 0.2 ? pr / 0.2 : 0, hit = pr >= 0.2 ? Math.max(0, 1 - (pr - 0.2) / 0.45) : 0;
+      dx = f * (-3.5 * wind + 5 * hit); sx = 1 - 0.04 * wind + 0.07 * hit; sy = 1 + 0.02 * wind - 0.03 * hit;
+    } else if (p.hurt > 0) dx = Math.sin(this.clock * 90) * 1.8;
+    else if (!a && !p.onGround) { const v = Math.min(1, Math.abs(p.vy) / 700); sy = 1 + 0.09 * v; sx = 1 - 0.05 * v; }
+    else if (!a && Math.abs(p.vx) <= 10) { const b = Math.sin(this.clock * 3.2); sy = 1 + 0.012 * b; sx = 1 - 0.006 * b; }
+    if (live) {
+      const lk = clamp01(this.landT / 0.2), jk = clamp01(this.jumpT / 0.16);
+      sy += -0.18 * lk + 0.1 * jk; sx += 0.14 * lk - 0.07 * jk;
+    }
+    return { sx, sy, dx, dy, rot: 0 };
+  }
+
+  /** The same for an enemy: a crouch while it winds up, a stretch on the strike, a knock-back on a hit and a hop when it is finished. */
+  private enemyBody(e: Enemy, sim: Sim, reduce: boolean): Body {
+    if (reduce) return NO_BODY;
+    let sx = 1, sy = 1, dx = 0, dy = 0;
+    const f = e.facing;
+    switch (e.state) {
+      case 'warn': { const pr = clamp01(e.t / (sim.warnOf(e) * HZ)), k = pr * pr * (3 - 2 * pr); sy = 1 - 0.07 * k; sx = 1 + 0.05 * k; dx = -f * 3 * k; break; }
+      case 'strike': { const pr = clamp01(e.t / (sim.attackDef(e).strike.dur * HZ)); sx = 1 + 0.1 * (1 - pr); sy = 1 - 0.04 * (1 - pr); dx = f * 4 * (1 - pr); break; }
+      case 'hurt': { const k = clamp01(e.t / (0.18 * HZ)), r = (1 - k) * (1 - k); dx = -f * 9 * r; sx = 1 - 0.09 * r; sy = 1 + 0.06 * r; break; }
+      case 'dead': { const t = e.t / HZ; dy = -Math.sin(clamp01(t * 3.2) * Math.PI) * 24; dx = -f * Math.min(1, t * 4) * 30; break; }
+      case 'idle': case 'approach': { const b = Math.sin((sim.tick + e.id * 17) / HZ * 3.2); sy = 1 + 0.01 * b; sx = 1 - 0.005 * b; break; }
+      default: break;
+    }
+    return { sx, sy, dx, dy, rot: 0 };
+  }
+
+  /** Draws a fighter through its body transform (feet stay at pose.x, pose.y). */
+  private drawBody(c: Ctx, pose: FighterPose, b: Body): void {
+    if (b.sx === 1 && b.sy === 1 && b.dx === 0 && b.dy === 0) { this.theme.art.drawFighter(c, pose); return; }
+    c.save(); c.translate(pose.x + b.dx, pose.y + b.dy); c.scale(b.sx, b.sy); c.translate(-pose.x, -pose.y);
+    this.theme.art.drawFighter(c, pose);
+    c.restore();
   }
 
   // ------------------------------------------------------------------ world
@@ -286,7 +424,9 @@ export class Renderer {
       default: anim = 'idle';
     }
     const t = e.state === 'approach' || e.state === 'idle' ? (sim.tick + e.id * 17) / HZ * 0.6 : e.t / HZ;
-    return { kind: e.kind, x: e.x, y: e.y, facing: e.facing, anim, t, progress, move: d.copies ? e.copy : null, flash: e.flash > 0 ? 1 : 0, fist: '#fff', alpha: 1,
+    // a bright blink as the wind-up starts: the tell is easy to catch
+    const blink = e.state === 'warn' && e.t < 5;
+    return { kind: e.kind, x: e.x, y: e.y, facing: e.facing, anim, t, progress, move: d.copies ? e.copy : null, flash: e.flash > 0 || blink ? 1 : 0, fist: '#fff', alpha: 1,
       shield: d.shield ? (e.shieldOff > 0 ? 'off' : e.blockT > 0 ? 'block' : 'up') : undefined };
   }
 
@@ -295,6 +435,7 @@ export class Renderer {
     let anim: Anim = 'idle', progress = 0, t = p.animT / HZ, move: FighterPose['move'] = null;
     const a = p.act;
     if (who.status === 'dead') { anim = 'dead'; t = Math.max(0, this.clock - t0); }
+    else if (who.status === 'won') { anim = 'burn'; t = Math.max(0, this.clock - Math.max(0, this.wonAt)); }
     else if (a) {
       if (a.type === 'attack') { anim = 'attack'; progress = Math.min(1, a.t / a.dur); t = a.t / HZ; move = a.move; }
       else if (a.type === 'dash' || a.type === 'pull') anim = 'dash';
@@ -368,7 +509,7 @@ export class Renderer {
       art.drawFighter(c, this.playerPose(gp, g, 0, 0.3));
       this.top(c, (o) => { o.font = this.wfont(11); o.textAlign = 'center'; o.textBaseline = 'middle'; o.fillStyle = 'rgba(140,240,255,0.8)'; o.fillText('GHOST', gp.x, gp.y - 118); });
     }
-    for (const e of sim.enemies) art.drawFighter(c, this.enemyPose(e, sim));
+    for (const e of sim.enemies) this.drawBody(c, this.enemyPose(e, sim), this.enemyBody(e, sim, o.reduceMotion));
     for (const e of sim.enemies) this.reachFx(c, e, sim.attackDef(e));
     this.knives(c, sim.projs);
     this.bombs(c, sim.bombs, sim.tick);
@@ -377,7 +518,8 @@ export class Renderer {
     // player
     const p = sim.p, a = p.act;
     const blink = p.invuln > 0 && sim.status === 'running' && Math.floor(p.invuln / 6) % 2 === 0 && !(a && (a.type === 'dash' || a.type === 'pull'));
-    art.drawFighter(c, this.playerPose(p, sim, this.deadAt, blink ? 0.35 : 1));
+    for (const g of this.trail) { const k = g.t / 0.26; this.drawBody(c, { ...g.pose, alpha: 0.4 * (1 - k) }, g.body); }
+    this.drawBody(c, this.playerPose(p, sim, this.deadAt, blink ? 0.35 : 1), this.playerBody(p, sim, o.reduceMotion, true));
     if (p.slots[0] && sim.status === 'running') {
       const s = p.slots[0], px = p.x, py = p.y - 112, n = Math.max(3, s.uses);
       this.top(c, (o) => {
@@ -415,11 +557,15 @@ export class Renderer {
     const by = y - 18;
     if (e.state === 'warn') {
       const pr = Math.min(1, e.t / (sim.warnOf(e) * HZ));
+      // the "!" pops in with a little overshoot
+      const pk = o.reduceMotion ? 1 : Math.min(1, e.t / HZ / 0.14) - 1, pop = o.reduceMotion ? 1 : 1 + 2.7 * pk * pk * pk + 1.7 * pk * pk;
+      c.save(); c.translate(e.x, by); c.scale(pop, pop); c.translate(-e.x, -by);
       c.fillStyle = '#ff3b4a'; c.beginPath(); c.arc(e.x, by, 12, 0, 7); c.fill();
       c.strokeStyle = '#ffffff'; c.lineWidth = 3; c.beginPath(); c.arc(e.x, by, 15, -Math.PI / 2, -Math.PI / 2 + pr * Math.PI * 2); c.stroke();
       c.fillStyle = '#fff'; c.font = this.wfont(17, 900); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('!', e.x, by + 1);
       // a copying fighter says which move is coming: its icon stays beside the warning
       if (d.copies && e.copy) drawEnemyBadge(c, e.kind, e.x + 30, by, 11, e.copy);
+      c.restore();
     } else if (e.pair) {
       // an Elite shows both of its moves; the one it uses next is lit and larger
       for (const k of [0, 1] as const) {
@@ -485,6 +631,19 @@ export class Renderer {
         }
       } else if (f.type === 'slab') {
         drawSlab(c, f.x, f.x2!, f.y, this.theme.world, { dy: 650 * k * k, rot: 0.3 * k, alpha: 1 - k * k, crack: 1 });
+      } else if (f.type === 'puff') {
+        // dust kicked up sideways (run, take-off, landing)
+        const dir = f.x2 ?? 1, i = f.n ?? 0;
+        c.fillStyle = f.color; c.globalAlpha = 0.55 * (1 - k);
+        c.beginPath(); c.arc(f.x + dir * (14 + 10 * i) * k, f.y - 4 * k - i * 2, 3 + 6 * k, 0, 7); c.fill();
+      } else if (f.type === 'flare') {
+        // the flash of an impact: a white core and a short starburst, biggest on the first frames
+        const r = f.n ?? 40, dir = f.x2 ?? 1, a = (1 - k) * (1 - k);
+        c.globalAlpha = a; c.fillStyle = '#ffffff'; c.beginPath(); c.arc(f.x, f.y, r * 0.3 * (0.6 + k), 0, 7); c.fill();
+        c.strokeStyle = f.color; c.lineWidth = 4 * (1 - k) + 1; c.lineCap = 'round';
+        for (const [ax, ay, len] of [[dir, 0, 1], [dir, -0.7, 0.7], [dir, 0.7, 0.7], [-dir, 0, 0.45]] as const) {
+          c.beginPath(); c.moveTo(f.x + ax * r * 0.15, f.y + ay * r * 0.15); c.lineTo(f.x + ax * r * len * (0.45 + 0.75 * k), f.y + ay * r * len * (0.45 + 0.75 * k)); c.stroke();
+        }
       } else if (f.type === 'streak') {
         c.strokeStyle = f.color; c.globalAlpha = 0.7 * (1 - k); c.lineWidth = 3; const dir = f.x2 ?? 1;
         for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(f.x - dir * 6, f.y + i * 9); c.lineTo(f.x - dir * (60 + 120 * k), f.y + i * 9); c.stroke(); }

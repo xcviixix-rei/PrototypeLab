@@ -13,7 +13,7 @@ const jumps = (a: string, b: string, ax: number, bx: number, ab: 1 | -1 = 1) => 
 /** District 2: Rooftops. Chain Thug (whip, pull) and Knifer (knife, swap). Gaps are pits: falling costs a heart. */
 export const D2: Level[] = [
   {
-    id: 'd2-1', district: 'D2', index: 1, name: 'Whip Across a Gap', teaches: 'Take the Chain Thug\'s Whip: it hits from 260 px, even across a gap.',
+    id: 'd2-1', district: 'D2', index: 1, name: 'Whip Across a Gap', teaches: 'Take the Chain Thug\'s Whip. It reaches 260 px, even across a gap.',
     width: 1440,
     platforms: [roof('a', 0, 620), roof('b', 780, 1440)],
     start: { x: 300, plat: 'a' },
@@ -28,7 +28,7 @@ export const D2: Level[] = [
     routeBurns: ['whip', 'knife'],
   },
   {
-    id: 'd2-2', district: 'D2', index: 2, name: 'Pull Over the Pit', teaches: 'The pit is too wide to jump: burn the Whip ({burn}) to pull yourself across.',
+    id: 'd2-2', district: 'D2', index: 2, name: 'Pull Over the Pit', teaches: 'Too wide to jump. Burn the Whip ({burn}) to pull yourself across.',
     width: 1760,
     platforms: [roof('a', 0, 760), roof('b', 1100, 1720)],
     start: { x: 410, plat: 'a' },
@@ -43,7 +43,7 @@ export const D2: Level[] = [
     routeBurns: ['whip', 'knife'],
   },
   {
-    id: 'd2-3', district: 'D2', index: 3, name: 'Knife Through a Crowd', teaches: 'A thrown Knife pierces everyone in its line: line them up.',
+    id: 'd2-3', district: 'D2', index: 3, name: 'Knife Through a Crowd', teaches: 'A thrown Knife pierces everyone in its line. Line them up.',
     width: 1920,
     platforms: [roof('a', 0, 820), roof('b', 960, 1920)],
     start: { x: 640, plat: 'a' },
@@ -59,7 +59,7 @@ export const D2: Level[] = [
     routeBurns: ['whip', 'knife'],
   },
   {
-    id: 'd2-4', district: 'D2', index: 4, name: 'Swap Places Over a Pit', teaches: 'Jump the pit, then burn the Knife in the air: the enemy takes your place and falls.',
+    id: 'd2-4', district: 'D2', index: 4, name: 'Swap Places Over a Pit', teaches: 'Jump the pit, then burn the Knife in mid-air: the enemy takes your place and falls.',
     width: 1440,
     platforms: [roof('a', 0, 640), roof('b', 880, 1440)],
     start: { x: 360, plat: 'a' },
@@ -74,7 +74,7 @@ export const D2: Level[] = [
     routeBurns: ['whip', 'knife'],
   },
   {
-    id: 'd2-5', district: 'D2', index: 5, name: 'Keep the Pull for Later', teaches: 'One Whip, one wide pit at the end. Do not spend it on the way.',
+    id: 'd2-5', district: 'D2', index: 5, name: 'Keep the Pull for Later', teaches: 'One Whip, one wide pit at the end. Do not spend it early.',
     width: 2080,
     platforms: [roof('a', 0, 760), roof('b', 920, 1400), roof('c', 1700, 2080)],
     start: { x: 420, plat: 'a' },
@@ -90,7 +90,7 @@ export const D2: Level[] = [
     routeBurns: ['whip', 'knife'],
   },
   {
-    id: 'd2-6', district: 'D2', index: 6, name: 'Never Touch the Ground', teaches: 'No street below: only rooftops, and every gap is a pit.',
+    id: 'd2-6', district: 'D2', index: 6, name: 'Never Touch the Ground', teaches: 'No street below, only rooftops. Every gap is a pit.',
     width: 1920,
     platforms: [roof('r1', 0, 300), roof('r2', 430, 640, 380), roof('r3', 770, 980, 320), roof('r4', 1110, 1330, 380), roof('r5', 1460, 1680), roof('r6', 1790, 1920, 390)],
     start: { x: 540, plat: 'r2' },
@@ -109,7 +109,7 @@ export const D2: Level[] = [
     routeBurns: ['whip', 'knife'],
   },
   {
-    id: 'd2-7', district: 'D2', index: 7, name: 'District Exam', teaches: 'Everything: gaps, a high ledge, a pull across the pit, whips and knives.',
+    id: 'd2-7', district: 'D2', index: 7, name: 'District Exam', teaches: 'Everything: gaps, a high ledge, a pull, whips and knives.',
     width: 1920,
     platforms: [roof('a', 0, 560), roof('b', 700, 1100), ledge('m', 1180, 1360, 350), roof('c', 1540, 1920)],
     start: { x: 330, plat: 'a' },
@@ -125,7 +125,7 @@ export const D2: Level[] = [
     routeBurns: ['whip', 'knife'],
   },
   {
-    id: 'd2-boss', district: 'D2', index: 8, name: 'The Twins', teaches: 'Boss. Chain and knife. Swap places so one hits the other; they drop moves as they fall.',
+    id: 'd2-boss', district: 'D2', index: 8, name: 'The Twins', teaches: 'Boss. Chain and knife. Swap so one hits the other; they drop moves as they fall.',
     width: 1440,
     platforms: [roof('g', 0, 1440), ledge('l', 260, 520, 350), ledge('r', 920, 1180, 350)],
     start: { x: 720, plat: 'g' },
