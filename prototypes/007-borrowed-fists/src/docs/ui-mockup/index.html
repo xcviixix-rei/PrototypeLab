@@ -1,0 +1,28 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Borrowed Fists UI mockup</title><style>
+@font-face{font-family:Mo;src:url(ui/mo.ttf)}@font-face{font-family:Bod;src:url(ui/body.ttf)}
+*{box-sizing:border-box}body{margin:0;background:#0b0914;color:#f1effa;font:18px Bod;display:grid;gap:14px;justify-content:center;padding:10px}
+.v{width:960px;height:540px;position:relative;overflow:hidden;background:#1c0f30 url(bg.jpg) center/cover}
+.dim{position:absolute;inset:0;background:#0a0718e0;padding:16px 26px;display:flex;flex-direction:column;align-items:center;gap:10px}
+h1{font:56px/1 Mo;margin:0;color:#ffd25a;text-shadow:3px 3px 0 #b3262f,6px 6px 0 #0008;letter-spacing:1px;text-transform:uppercase}
+.b{border:solid transparent;border-width:9px 12px 9px 12px;border-image:url(ui/btn-teal.png) 5 5 4 5 fill/15px 15px 12px 15px stretch;image-rendering:pixelated;background:none;color:#f1effa;font:21px/1 Mo;padding:0 8px 2px;display:inline-flex;gap:8px;align-items:center;min-height:42px}
+.gold{border-image-source:url(ui/btn-gold.png);color:#ffe9ad}.red{border-image-source:url(ui/btn-red.png)}.grey{border-image-source:url(ui/btn-grey.png);color:#8f8dab}
+.row{display:flex;gap:10px;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;width:100%}
+.p{border:solid transparent;border-width:24px 9px 12px 12px;border-image:url(ui/panel-teal.png) 8 3 4 4 fill/24px 9px 12px 12px stretch;image-rendering:pixelated;height:142px;position:relative;padding:4px 4px 0 2px}
+.p.gold{border-image-source:url(ui/panel-gold.png)}.p.red{border-image-source:url(ui/panel-red.png)}.p.grey{border-image-source:url(ui/panel-grey.png)}
+.p .n{position:absolute;top:-21px;left:0;font:16px/1 Mo;color:#2ed6c4}.p.gold .n{color:#ffd25a}.p.red .n{color:#ff8297}.p.grey .n{color:#8f8dab}
+.p b{font:22px/1.02 Mo;display:block}.p small{position:absolute;bottom:-4px;left:2px;display:flex;gap:8px;align-items:center;font:18px/1 Bod;color:#cfcbe6}
+img.m{width:48px;image-rendering:pixelated}.k{font:17px/1 Mo;background:#f1effa;color:#191430;padding:3px 7px 4px;box-shadow:0 3px 0 #8e88b4}
+.time{font:84px/1 Mo;text-shadow:4px 4px 0 #0009}.hud{position:absolute}.sh{text-shadow:2px 2px 0 #000c}
+</style>
+<div class="v"><div class="dim"><h1>Borrowed Fists</h1><div class="row"><span class="b">1 Back Alleys</span><span class="b gold">2 Rooftops</span><span class="b grey">3 Night Train · locked</span><span class="b">Techniques</span></div>
+<div style="font-size:20px">Medal points <b style="color:#ffd25a;font-family:Mo">24</b> · The Twins open at 20</div>
+<div class="grid" id="g"></div><div class="row" style="font-size:18px;color:#b9b4d6"><span class="k">WASD</span> Pick <span class="k">ENTER</span> Fight</div></div></div>
+<div class="v"><div class="hud" style="left:18px;top:14px;font:26px/1 Mo;color:#ff5c74" ><span style="font-size:34px;letter-spacing:4px" class="sh">♥♥♡</span><div class="sh" style="color:#cfcbe6;font:19px Bod;margin-top:4px">Rooftops 4 · Swap Places Over a Pit</div></div>
+<div class="hud sh" style="left:0;right:0;top:10px;text-align:center"><div style="font:50px/1 Mo">0:05.30</div><div style="font:21px/1 Mo;color:#ffd25a">GOLD 0:08.10</div></div>
+<div class="hud p red" style="right:18px;top:10px;width:96px;height:74px;padding:0"><span class="n">LEFT</span><b style="text-align:center;font-size:34px;margin-top:0">3</b></div>
+<div class="hud p gold" style="left:18px;bottom:14px;width:230px;height:110px"><span class="n">ACTIVE</span><b style="color:#c58cff;font-size:27px;margin-bottom:8px">Knife <i style="font-style:normal;color:#ffd25a;font-size:20px">●●●</i></b><div class="row" style="font:19px Mo;gap:7px"><span class="k">J</span>Throw<span class="k" style="background:#ffb054">K</span>Swap</div></div>
+<div class="hud p grey" style="left:258px;bottom:14px;width:180px;height:98px"><span class="n">HELD</span><b style="color:#ff8297;font-size:23px;margin-bottom:4px">Jab ●●●</b><div class="row" style="font:18px Mo;gap:7px"><span class="k">L</span>Swap in</div></div></div>
+<div class="v"><div class="dim" style="justify-content:center"><div style="font:30px Mo;color:#2ed6c4">SWAP PLACES OVER A PIT</div><div class="time">0:06.96</div><div class="row" style="font:38px Mo;color:#ffd25a"><img class="m" style="width:96px" src="ui/medal-gold.png">GOLD</div><div style="font:24px Mo;color:#7dff9a">NEW BEST · 1.32 s FASTER THAN YOUR GHOST</div><div style="font-size:20px">Gold 0:08.10 · Silver 0:11.20</div><div class="row" style="margin-top:14px"><span class="b gold"><span class="k">R</span>Retry</span><span class="b"><span class="k">N</span>Next room</span><span class="b"><span class="k">ESC</span>Rooms</span></div></div></div>
+<script>const R=[['1','Whip Across a Gap',3,'0:07.41'],['2','Pull Over the Pit',3,'0:10.55'],['3','Knife Through a Crowd',2,'0:16.80'],['4','Swap Places Over a Pit',3,'0:06.96'],['5','Keep the Pull for Later',1,'0:24.02'],['6','Never Touch the Ground',0],['7','District Exam',0],['BOSS','The Twins',0]];const M=['','bronze','silver','gold'];
+for(const[n,t,m,s]of R){const d=document.createElement('div');d.className='p '+(n=='BOSS'?'red':n=='6'?'gold':'');d.innerHTML=`<span class=n>${n=='BOSS'?'BOSS':'ROOM '+n}</span><b>${t}</b><small>${m?`<img class=m src=ui/medal-${M[m]}.png>${s}`:'Not cleared'}</small>`;g.append(d)}</script></html>

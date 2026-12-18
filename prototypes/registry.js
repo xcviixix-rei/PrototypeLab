@@ -77,4 +77,14 @@ window.PROTOTYPES = [
     created: "2026-12-15",
     thumbnail: "thumbnail.webp",
   },
+  {
+    id: "007-borrowed-fists",
+    title: "Borrowed Fists",
+    description: "Speedrun brawler where every attack is stolen from the enemies you finish: do players replay short rooms to find a better kill order?",
+    status: "exploring",
+    tags: ["game", "action", "brawler", "speedrun", "pixel-art", "keyboard", "desktop"],
+    author: "phongnn",
+    created: "2026-12-17",
+    thumbnail: "thumbnail.webp",
+  },
 ];

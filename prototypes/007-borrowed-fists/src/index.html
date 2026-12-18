@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Borrowed Fists · Prototype Lab</title>
+</head>
+<body>
+  <nav class="lab-bar">
+    <a href="../../index.html">← <span class="lab-bar__logo" aria-hidden="true"></span>Nat20 Prototype Lab</a>
+    <span aria-hidden="true">/</span>
+    <span class="lab-bar__title">007 · Borrowed Fists</span>
+    <span class="lab-bar__spacer"></span>
+    <span class="lab-status" data-status="exploring">exploring</span>
+    <button class="lab-btn lab-btn--ghost settings-open" id="settings-open" type="button" aria-label="Settings" title="Settings">⚙</button>
+  </nav>
+
+  <dialog class="settings" id="settings" aria-labelledby="settings-title">
+    <h2 id="settings-title">Settings</h2>
+    <section class="settings__opts" aria-label="Game options">
+      <label class="settings__theme">Art theme <select id="opt-theme"></select></label>
+      <p id="theme-msg" class="settings__note" role="status"></p>
+      <label><input type="checkbox" id="opt-sound"> Sound effects</label>
+      <label><input type="checkbox" id="opt-music"> Music</label>
+      <label><input type="checkbox" id="opt-shake"> Screen shake (throws and slams)</label>
+      <label><input type="checkbox" id="opt-ghost"> Ghost of my best run</label>
+      <fieldset class="settings__group">
+        <legend>Assists</legend>
+        <label><input type="checkbox" id="opt-assist-hearts"> 5 hearts</label>
+        <label><input type="checkbox" id="opt-assist-slow"> Game speed 80%</label>
+        <label><input type="checkbox" id="opt-assist-gates"> No medal gates (open every boss)</label>
+        <p class="settings__note">While any assist is on, a clear counts for progress and the story but is capped at bronze and saves no best time or ghost.</p>
+      </fieldset>
+      <fieldset class="settings__group">
+        <legend>Controls</legend>
+        <p class="settings__note">Click a key, then press the new one. Esc cancels, Backspace clears. A key already in use swaps places. Esc (pause and back) is fixed. A gamepad also works: stick or d-pad to move, A jump, X hit, B burn, Y or bumpers swap, Start pause, Back restart.</p>
+        <div id="key-list" class="keylist"></div>
+        <div><button class="lab-btn lab-btn--ghost" id="keys-reset" type="button">Reset to defaults</button> <span id="key-msg" role="status"></span></div>
+      </fieldset>
+      <div>
+        <button class="lab-btn lab-btn--ghost" id="copy-log" type="button">Copy log</button>
+        <span id="copy-msg" role="status"></span>
+      </div>
+    </section>
+    <section class="settings__save" aria-label="Saved progress">
+      <button class="lab-btn lab-btn--ghost" id="delete-save" type="button">Delete save</button>
+      <div class="settings__confirm" id="delete-confirm" hidden>
+        <p id="delete-question">Delete your saved progress in this browser? This can't be undone.</p>
+        <button class="lab-btn settings__danger" id="delete-yes" type="button" aria-describedby="delete-question">Delete</button>
+        <button class="lab-btn lab-btn--ghost" id="delete-no" type="button" aria-describedby="delete-question">Cancel</button>
+      </div>
+    </section>
+    <form method="dialog"><button class="lab-btn lab-btn--ghost" type="submit">Close</button></form>
+  </dialog>
+
+  <main id="app">
+    <div id="stage">
+      <canvas id="game" width="960" height="540" aria-label="Borrowed Fists game"></canvas>
+      <div id="ui"></div>
+    </div>
+    <p class="keys" id="keys-line">A / D move · Space jump · J hit · K burn · L swap · R restart · Esc pause</p>
+  </main>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
